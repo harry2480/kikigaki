@@ -22,6 +22,9 @@ reviews:
     - path: "docs/**/*.md"
       instructions: |
         設計・開発ドキュメントについて、アーキテクチャとの整合性、責務分離、依存方向、ドメイン境界、実装可能性、既存リポジトリとの整合性を確認してください。曖昧または矛盾する要件があれば指摘してください。
+    - path: "apps/kikigaki/**"
+      instructions: |
+        docs/要件定義.md と docs/アーキテクチャ.md に従っているか確認してください。特に、録音が文字起こし・翻訳・DB・画面の失敗や遅れの影響を受けないこと、音声をMacの外に送らないこと、127.0.0.1以外で受け付けないこと、状態を変える要求で送り元と利用者を確認していること、講演の文章をログに書かないことを確認してください。
     - path: "apps/webapp/src/backend/**"
       instructions: |
         依存方向が presentation → application → domain ← infrastructure の順になっているか確認してください。データベースアクセスは infrastructure に置き、認可はサーバー側のaction/use-case経由で行ってください。
