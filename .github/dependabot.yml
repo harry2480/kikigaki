@@ -3,7 +3,7 @@
 # 詳細: https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 version: 2
 updates:
-  # npm (pnpm workspace) — ルートで monorepo 全体の依存を解決
+  # npm — lint と git hook の道具
   - package-ecosystem: "npm"
     directory: "/"
     schedule:

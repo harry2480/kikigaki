@@ -32,7 +32,6 @@
 ```text
 kikigaki/
 ├── docs/                # 要件定義と設計の規約
-├── apps/webapp/         # 元のテンプレートのNext.jsサンプル（Kikigakiでは使わない）
 ├── .claude/             # Claude Code用のスキルとコマンド
 ├── .github/workflows/   # CI、Dependabotの自動マージ
 ├── AGENTS.md            # AIエージェント共通の指針
@@ -51,14 +50,13 @@ Swiftのアプリは `apps/kikigaki/` に追加する予定です。
 
 ## 開発コマンド
 
-現在のコマンドは、設定ファイルと `apps/webapp/` のサンプルが対象です。
+Swiftのコードはまだ無いため、現在のコマンドは設定ファイルだけが対象です。
 
 | コマンド | 内容 |
 |---|---|
 | `pnpm install` | 依存の導入 |
-| `pnpm verify` | 品質チェック（lint → prisma generate → typecheck → test → depcruise） |
+| `pnpm verify` | 品質チェック（現在はlintだけ） |
 | `pnpm lint:fix` | 自動フォーマット |
-| `pnpm knip` | 未使用コードの検出 |
 
 ## 依存関係の更新
 

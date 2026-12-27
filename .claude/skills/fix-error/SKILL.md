@@ -15,19 +15,13 @@ description: エラーを修正する。エラーメッセージから原因を�
 
 ## よくあるエラーと対処
 
-### 型エラー（TypeScript）
-- `tsc --noEmit` で確認
-- 型の不一致を修正。`any` は使わない
+### ビルドエラー（Swift）
+- 並行性のエラーは、検査を弱めずに直す。`@unchecked Sendable` で隠さない
+- LinuxのコンテナではmacOS用のコードをビルドできない。確認できなかった場合はそのまま報告する
 
-### 依存方向違反（dependency-cruiser）
-- `pnpm depcruise` で確認
-- 依存方向: `presentation → application → domain ← infrastructure`
-- application から infrastructure を直接 import している場合 → Gateway interface 経由に修正
-- presentation/loaders,actions から domain,infrastructure を import している場合 → composition 経由に修正
-
-### Prisma エラー
-- スキーマ変更後に `pnpm --filter webapp prisma generate` を忘れている場合が多い
-- マイグレーションが必要な場合は `pnpm db:migrate`
+### 依存方向違反
+- 依存方向: `Web → Application → Domain ← Infrastructure`（docs/アーキテクチャ.md）
+- 違反した場合は、Domainのprotocolを経由する形に直す
 
 ### lint エラー
 - `pnpm lint:fix` で自動修正

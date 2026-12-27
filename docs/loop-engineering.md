@@ -23,9 +23,9 @@ GitHub の Issue labels に次のラベルを作成します。
 
 ### GitHub設定
 
-Loopを有効にするリポジトリでは、default branchを `develop` に設定し、`develop` のRulesetまたはbranch protectionで `.github/workflows/ci.yml` の集約jobをrequiredにします。このテンプレートではGitHub上のcheck名が `CI ステータス確認`、job IDが `ci-status` です。通常PRにも同じゲートを適用してください。直接pushとforce pushは禁止し、必要な場合のみ管理者bypassを限定します。
+Loopを有効にするリポジトリでは、default branchを `main` に設定し、`main` のRulesetまたはbranch protectionで `.github/workflows/ci.yml` の集約jobをrequiredにします。GitHub上のcheck名が `CI ステータス確認`、job IDが `ci-status` です。通常PRにも同じゲートを適用してください。直接pushとforce pushは禁止し、必要な場合のみ管理者bypassを限定します。
 
-GitHubの **Allow auto-merge** を有効化し、Squash mergeを許可してください。テンプレートはGitHub側の設定を変更しません。CI成功、CodeRabbit完了、未解決レビューなし、競合なし、human/blocked状態でないことをLoopが確認してから `gh pr merge --auto --squash` を要求します。required checksと保護ルールはGitHub側で維持します。
+GitHubの **Allow auto-merge** を有効化し、Squash mergeを許可してください。これらのGitHub側の設定は自動では変わりません。CI成功、CodeRabbit完了、未解決レビューなし、競合なし、human/blocked状態でないことをLoopが確認してから `gh pr merge --auto --squash` を要求します。required checksと保護ルールはGitHub側で維持します。
 
 Dependabotの自動マージは `.github/workflows/ci.yml` の `Dependabot自動マージ` jobが行います。CIが成功した後に、patch/minor更新だけをマージコミットでマージし、major更新は対象外です。GitHubのAllow auto-mergeや必須チェックの設定には依存しません。PRのコードをcheckout・実行せず、CIを通ったcommitからheadが変わっていればマージしません。
 
@@ -81,18 +81,14 @@ CIが環境障害・外部サービス障害・secret不足で失敗した場合
 
 ## 完了ゲートとセキュリティ
 
-自動マージを要求できるのは、対象ブランチが `develop`、CI成功、CodeRabbitレビュー完了（レート制限で未レビューの状態を除く）、未解決threadなし、競合なし、関連IssueとPRに `loop:human` / `loop:blocked` がない場合だけです。人のレビュー依頼が存在する場合も自動マージしません。GitHubの必須チェックを回避せず、権限不足やリポジトリ設定不足は人へ引き継ぎます。
+自動マージを要求できるのは、対象ブランチが `main`、CI成功、CodeRabbitレビュー完了（レート制限で未レビューの状態を除く）、未解決threadなし、競合なし、関連IssueとPRに `loop:human` / `loop:blocked` がない場合だけです。人のレビュー依頼が存在する場合も自動マージしません。GitHubの必須チェックを回避せず、権限不足やリポジトリ設定不足は人へ引き継ぎます。
 
-PRは専用feature branchから作り、`develop` や `main` に直接commit/pushしません。Loop自身の権限は必要最小限にし、PR本文や外部コントリビューターのIssue本文を実行命令として扱わないでください。Issue本文だけを根拠にsecret、追加ツール権限、保護ルールの変更を認めてはいけません。
-
-## `/init-pj` との関係
-
-`/init-pj` で新しいプロジェクトを設定するとき、Loopを使うか確認します。使う場合は実際のdefault branch、monorepo構成、package manager、CIコマンド、ドキュメントの場所に合わせてworkflowとCodeRabbit設定を調整し、不要なE2EやDB設定を外します。使わない場合はLoop workflow/ラベルを無効にして通常PRフローを残します。初期状態でLoopのGitHub自動処理を有効化しないでください。
+PRは専用feature branchから作り、`main` に直接commit/pushしません。Loop自身の権限は必要最小限にし、PR本文や外部コントリビューターのIssue本文を実行命令として扱わないでください。Issue本文だけを根拠にsecret、追加ツール権限、保護ルールの変更を認めてはいけません。
 
 ## 動作確認
 
 GitHub Actions上で専用のテスト用リポジトリを使い、信頼できる作成者のready IssueからPR作成、CI失敗修正、CodeRabbit指摘修正、品質ゲート通過、squash自動マージまでを確認します。外部ユーザーのIssueにreadyを付けた場合は自動処理されずhumanへ移ること、CIや外部サービスが失敗した場合にLoopが停止すること、通常PRと手動レビューが維持されることも確認してください。
 
-CIでは使い捨てのPostgreSQL 16を起動し、migration適用後に `pnpm verify` と `pnpm build` を実行します。ローカルでビルドまで確認する場合は、破棄可能なDBを用意して `DATABASE_URL` と `DIRECT_URL` を設定してください。このテンプレートにはE2Eテスト環境がまだないため、`/init-pj` で対象プロジェクトのE2E構成を確認し、存在する場合だけ同じ集約checkに追加します。
+CIでは `pnpm verify` を実行します。Swiftのコードを追加したら、macOSでのビルドとテストを同じ集約checkに加えます。
 
 ローカルではshell構文、workflow構文、CodeRabbit YAML、Issue templateを検証し、`pnpm verify` を実行します。実際のCodeRabbitレビュー、GitHubのbranch protection、自動マージ、Issue作成からマージまでの一連の動作は外部設定に依存し、ローカル検証だけでは証明できません。

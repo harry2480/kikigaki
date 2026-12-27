@@ -25,9 +25,6 @@ reviews:
     - path: "apps/kikigaki/**"
       instructions: |
         docs/要件定義.md と docs/アーキテクチャ.md に従っているか確認してください。特に、録音が文字起こし・翻訳・DB・画面の失敗や遅れの影響を受けないこと、音声をMacの外に送らないこと、127.0.0.1以外で受け付けないこと、状態を変える要求で送り元と利用者を確認していること、講演の文章をログに書かないことを確認してください。
-    - path: "apps/webapp/src/backend/**"
-      instructions: |
-        依存方向が presentation → application → domain ← infrastructure の順になっているか確認してください。データベースアクセスは infrastructure に置き、認可はサーバー側のaction/use-case経由で行ってください。
     - path: ".github/workflows/**"
       instructions: |
         イベントの信頼境界、最小権限のtoken設定、jobがskipされた場合の挙動を確認してください。失敗が成功として扱われる経路があれば指摘してください。
