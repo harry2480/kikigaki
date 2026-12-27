@@ -63,3 +63,62 @@ jobs:
             exit 1
           fi
           echo "CI検証に成功しました"
+
+  # CI成功後に、Dependabotのpatch/minor更新だけをマージする。
+  # GitHubは公開リポジトリの pull_request_target を既定で止めるため、pull_request で動かす。
+  # PRのコードはcheckout・実行しない。
+  dependabot-auto-merge:
+    name: Dependabot自動マージ
+    needs: [ci-status]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Dependabot更新情報を取得
+        id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: patch/minor更新をマージ
+        if: steps.metadata.outputs.update-type == 'version-update:semver-patch' || steps.metadata.outputs.update-type == 'version-update:semver-minor'
+        env:
+          # Dependabotが起動した実行では、Actionsではなく Dependabot secrets の値が渡る
+          AUTOMERGE_TOKEN: ${{ secrets.DEPENDABOT_AUTOMERGE_TOKEN }}
+          DEFAULT_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PACKAGE_ECOSYSTEM: ${{ steps.metadata.outputs.package-ecosystem }}
+          DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
+          EXCLUDED_DEPENDENCIES: ${{ vars.DEPENDABOT_AUTOMERGE_EXCLUDED_DEPENDENCIES }}
+        run: |
+          set -euo pipefail
+
+          # GITHUB_TOKEN ではworkflowファイルを変えるPRをマージできない
+          if [ "$PACKAGE_ECOSYSTEM" = "github_actions" ] && [ -z "$AUTOMERGE_TOKEN" ]; then
+            echo "::notice::GitHub Actionsの更新は手動でマージしてください(DEPENDABOT_AUTOMERGE_TOKEN が未設定)"
+            exit 0
+          fi
+
+          dependency_names="$(printf '%s' "$DEPENDENCY_NAMES" | tr -d ' ')"
+          while IFS= read -r dependency; do
+            dependency="$(printf '%s' "$dependency" | tr -d ' ')"
+            [ -n "$dependency" ] || continue
+            case ",$dependency_names," in
+              *,"$dependency",*)
+                echo "::notice::$dependency は自動マージ対象外です"
+                exit 0
+                ;;
+            esac
+          done < <(printf '%s\n' "$EXCLUDED_DEPENDENCIES" | tr ',' '\n')
+
+          export GH_TOKEN="${AUTOMERGE_TOKEN:-$DEFAULT_TOKEN}"
+          # CIを通ったcommitから変わっていたらマージしない
+          gh pr merge "$PR_URL" --merge --match-head-commit "$HEAD_SHA"
