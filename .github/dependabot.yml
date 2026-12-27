@@ -1,9 +1,9 @@
-# Dependabot 設定（テンプレート）
+# Dependabot 設定
 # 依存関係の自動更新 PR を作成する。
 # 詳細: https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
 version: 2
 updates:
-  # npm (pnpm workspace) — ルートで monorepo 全体の依存を解決
+  # npm — lint と git hook の道具
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
@@ -16,7 +16,8 @@ updates:
       prefix: "chore(deps)"
       prefix-development: "chore(deps-dev)"
     groups:
-      # Patch/minor updates can use the guarded auto-merge workflow after CI passes.
+      # patch/minor 更新は CI 成功後に ci.yml の「Dependabot自動マージ」job がマージする。
+      # major 更新は個別の PR になり、手動で判断する。
       minor-and-patch:
         update-types:
           - "minor"
@@ -33,3 +34,11 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(ci)"
+
+  # Swift アプリの Package.swift を追加したら、次を有効にする（要件定義の段階1）。
+  # 自動マージは CI の成功だけを条件にするため、macOS での Swift のビルドとテストを
+  # ci.yml の ci-status の needs に加えてから有効にすること。
+  # - package-ecosystem: "swift"
+  #   directory: "/apps/kikigaki"
+  #   schedule:
+  #     interval: "weekly"
