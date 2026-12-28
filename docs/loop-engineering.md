@@ -25,7 +25,7 @@ GitHub の Issue labels に次のラベルを作成します。
 
 Loopを有効にするリポジトリでは、default branchを `main` に設定し、`main` のRulesetまたはbranch protectionで `.github/workflows/ci.yml` の集約jobをrequiredにします。GitHub上のcheck名が `CI ステータス確認`、job IDが `ci-status` です。通常PRにも同じゲートを適用してください。直接pushとforce pushは禁止し、必要な場合のみ管理者bypassを限定します。
 
-GitHubの **Allow auto-merge** を有効化し、Squash mergeを許可してください。これらのGitHub側の設定は自動では変わりません。CI成功、CodeRabbit完了、未解決レビューなし、競合なし、human/blocked状態でないことをLoopが確認してから `gh pr merge --auto --squash` を要求します。required checksと保護ルールはGitHub側で維持します。
+GitHubの **Allow auto-merge** を有効化し、merge commitを許可してください。これらのGitHub側の設定は自動では変わりません。CI成功、CodeRabbit完了、未解決レビューなし、競合なし、human/blocked状態でないことをLoopが確認してから `gh pr merge --auto --merge` を要求します。required checksと保護ルールはGitHub側で維持します。
 
 Dependabotの自動マージは `.github/workflows/ci.yml` の `Dependabot自動マージ` jobが行います。CIが成功した後に、patch/minor更新だけをマージコミットでマージし、major更新は対象外です。GitHubのAllow auto-mergeや必須チェックの設定には依存しません。PRのコードをcheckout・実行せず、CIを通ったcommitからheadが変わっていればマージしません。
 
@@ -87,7 +87,7 @@ PRは専用feature branchから作り、`main` に直接commit/pushしません�
 
 ## 動作確認
 
-GitHub Actions上で専用のテスト用リポジトリを使い、信頼できる作成者のready IssueからPR作成、CI失敗修正、CodeRabbit指摘修正、品質ゲート通過、squash自動マージまでを確認します。外部ユーザーのIssueにreadyを付けた場合は自動処理されずhumanへ移ること、CIや外部サービスが失敗した場合にLoopが停止すること、通常PRと手動レビューが維持されることも確認してください。
+GitHub Actions上で専用のテスト用リポジトリを使い、信頼できる作成者のready IssueからPR作成、CI失敗修正、CodeRabbit指摘修正、品質ゲート通過、自動マージまでを確認します。外部ユーザーのIssueにreadyを付けた場合は自動処理されずhumanへ移ること、CIや外部サービスが失敗した場合にLoopが停止すること、通常PRと手動レビューが維持されることも確認してください。
 
 CIでは `pnpm verify` を実行します。Swiftのコードを追加したら、macOSでのビルドとテストを同じ集約checkに加えます。
 

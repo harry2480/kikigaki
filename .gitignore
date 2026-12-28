@@ -15,4 +15,23 @@ looper/output/
 .playwright-mcp/
 settings.local.json
 
+# Swift / Xcode
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.app/
+
+# 録音、データベース、モデル（公開リポジトリのため絶対にコミットしない）
+*.wav
+*.wav.*
+*.caf
+*.m4a
+*.sqlite
+*.sqlite-*
+*.gguf
+*.safetensors
+*.mlmodelc/
+*.mlpackage/
+
 .vscode/settings.json
