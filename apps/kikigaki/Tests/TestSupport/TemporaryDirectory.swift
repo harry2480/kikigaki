@@ -1,10 +1,10 @@
 import Foundation
 
 /// テストごとの一時フォルダ。`~/Kikigaki` には触れない。
-final class TemporaryDirectory: Sendable {
-  let url: URL
+public final class TemporaryDirectory: Sendable {
+  public let url: URL
 
-  init() throws {
+  public init() throws {
     url = FileManager.default.temporaryDirectory
       .appendingPathComponent("kikigaki-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -14,5 +14,5 @@ final class TemporaryDirectory: Sendable {
     try? FileManager.default.removeItem(at: url)
   }
 
-  func path(_ name: String) -> String { url.appendingPathComponent(name).path }
+  public func path(_ name: String) -> String { url.appendingPathComponent(name).path }
 }

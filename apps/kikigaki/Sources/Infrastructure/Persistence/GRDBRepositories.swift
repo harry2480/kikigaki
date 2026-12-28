@@ -157,3 +157,36 @@ struct GRDBInterruptedWorkRepository: InterruptedWorkRepository {
     }
   }
 }
+
+struct GRDBPauseRepository: PauseRepository {
+  let writer: any DatabaseWriter
+
+  func begin(sessionID: Session.ID, at position: AudioPosition, date: Date) async throws {
+    try await writer.write { db in
+      try db.execute(
+        sql: "INSERT INTO pauses (sessionId, positionFrame, pausedAt) VALUES (?, ?, ?)",
+        arguments: [sessionID, position.frames, date])
+    }
+  }
+
+  func end(sessionID: Session.ID, at date: Date) async throws {
+    try await writer.write { db in
+      try db.executeExpectingChange(
+        sql: "UPDATE pauses SET resumedAt = ? WHERE sessionId = ? AND resumedAt IS NULL",
+        arguments: [date, sessionID])
+    }
+  }
+
+  func all(sessionID: Session.ID) async throws -> [Pause] {
+    try await writer.read { db in
+      try Row.fetchAll(
+        db, sql: "SELECT * FROM pauses WHERE sessionId = ? ORDER BY id", arguments: [sessionID]
+      ).map { row in
+        Pause(
+          id: row["id"], sessionID: row["sessionId"],
+          position: AudioPosition(frames: row["positionFrame"]),
+          pausedAt: row["pausedAt"], resumedAt: row["resumedAt"])
+      }
+    }
+  }
+}

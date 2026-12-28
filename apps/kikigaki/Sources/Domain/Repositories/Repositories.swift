@@ -43,3 +43,10 @@ public protocol InterruptedWorkRepository: Sendable {
   /// 起動時に「処理中」をすべて「順番待ち」へ戻す。
   func requeueInterrupted() async throws
 }
+
+public protocol PauseRepository: Sendable {
+  func begin(sessionID: Session.ID, at position: AudioPosition, date: Date) async throws
+  /// まだ再開していない一時停止を終える。
+  func end(sessionID: Session.ID, at date: Date) async throws
+  func all(sessionID: Session.ID) async throws -> [Pause]
+}

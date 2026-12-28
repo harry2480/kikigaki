@@ -14,6 +14,7 @@ public struct AppDatabase: Sendable {
   public var sessions: some SessionRepository { GRDBSessionRepository(writer: writer) }
   public var talks: some TalkRepository { GRDBTalkRepository(writer: writer) }
   public var segments: some SegmentRepository { GRDBSegmentRepository(writer: writer) }
+  public var pauses: some PauseRepository { GRDBPauseRepository(writer: writer) }
   public var interruptedWork: some InterruptedWorkRepository {
     GRDBInterruptedWorkRepository(writer: writer)
   }
@@ -51,6 +52,13 @@ public struct AppDatabase: Sendable {
         t.column("status", .text).notNull()
           .check(sql: "status IN ('pending', 'processing', 'done', 'failed')")
         t.column("failureCount", .integer).notNull().defaults(to: 0)
+      }
+      try db.create(table: "pauses") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.belongsTo("session", inTable: "sessions").notNull()
+        t.column("positionFrame", .integer).notNull()
+        t.column("pausedAt", .datetime).notNull()
+        t.column("resumedAt", .datetime)
       }
       try db.create(index: "segments_status", on: "segments", columns: ["status", "id"])
       // コードの誤りがあっても原文を守る

@@ -73,3 +73,23 @@ public struct Segment: Identifiable, Equatable, Sendable {
     self.failureCount = failureCount
   }
 }
+
+/// 一時停止の印。その間の音は保存されていない。
+public struct Pause: Identifiable, Equatable, Sendable {
+  public let id: Int64
+  public let sessionID: Session.ID
+  public let position: AudioPosition
+  public let pausedAt: Date
+  /// 一時停止のまま録音を終えたときはnil。
+  public let resumedAt: Date?
+
+  public init(
+    id: Int64, sessionID: Session.ID, position: AudioPosition, pausedAt: Date, resumedAt: Date?
+  ) {
+    self.id = id
+    self.sessionID = sessionID
+    self.position = position
+    self.pausedAt = pausedAt
+    self.resumedAt = resumedAt
+  }
+}

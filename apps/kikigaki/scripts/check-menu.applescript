@@ -23,9 +23,12 @@ on run
 			log itemNames
 			if itemNames does not contain "停止中" then error "録音の状態が出ていません"
 			if itemNames does not contain "Kikigakiを終了" then error "終了の操作が出ていません"
-			ignoring application responses
+			-- 押すとアプリが終わり、返事が来ないことがある。終わったかは呼び出し元で確かめる
+			try
 				click menu item "Kikigakiを終了" of menu 1 of statusItem
-			end ignoring
+			on error message
+				log message
+			end try
 		end tell
 	end tell
 end run

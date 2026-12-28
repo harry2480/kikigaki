@@ -22,10 +22,14 @@ let package = Package(
     .executableTarget(
       name: "App", dependencies: ["Domain", "Application", "Infrastructure", "Web"]),
     .testTarget(name: "DomainTests", dependencies: ["Domain"]),
+    .target(name: "TestSupport", dependencies: ["Domain"], path: "Tests/TestSupport"),
+    .testTarget(
+      name: "ApplicationTests",
+      dependencies: ["Domain", "Application", "Infrastructure", "TestSupport"]),
     .testTarget(
       name: "InfrastructureTests",
       dependencies: [
-        "Domain", "Infrastructure", .product(name: "GRDB", package: "GRDB.swift"),
+        "Domain", "Infrastructure", "TestSupport", .product(name: "GRDB", package: "GRDB.swift"),
       ]),
   ],
   swiftLanguageModes: [.v6]
