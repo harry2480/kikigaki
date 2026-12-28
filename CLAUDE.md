@@ -2,7 +2,7 @@
 
 講演を録音するだけで日本語の講演ノートができる、本人専用のMacアプリ。要件の正は [docs/要件定義.md](docs/要件定義.md)。
 
-Swiftのアプリはまだ無い。`apps/kikigaki/` に作る予定。
+Swiftのアプリは `apps/kikigaki/` にある。まだ土台だけで、録音などの機能は無い。
 
 ## 使い方（利用者向け）
 
@@ -16,6 +16,8 @@ Swiftのアプリはまだ無い。`apps/kikigaki/` に作る予定。
 ```sh
 pnpm verify            # 品質チェック（lint、測定用スクリプトのテスト）
 pnpm lint:fix          # 自動フォーマット
+pnpm app:check         # Swiftのビルド、テスト、書式
+pnpm app:build         # Kikigaki.app の組み立て（macOSだけ）
 scripts/loop-once.sh   # Loopを1回だけ実行
 scripts/loop.sh        # 最大5回までLoopを反復（LOOP_MAX_ITERATIONSで調整）
 ```
@@ -37,12 +39,12 @@ Loopを使う場合は [docs/loop-engineering.md](docs/loop-engineering.md) の�
 
 - 作業の前に [AGENTS.md](AGENTS.md) の必須ルールを読む。録音を止めない、音声をMacの外に出さない、の2つを必ず守る
 - 要件は docs/要件定義.md、今の段階と残作業は docs/実装計画.md で確認する
-- Kikigakiの機能は `apps/kikigaki/`（予定）にSwiftで作る
-- LinuxのコンテナではmacOS用のコードをビルドも実行もできない。確認できなかったことは、そのまま報告する
+- Kikigakiの機能は `apps/kikigaki/` にSwiftで作る
+- LinuxのコンテナではmacOS用のコード（SwiftUI、AVAudioEngineなど）をビルドも実行もできない。Swiftがあれば、ほかの層のテストは動く。確認できなかったことは、そのまま報告する
 
 ### 品質チェック
 
-`pnpm verify` は現在、lintと測定用スクリプトのテストを実行する。Swiftのコードを追加した後のチェックは docs/品質チェック・テスト規約.md を参照する。
+`pnpm verify` は現在、lintと測定用スクリプトのテストを実行する。`apps/kikigaki/` を変えたら `pnpm app:check` も実行する。詳しくは docs/品質チェック・テスト規約.md を参照する。
 変更後は必ず `pnpm verify` を実行して全パスすることを確認する。
 
 ### 詳細ルール

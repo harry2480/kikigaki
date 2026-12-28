@@ -31,6 +31,7 @@
 
 ```text
 kikigaki/
+├── apps/kikigaki/       # Swiftのアプリ
 ├── docs/                # 要件定義と設計の規約
 ├── tools/bench/         # 段階0の測定用スクリプト
 ├── .claude/             # Claude Code用のスキルとコマンド
@@ -38,8 +39,6 @@ kikigaki/
 ├── AGENTS.md            # AIエージェント共通の指針
 └── CLAUDE.md            # Claude Code向けの指針
 ```
-
-Swiftのアプリは `apps/kikigaki/` に追加する予定です。
 
 ## ドキュメント
 
@@ -51,13 +50,13 @@ Swiftのアプリは `apps/kikigaki/` に追加する予定です。
 
 ## 開発コマンド
 
-Swiftのコードはまだ無いため、現在のコマンドは設定ファイルだけが対象です。
-
 | コマンド | 内容 |
 |---|---|
 | `pnpm install` | 依存の導入 |
 | `pnpm verify` | 品質チェック（lint、測定用スクリプトのテスト） |
 | `pnpm lint:fix` | 自動フォーマット |
+| `pnpm app:check` | Swiftのビルド、テスト、書式 |
+| `pnpm app:build` | `Kikigaki.app` の組み立て（macOSだけ） |
 
 ## 依存関係の更新
 

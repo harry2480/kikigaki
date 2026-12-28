@@ -30,6 +30,6 @@
 		}
 	},
 	"files": {
-		"ignore": ["node_modules", ".claude"]
+		"ignore": ["node_modules", ".claude", ".build", "Package.resolved"]
 	}
 }
