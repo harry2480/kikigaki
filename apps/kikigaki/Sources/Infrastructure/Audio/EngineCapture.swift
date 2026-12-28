@@ -87,13 +87,13 @@
       let current = generation
       input.installTap(onBus: 0, bufferSize: 4_096, format: format) { [weak self] buffer, _ in
         let samples = Self.mixDown(buffer)
-        self?.queue.async { self?.deliver(samples, generation: current) }
+        self?.queue.async { [weak self] in self?.deliver(samples, generation: current) }
       }
       // マイクが外れたり設定が変わったりすると、エンジンが止まってこの通知が来る
       observer = NotificationCenter.default.addObserver(
         forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
       ) { [weak self] _ in
-        self?.queue.async { self?.rebuild(after: current) }
+        self?.queue.async { [weak self] in self?.rebuild(after: current) }
       }
       engine.prepare()
       do {

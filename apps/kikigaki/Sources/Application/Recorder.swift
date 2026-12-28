@@ -126,6 +126,12 @@ public actor Recorder {
     output.yield(.nextTalk(talk, position: current.length, at: now()))
   }
 
+  /// 今の講演の名前と言語を直す。区切りはしない。
+  public func rename(talk: TalkInfo) {
+    guard current.state != .stopped else { return }
+    current.talk = talk
+  }
+
   public func stop() async throws {
     let next = try allow(.stop)
     isChanging = true

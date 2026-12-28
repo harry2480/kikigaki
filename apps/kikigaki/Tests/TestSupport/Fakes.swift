@@ -83,3 +83,84 @@ public func eventually(
   }
   return false
 }
+
+public final class FakeTranscriber: Transcriber {
+  public let error = Locked<TranscriberError?>(nil)
+  public let count = Locked(0)
+  private let sentences: [String]
+
+  public init(sentences: [String] = ["Hello, this is a talk."]) { self.sentences = sentences }
+
+  public func transcribe(_ samples: [Int16], language: SpeechLanguage) async throws -> String {
+    if let error = error.current { throw error }
+    let index = count.withLock { value in
+      defer { value += 1 }
+      return value
+    }
+    return sentences[index % sentences.count]
+  }
+
+  public func unload() async {}
+}
+
+/// 頼まれた形で返事をするClaudeの代わり。
+public final class FakeLanguageModel: LanguageModel {
+  public let error = Locked<LanguageModelError?>(nil)
+  public let requests = Locked<[LanguageModelRequest]>([])
+  /// 訳を返さない区間。
+  public let omitted = Locked<Set<Int64>>([])
+
+  public init() {}
+
+  public func respond(to request: LanguageModelRequest) async throws -> String {
+    requests.withLock { $0.append(request) }
+    if let error = error.current { throw error }
+    if request.schema != nil {
+      let items = request.input.matches(of: /<segment id="(\d+)">/)
+        .compactMap { Int64($0.1) }
+        .filter { !omitted.current.contains($0) }
+        .map { #"{"id":\#($0),"text":"\#($0)番の訳です。"}"# }
+      return #"{"translations":[\#(items.joined(separator: ","))]}"#
+    }
+    let sections = request.instructions.matches(of: /@@@(.+?)@@@/).map { String($0.1) }
+    guard !sections.isEmpty else { return "## 全体のまとめ\n\n- まとめの本文" }
+    return sections.map { "@@@\($0)@@@\n- \($0)の中身" }.joined(separator: "\n")
+  }
+}
+
+public final class FakeNetwork: NetworkStatus {
+  public let online = Locked(true)
+  public init() {}
+  public func isOnline() -> Bool { online.current }
+}
+
+public final class FakeDevice: DeviceStatus {
+  public let bytes = Locked<Int64>(100_000_000_000)
+  public let powerStatus = Locked(PowerStatus(isPluggedIn: true, percent: 80))
+  public init() {}
+  public func freeBytes() throws -> Int64 { bytes.current }
+  public func power() -> PowerStatus { powerStatus.current }
+}
+
+public final class FakeExternalServices: ExternalServices {
+  public let user = Locked<String?>("owner@example.com")
+  public init() {}
+  public func checkTailscale() async -> CheckResult {
+    .init(isOK: false, message: "Tailscaleにつながっていません。スマホからは使えません")
+  }
+  public func checkClaude() async -> CheckResult { .init(isOK: true, message: "ログイン済み") }
+  public func tailscaleUser() async -> String? { user.current }
+}
+
+public final class FakeOwnerStore: OwnerStore {
+  private let login: Locked<String?>
+  public init(_ login: String? = nil) { self.login = Locked(login) }
+  public func load() -> String? { login.current }
+  public func save(_ login: String) throws { self.login.withLock { $0 = login } }
+}
+
+public final class FakeLog: ActivityLog {
+  public let messages = Locked<[String]>([])
+  public init() {}
+  public func record(_ message: String) { messages.withLock { $0.append(message) } }
+}

@@ -1,0 +1,70 @@
+import Application
+import Domain
+import Foundation
+import Infrastructure
+import TestSupport
+import Web
+
+// 偽のマイク、文字起こし、Claudeで、本物の画面とDBを動かす。
+// 使い方: swift run Demo [受け付け番号]
+let port = CommandLine.arguments.dropFirst().first.flatMap { Int($0) } ?? WebServer.defaultPort
+let directory = try TemporaryDirectory()
+let folder = try KikigakiFolder(root: directory.url)
+let database = try AppDatabase(path: folder.database.path)
+
+struct BrokenDetector: SpeechDetector {
+  func hasSpeech(_ samples: [Int16]) async throws -> Bool { throw CaptureError.failed("なし") }
+}
+
+/// 話し声の代わりの音を、実際の速さで流し続ける。
+final class LoopingCapture: AudioCapture {
+  private let base = FakeCapture()
+  private let task = Locked<Task<Void, Never>?>(nil)
+
+  func microphones() -> [Microphone] { base.microphones() }
+
+  func start(microphone: Microphone) async throws -> AsyncStream<CaptureEvent> {
+    let stream = try await base.start(microphone: microphone)
+    let phrase = Sound.voice(5.2) + Sound.silence(1)
+    task.withLock {
+      $0 = Task { [base] in
+        var offset = 0
+        while !Task.isCancelled {
+          let end = min(offset + 1_600, phrase.count)
+          base.send(.samples(Array(phrase[offset..<end])))
+          offset = end == phrase.count ? 0 : end
+          try? await Task.sleep(for: .milliseconds(100))
+        }
+      }
+    }
+    return stream
+  }
+
+  func stop() async {
+    task.withLock { $0?.cancel() }
+    await base.stop()
+  }
+}
+
+let service = KikigakiService(
+  .init(
+    capture: LoopingCapture(), monitorCapture: LoopingCapture(),
+    audio: try WAVFileStore(directory: folder.audio), sleepPreventer: FakeSleepPreventer(),
+    makeDetector: { BrokenDetector() },
+    transcriber: FakeTranscriber(sentences: [
+      "Thank you all for coming. Today I want to talk about building reliable agents.",
+      "The first thing we learned is that <b>evaluation</b> matters more than the model.",
+      "日本語の質問も受け付けます。",
+    ]),
+    languageModel: FakeLanguageModel(), network: FakeNetwork(), device: FakeDevice(),
+    external: FakeExternalServices(), owner: FakeOwnerStore(),
+    noteStore: MarkdownNoteStore(directory: folder.notes),
+    log: FileActivityLog(directory: folder.logs),
+    sessions: database.sessions, talks: database.talks, segments: database.segments,
+    pauses: database.pauses, terms: database.terms, notes: database.notes,
+    translations: database.translations, digests: database.digests,
+    interruptedWork: database.interruptedWork))
+await service.launch()
+try await WebServer(service: service, port: port).run {
+  print("http://127.0.0.1:\(port)")
+}

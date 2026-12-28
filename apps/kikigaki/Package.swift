@@ -25,7 +25,8 @@ let package = Package(
     .executable(name: "Kikigaki", targets: ["App"])
   ],
   dependencies: [
-    .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.12.1")
+    .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.12.1"),
+    .package(url: "https://github.com/hummingbird-project/hummingbird.git", from: "2.10.0"),
   ],
   targets: [
     .target(name: "Domain"),
@@ -34,10 +35,27 @@ let package = Package(
       name: "Infrastructure",
       dependencies: ["Domain", .product(name: "GRDB", package: "GRDB.swift")]
         + transcriptionDependencies),
-    .target(name: "Web", dependencies: ["Application", "Domain"]),
+    .target(
+      name: "Web",
+      dependencies: [
+        "Application", "Domain", .product(name: "Hummingbird", package: "hummingbird"),
+      ],
+      resources: [.copy("Public")]),
     .executableTarget(
       name: "App", dependencies: ["Domain", "Application", "Infrastructure", "Web"]),
     .testTarget(name: "DomainTests", dependencies: ["Domain"]),
+    // 実機やモデルなしで画面を確かめるための、偽の録音。.appには入らない。
+    .executableTarget(
+      name: "Demo",
+      dependencies: ["Domain", "Application", "Infrastructure", "Web", "TestSupport"],
+      path: "Tests/Demo"),
+    .testTarget(
+      name: "WebTests",
+      dependencies: [
+        "Domain", "Application", "Web", "TestSupport", "Infrastructure",
+        .product(name: "Hummingbird", package: "hummingbird"),
+        .product(name: "HummingbirdTesting", package: "hummingbird"),
+      ]),
     .target(name: "TestSupport", dependencies: ["Domain"], path: "Tests/TestSupport"),
     .testTarget(
       name: "ApplicationTests",

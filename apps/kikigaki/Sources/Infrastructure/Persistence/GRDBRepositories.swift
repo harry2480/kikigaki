@@ -80,15 +80,70 @@ struct GRDBTalkRepository: TalkRepository {
     }
   }
 
+  func split(_ id: Talk.ID, from segmentID: Segment.ID) async throws -> Talk {
+    try await writer.write { db in
+      guard
+        let talk = try Row.fetchOne(db, sql: "SELECT * FROM talks WHERE id = ?", arguments: [id])
+          .map(Talk.init(row:)),
+        let segment = try Row.fetchOne(
+          db, sql: "SELECT * FROM segments WHERE id = ? AND talkId = ?",
+          arguments: [segmentID, id]
+        ).map(Segment.init(row:))
+      else { throw RepositoryError.notFound }
+      let hasEarlier = try Bool.fetchOne(
+        db, sql: "SELECT EXISTS (SELECT 1 FROM segments WHERE talkId = ? AND startFrame < ?)",
+        arguments: [id, segment.range.start.frames])
+      // 作っている途中のノートが、分ける前の中身で「完了」にならないようにする
+      guard let end = talk.end, talk.noteStatus != .processing, hasEarlier == true else {
+        throw RepositoryError.notAllowed
+      }
+      try db.execute(
+        sql: """
+          INSERT INTO talks (sessionId, name, language, startFrame, endFrame, startedAt, noteStatus)
+          VALUES (?, ?, ?, ?, ?, ?, 'pending')
+          """,
+        arguments: [
+          talk.sessionID, talk.name.isEmpty ? "" : "\(talk.name) (後半)", talk.language.rawValue,
+          segment.range.start.frames, end.frames, segment.startedAt,
+        ])
+      let newID = db.lastInsertedRowID
+      try db.execute(
+        sql: "UPDATE segments SET talkId = ? WHERE talkId = ? AND startFrame >= ?",
+        arguments: [newID, id, segment.range.start.frames])
+      try db.execute(
+        sql: "UPDATE talks SET endFrame = ?, noteStatus = 'pending' WHERE id = ?",
+        arguments: [segment.range.start.frames, id])
+      try db.execute(sql: "DELETE FROM note_parts WHERE talkId = ?", arguments: [id])
+      guard
+        let row = try Row.fetchOne(db, sql: "SELECT * FROM talks WHERE id = ?", arguments: [newID])
+      else { throw RepositoryError.notFound }
+      return try Talk(row: row)
+    }
+  }
+
   func all() async throws -> [Talk] {
     try await writer.read { db in
-      try Row.fetchAll(db, sql: "SELECT * FROM talks ORDER BY id DESC").map(Talk.init(row:))
+      try Row.fetchAll(db, sql: "SELECT * FROM talks ORDER BY startedAt DESC, id DESC").map(
+        Talk.init(row:))
     }
   }
 }
 
 struct GRDBSegmentRepository: SegmentRepository {
   let writer: any DatabaseWriter
+
+  func find(_ ids: [Segment.ID]) async throws -> [Segment] {
+    try await writer.read { db in
+      try Row.fetchAll(
+        db,
+        sql: """
+          SELECT * FROM segments WHERE id IN (\(databaseQuestionMarks(count: ids.count)))
+          ORDER BY startFrame, id
+          """,
+        arguments: StatementArguments(ids)
+      ).map(Segment.init(row:))
+    }
+  }
 
   func append(talkID: Talk.ID, range: AudioRange, startedAt: Date) async throws -> Segment {
     try await writer.write { db in
@@ -189,6 +244,8 @@ struct GRDBInterruptedWorkRepository: InterruptedWorkRepository {
         sql: """
           UPDATE segments SET status = 'pending' WHERE status = 'processing';
           UPDATE talks SET noteStatus = 'pending' WHERE noteStatus = 'processing';
+          UPDATE translations SET status = 'pending' WHERE status = 'processing';
+          UPDATE digests SET status = 'pending' WHERE status = 'processing';
           """)
     }
   }

@@ -13,7 +13,7 @@ Kikigakiは、講演を録音するだけで日本語の講演ノートができ
 | 場所 | 内容 |
 |---|---|
 | `docs/` | 要件と設計の規約 |
-| `apps/kikigaki/` | Swiftアプリ。まだ土台だけ |
+| `apps/kikigaki/` | Swiftアプリ |
 | `tools/bench/` | 段階0の測定用スクリプト |
 
 ## 必須ルール

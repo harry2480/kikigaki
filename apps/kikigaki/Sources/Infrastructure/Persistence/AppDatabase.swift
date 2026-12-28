@@ -15,6 +15,12 @@ public struct AppDatabase: Sendable {
   public var talks: some TalkRepository { GRDBTalkRepository(writer: writer) }
   public var segments: some SegmentRepository { GRDBSegmentRepository(writer: writer) }
   public var pauses: some PauseRepository { GRDBPauseRepository(writer: writer) }
+  public var terms: some TermRepository { GRDBTermRepository(writer: writer) }
+  public var notes: some NoteRepository { GRDBNoteRepository(writer: writer) }
+  public var digests: some DigestRepository { GRDBDigestRepository(writer: writer) }
+  public var translations: some TranslationRepository {
+    GRDBTranslationRepository(writer: writer)
+  }
   public var interruptedWork: some InterruptedWorkRepository {
     GRDBInterruptedWorkRepository(writer: writer)
   }
@@ -68,6 +74,39 @@ public struct AppDatabase: Sendable {
           WHEN OLD.text IS NOT NULL AND NEW.text IS NOT OLD.text
           BEGIN SELECT RAISE(ABORT, '原文は上書きできません'); END
           """)
+    }
+    migrator.registerMigration("v2") { db in
+      try db.create(table: "terms") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.column("heard", .text).notNull()
+        t.column("written", .text).notNull()
+        t.column("note", .text).notNull()
+      }
+      try db.create(table: "note_parts") { t in
+        t.belongsTo("talk", inTable: "talks").notNull()
+        t.column("partIndex", .integer).notNull()
+        t.column("content", .text).notNull()
+        t.primaryKey(["talkId", "partIndex"])
+      }
+      try db.create(table: "translations") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.belongsTo("segment", inTable: "segments").notNull().unique()
+        t.column("text", .text)
+        t.column("model", .text)
+        t.column("status", .text).notNull()
+          .check(sql: "status IN ('pending', 'processing', 'done', 'failed')")
+        t.column("failureCount", .integer).notNull().defaults(to: 0)
+      }
+      try db.create(table: "digests") { t in
+        t.autoIncrementedPrimaryKey("id")
+        // 対象の講演の番号をJSONの配列で持つ
+        t.column("talkIds", .text).notNull()
+        t.column("body", .text)
+        t.column("createdAt", .datetime).notNull()
+        t.column("status", .text).notNull()
+          .check(sql: "status IN ('pending', 'processing', 'done', 'failed')")
+      }
+      try db.create(index: "translations_status", on: "translations", columns: ["status"])
     }
     return migrator
   }

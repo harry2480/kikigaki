@@ -22,8 +22,7 @@ public actor TranscriptionWorker {
   private var waiting: [Segment.ID: Date] = [:]
   private var isUnavailable = false
   private var isSuspended = false
-  private let signals: AsyncStream<Void>
-  private let signal: AsyncStream<Void>.Continuation
+  private let loop = WorkLoop()
 
   public init(
     segments: any SegmentRepository, talks: any TalkRepository, sessions: any SessionRepository,
@@ -38,12 +37,11 @@ public actor TranscriptionWorker {
     self.transcriber = transcriber
     self.now = now
     self.onChange = onChange
-    (signals, signal) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
   }
 
   /// 新しい区間が入ったことを知らせる。待たずに戻る。
   public nonisolated func wake() {
-    signal.yield()
+    loop.wake()
   }
 
   /// 電池が少ないときなど、録音だけを続けたい間は止める。
@@ -54,15 +52,7 @@ public actor TranscriptionWorker {
 
   /// 取り消されるまで処理を続ける。
   public func run() async {
-    // やり直しの時刻が来たことに気付けるよう、合図が無くても見に行く
-    let timer = Task { [signal] in
-      while (try? await Task.sleep(for: .seconds(5))) != nil { signal.yield() }
-    }
-    defer { timer.cancel() }
-    await processAll()
-    for await _ in signals {
-      await processAll()
-    }
+    await loop.run { await processAll() }
   }
 
   /// 今できるものをすべて処理する。

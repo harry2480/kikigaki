@@ -2,7 +2,7 @@
 
 講演を録音するだけで日本語の講演ノートができる、本人専用のMacアプリ。要件の正は [docs/要件定義.md](docs/要件定義.md)。
 
-Swiftのアプリは `apps/kikigaki/` にある。まだ土台だけで、録音などの機能は無い。
+Swiftのアプリは `apps/kikigaki/` にある。F1〜F14を実装済みで、実機での確認はこれから。使い方は [docs/使い方.md](docs/使い方.md)。
 
 ## 使い方（利用者向け）
 
@@ -14,7 +14,7 @@ Swiftのアプリは `apps/kikigaki/` にある。まだ土台だけで、録音
 ### コマンド一覧
 
 ```sh
-pnpm verify            # 品質チェック（lint、測定用スクリプトのテスト）
+pnpm verify            # 品質チェック（lint、測定用スクリプトと画面の規則のテスト）
 pnpm lint:fix          # 自動フォーマット
 pnpm app:check         # Swiftのビルド、テスト、書式
 pnpm app:build         # Kikigaki.app の組み立て（macOSだけ）
@@ -44,7 +44,7 @@ Loopを使う場合は [docs/loop-engineering.md](docs/loop-engineering.md) の�
 
 ### 品質チェック
 
-`pnpm verify` は現在、lintと測定用スクリプトのテストを実行する。`apps/kikigaki/` を変えたら `pnpm app:check` も実行する。詳しくは docs/品質チェック・テスト規約.md を参照する。
+`pnpm verify` は現在、lint、測定用スクリプトのテスト、画面の規則のテストを実行する。`apps/kikigaki/` を変えたら `pnpm app:check` も実行する。詳しくは docs/品質チェック・テスト規約.md を参照する。
 変更後は必ず `pnpm verify` を実行して全パスすることを確認する。
 
 ### 詳細ルール
@@ -53,6 +53,7 @@ Loopを使う場合は [docs/loop-engineering.md](docs/loop-engineering.md) の�
 
 - docs/要件定義.md — 要件の正。ほかの文書と食い違えばこれに従う
 - docs/実装計画.md — 段階と残作業
+- docs/使い方.md — 導入、スマホからの接続、当日の使い方
 - docs/段階0測定手順.md — 文字起こし部品の比べ方
 - docs/サービスコンセプト.md — 目的と考え方の要約
 - docs/アーキテクチャ.md — Swiftアプリの層・依存方向・処理の分離

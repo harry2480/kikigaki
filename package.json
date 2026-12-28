@@ -6,9 +6,10 @@
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
 		"test:tools": "python3 -m unittest discover -s tools/bench",
+		"test:web": "node --test apps/kikigaki/Tests/PublicTests/*.test.mjs",
 		"app:check": "apps/kikigaki/scripts/check.sh",
 		"app:build": "apps/kikigaki/scripts/build-app.sh",
-		"verify": "pnpm lint && pnpm test:tools",
+		"verify": "pnpm lint && pnpm test:tools && pnpm test:web",
 		"merge": "bash scripts/merge-pr.sh",
 		"prepare": "simple-git-hooks"
 	},

@@ -1,0 +1,54 @@
+import Application
+import Domain
+import Hummingbird
+
+/// 失敗を、画面にそのまま出せる日本語にする。
+struct ErrorMiddleware: RouterMiddleware {
+  func handle(
+    _ request: Request, context: AppContext,
+    next: (Request, AppContext) async throws -> Response
+  ) async throws -> Response {
+    do {
+      return try await next(request, context)
+    } catch let error as RecorderError {
+      guard case .notAllowed(let command, let state) = error else { throw error }
+      return try errorResponse(.conflict, "\(state.label)なので「\(command.label)」はできません")
+    } catch let error as ServiceError {
+      return try Self.response(error)
+    } catch let error as CaptureError {
+      return try errorResponse(.serviceUnavailable, Self.message(error))
+    } catch let error as RepositoryError {
+      switch error {
+      case .notFound: return try errorResponse(.notFound, "見つかりません")
+      case .notAllowed: return try errorResponse(.conflict, "今の状態ではできません")
+      case .originalAlreadySaved, .corrupted:
+        return try errorResponse(.internalServerError, "記録を読み書きできません")
+      }
+    } catch let error as any HTTPResponseError {
+      return try errorResponse(
+        error.status, error.status == .notFound ? "見つかりません" : "要求の形が正しくありません")
+    } catch {
+      return try errorResponse(.internalServerError, "処理に失敗しました")
+    }
+  }
+
+  private static func response(_ error: ServiceError) throws -> Response {
+    switch error {
+    case .notEnoughSpace:
+      try errorResponse(.conflict, "空き容量が5GB未満なので録音を始められません")
+    case .microphoneNotFound: try errorResponse(.conflict, "選んだマイクが見つかりません")
+    case .invalid(let message): try errorResponse(.badRequest, message)
+    case .tailscaleUserUnknown:
+      try errorResponse(.serviceUnavailable, "Tailscaleの利用者を確かめられません。ログインしてください")
+    }
+  }
+
+  private static func message(_ error: CaptureError) -> String {
+    switch error {
+    case .permissionDenied:
+      "マイクが許可されていません。システム設定の「プライバシーとセキュリティ」で許可してください"
+    case .microphoneNotFound: "選んだマイクが見つかりません"
+    case .failed: "マイクからの取り込みを始められません"
+    }
+  }
+}
