@@ -5,7 +5,8 @@
 	"scripts": {
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
-		"verify": "pnpm lint",
+		"test:tools": "python3 -m unittest discover -s tools/bench",
+		"verify": "pnpm lint && pnpm test:tools",
 		"merge": "bash scripts/merge-pr.sh",
 		"prepare": "simple-git-hooks"
 	},

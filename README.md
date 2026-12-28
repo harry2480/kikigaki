@@ -32,6 +32,7 @@
 ```text
 kikigaki/
 ├── docs/                # 要件定義と設計の規約
+├── tools/bench/         # 段階0の測定用スクリプト
 ├── .claude/             # Claude Code用のスキルとコマンド
 ├── .github/workflows/   # CI、Dependabotの自動マージ
 ├── AGENTS.md            # AIエージェント共通の指針
@@ -55,7 +56,7 @@ Swiftのコードはまだ無いため、現在のコマンドは設定ファイ
 | コマンド | 内容 |
 |---|---|
 | `pnpm install` | 依存の導入 |
-| `pnpm verify` | 品質チェック（現在はlintだけ） |
+| `pnpm verify` | 品質チェック（lint、測定用スクリプトのテスト） |
 | `pnpm lint:fix` | 自動フォーマット |
 
 ## 依存関係の更新

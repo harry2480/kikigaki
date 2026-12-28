@@ -14,7 +14,7 @@ Swiftのアプリはまだ無い。`apps/kikigaki/` に作る予定。
 ### コマンド一覧
 
 ```sh
-pnpm verify            # 品質チェック（現在はlintだけ）
+pnpm verify            # 品質チェック（lint、測定用スクリプトのテスト）
 pnpm lint:fix          # 自動フォーマット
 scripts/loop-once.sh   # Loopを1回だけ実行
 scripts/loop.sh        # 最大5回までLoopを反復（LOOP_MAX_ITERATIONSで調整）
@@ -42,7 +42,7 @@ Loopを使う場合は [docs/loop-engineering.md](docs/loop-engineering.md) の�
 
 ### 品質チェック
 
-`pnpm verify` は現在、lintだけを実行する。Swiftのコードを追加した後のチェックは docs/品質チェック・テスト規約.md を参照する。
+`pnpm verify` は現在、lintと測定用スクリプトのテストを実行する。Swiftのコードを追加した後のチェックは docs/品質チェック・テスト規約.md を参照する。
 変更後は必ず `pnpm verify` を実行して全パスすることを確認する。
 
 ### 詳細ルール
@@ -51,6 +51,7 @@ Loopを使う場合は [docs/loop-engineering.md](docs/loop-engineering.md) の�
 
 - docs/要件定義.md — 要件の正。ほかの文書と食い違えばこれに従う
 - docs/実装計画.md — 段階と残作業
+- docs/段階0測定手順.md — 文字起こし部品の比べ方
 - docs/サービスコンセプト.md — 目的と考え方の要約
 - docs/アーキテクチャ.md — Swiftアプリの層・依存方向・処理の分離
 - docs/インフラストラクチャ規約.md — 保存先・公開範囲・導入
