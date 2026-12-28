@@ -50,11 +50,11 @@ codex review --base main "{ユーザーの指示}"
 
 #### 2b. テストガイドラインチェック（Agent ツールで実行）
 
-`.claude/agents/test-guidelines-checker.md` の内容に従い、`subagent_type: "general-purpose"` の Agent エージェントを起動してテストガイドラインの遵守状況をチェックする。
+`docs/テストガイドライン.md` と `docs/純粋関数切り出し調査結果.md` を渡し、`subagent_type: "general-purpose"` の Agent エージェントを起動してテストガイドラインの遵守状況をチェックする。
 
 #### 2c. コード品質チェック（Agent ツールで実行）
 
-`.claude/agents/code-quality-checker.md` の内容に従い、`subagent_type: "general-purpose"` の Agent エージェントを起動して可読性・保守性・コード品質をチェックする。
+`AGENTS.md`、`docs/アーキテクチャ.md`、`docs/品質チェック・テスト規約.md` を渡し、`subagent_type: "general-purpose"` の Agent エージェントを起動して、必須ルールと依存方向の違反、可読性、保守性をチェックする。
 
 **重要**: 2a, 2b, 2c は必ず並列（同一メッセージ内で3つの Tool call）で実行すること。
 
@@ -68,7 +68,7 @@ codex review --base main "{ユーザーの指示}"
 
 ## 注意事項
 
-- `codex` CLI がインストール済みであること（`/opt/homebrew/bin/codex`）
+- 2a には `codex` CLI が必要
 - レビュー対象はデフォルトで `main` ブランチとの差分
 - `--base` オプションで比較対象を変更可能
-- エージェントファイルが存在しない場合は、該当チェックをスキップして残りを実行する
+- `codex` CLI が無い場合は 2a を飛ばして残りを実行し、飛ばしたことを報告する
