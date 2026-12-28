@@ -227,6 +227,7 @@ struct FlakySessions: SessionRepository {
       startedAt: startedAt, microphone: microphone, audioFile: audioFile)
   }
   func end(_ id: Session.ID, at date: Date) async throws { try await base.end(id, at: date) }
+  func find(_ id: Session.ID) async throws -> Session? { try await base.find(id) }
   func all() async throws -> [Session] { try await base.all() }
 }
 

@@ -1,6 +1,21 @@
 // swift-tools-version: 6.1
 import PackageDescription
 
+// 文字起こしの部品。配布物はApple用だけなので、macOS以外では使わない。
+#if os(macOS)
+  let transcription: [Target] = [
+    .binaryTarget(
+      name: "CTranscribe",
+      url:
+        "https://github.com/handy-computer/transcribe.cpp/releases/download/v0.6.0/TranscribeCpp.xcframework.zip",
+      checksum: "f28118bb9223a5165319fff039af5ba0c8d645b55840ea9644c7d9ca88363ccd")
+  ]
+  let transcriptionDependencies: [Target.Dependency] = ["CTranscribe"]
+#else
+  let transcription: [Target] = []
+  let transcriptionDependencies: [Target.Dependency] = []
+#endif
+
 // 層ごとにターゲットを分け、依存の向きをコンパイル時に強制する。
 // Web → Application → Domain ← Infrastructure、組み立ては App だけで行う。
 let package = Package(
@@ -17,7 +32,8 @@ let package = Package(
     .target(name: "Application", dependencies: ["Domain"]),
     .target(
       name: "Infrastructure",
-      dependencies: ["Domain", .product(name: "GRDB", package: "GRDB.swift")]),
+      dependencies: ["Domain", .product(name: "GRDB", package: "GRDB.swift")]
+        + transcriptionDependencies),
     .target(name: "Web", dependencies: ["Application", "Domain"]),
     .executableTarget(
       name: "App", dependencies: ["Domain", "Application", "Infrastructure", "Web"]),
@@ -31,6 +47,6 @@ let package = Package(
       dependencies: [
         "Domain", "Infrastructure", "TestSupport", .product(name: "GRDB", package: "GRDB.swift"),
       ]),
-  ],
+  ] + transcription,
   swiftLanguageModes: [.v6]
 )

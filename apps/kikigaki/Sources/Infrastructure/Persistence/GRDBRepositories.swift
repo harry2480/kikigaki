@@ -23,6 +23,13 @@ struct GRDBSessionRepository: SessionRepository {
     }
   }
 
+  func find(_ id: Session.ID) async throws -> Session? {
+    try await writer.read { db in
+      try Row.fetchOne(db, sql: "SELECT * FROM sessions WHERE id = ?", arguments: [id])
+        .map(Session.init(row:))
+    }
+  }
+
   func all() async throws -> [Session] {
     try await writer.read { db in
       try Row.fetchAll(db, sql: "SELECT * FROM sessions ORDER BY id").map(Session.init(row:))
@@ -97,16 +104,45 @@ struct GRDBSegmentRepository: SegmentRepository {
     }
   }
 
-  func claimNext() async throws -> Segment? {
+  func claimNext(excluding: Set<Segment.ID>) async throws -> Segment? {
     try await writer.write { db in
-      try Row.fetchOne(
+      let ids = databaseQuestionMarks(count: excluding.count)
+      return try Row.fetchOne(
         db,
         sql: """
-          UPDATE segments SET status = 'processing'
-          WHERE id = (SELECT id FROM segments WHERE status = 'pending' ORDER BY id LIMIT 1)
+          UPDATE segments SET status = 'processing' WHERE id = (
+            SELECT id FROM segments WHERE status = 'pending' AND id NOT IN (\(ids))
+            ORDER BY id LIMIT 1)
           RETURNING *
-          """
+          """,
+        arguments: StatementArguments(excluding)
       ).map(Segment.init(row:))
+    }
+  }
+
+  func release(_ id: Segment.ID) async throws {
+    try await writer.write { db in
+      try db.executeExpectingChange(
+        sql: "UPDATE segments SET status = 'pending' WHERE id = ? AND status = 'processing'",
+        arguments: [id])
+    }
+  }
+
+  func retryFailed(talkID: Talk.ID) async throws {
+    try await writer.write { db in
+      try db.execute(
+        sql: """
+          UPDATE segments SET status = 'pending', failureCount = 0
+          WHERE talkId = ? AND status = 'failed'
+          """,
+        arguments: [talkID])
+    }
+  }
+
+  func countUnfinished() async throws -> Int {
+    try await writer.read { db in
+      try Int.fetchOne(
+        db, sql: "SELECT COUNT(*) FROM segments WHERE status IN ('pending', 'processing')") ?? 0
     }
   }
 

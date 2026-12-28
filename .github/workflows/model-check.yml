@@ -1,0 +1,59 @@
+name: モデルの確認
+
+# 文字起こしの部品を変えたときに、実物のモデルで動くことを確かめる。
+# 数百MBの取得があるため、必須の検証(ci.yml)には含めない。
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - apps/kikigaki/Sources/Infrastructure/Transcription/**
+      - apps/kikigaki/Tests/InfrastructureTests/ModelTests.swift
+      - apps/kikigaki/Package.swift
+      - .github/workflows/model-check.yml
+
+permissions:
+  contents: read
+
+jobs:
+  model:
+    name: モデルの確認
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      KIKIGAKI_TEST_MODELS: ${{ github.workspace }}/test-models
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: test-models/*.gguf
+          key: models-nano-Q8_0-silero-v6.2
+
+      # 本番の2Bではなく、同じ系列の小さいモデルで接続だけを確かめる
+      - name: モデルと音声の用意
+        run: |
+          mkdir -p test-models
+          cd test-models
+          base=https://huggingface.co/handy-computer
+          [ -f transcribe.gguf ] || curl -fsSL --retry 3 -o transcribe.gguf \
+            "$base/cohere-transcribe-2.0-nano-gguf/resolve/main/cohere-transcribe-2.0-nano-Q8_0.gguf"
+          [ -f vad.gguf ] || curl -fsSL --retry 3 -o vad.gguf \
+            "$base/silero-vad-v6.2-gguf/resolve/main/silero-vad-v6.2-F32.gguf"
+          say -v Samantha -o en.aiff "The weather is very nice today, so let us go for a walk."
+          say -v Kyoko -o ja.aiff "今日はとても天気がいいので、散歩に行きましょう。"
+          for name in en ja; do
+            afconvert -f WAVE -d LEI16@16000 -c 1 "$name.aiff" "$name-raw.wav"
+            # アプリと同じ44バイトの先頭部分にそろえる
+            python3 - "$name" <<'PY'
+          import sys, wave
+          name = sys.argv[1]
+          with wave.open(f"{name}-raw.wav") as source, wave.open(f"{name}.wav", "wb") as target:
+              target.setparams((1, 2, 16000, 0, "NONE", ""))
+              target.writeframes(source.readframes(source.getnframes()))
+          PY
+            rm "$name-raw.wav"
+          done
+          ls -l
+
+      - name: 実物のモデルでのテスト
+        run: swift test --package-path apps/kikigaki --filter ModelTests
