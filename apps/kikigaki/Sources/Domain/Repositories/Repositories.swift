@@ -1,0 +1,115 @@
+import Foundation
+
+public enum RepositoryError: Error, Equatable {
+  case notFound
+  /// 原文はすでに保存されている。上書きしない。
+  case originalAlreadySaved
+  /// 保存されている値を読み取れない。
+  case corrupted(String)
+  /// 今の状態ではできない。
+  case notAllowed
+}
+
+public protocol SessionRepository: Sendable {
+  func create(startedAt: Date, microphone: String, audioFile: String) async throws -> Session
+  func end(_ id: Session.ID, at date: Date) async throws
+  func find(_ id: Session.ID) async throws -> Session?
+  func all() async throws -> [Session]
+}
+
+public protocol TalkRepository: Sendable {
+  func create(
+    sessionID: Session.ID, name: String, language: SpeechLanguage,
+    start: AudioPosition, startedAt: Date
+  ) async throws -> Talk
+  /// 講演を終え、ノート作成を順番待ちにする。
+  func end(_ id: Talk.ID, at position: AudioPosition) async throws
+  func rename(_ id: Talk.ID, name: String, language: SpeechLanguage) async throws
+  func find(_ id: Talk.ID) async throws -> Talk?
+  /// `segmentID` から後ろを新しい講演に分け、両方のノートを順番待ちにする。音声と原文は変えない。
+  func split(_ id: Talk.ID, from segmentID: Segment.ID) async throws -> Talk
+  /// 新しい順。
+  func all() async throws -> [Talk]
+}
+
+public protocol SegmentRepository: Sendable {
+  func append(talkID: Talk.ID, range: AudioRange, startedAt: Date) async throws -> Segment
+  /// 古い順に1件取り出し、「処理中」にする。`excluding` はやり直しを待っているもの。
+  func claimNext(excluding: Set<Segment.ID>) async throws -> Segment?
+  /// 原文を保存して「完了」にする。原文がすでにあれば失敗する。
+  func complete(_ id: Segment.ID, text: String) async throws
+  /// 失敗を1回数え、「順番待ち」か「失敗」にする。
+  func recordFailure(_ id: Segment.ID, willRetry: Bool) async throws
+  /// 失敗に数えず、「処理中」を「順番待ち」に戻す。
+  func release(_ id: Segment.ID) async throws
+  /// 「失敗」を「順番待ち」に戻す。
+  func retryFailed(talkID: Talk.ID) async throws
+  /// まだ文字になっていない区間の数。
+  func countUnfinished() async throws -> Int
+  /// 音声の順。
+  func all(talkID: Talk.ID) async throws -> [Segment]
+  func find(_ ids: [Segment.ID]) async throws -> [Segment]
+}
+
+public protocol InterruptedWorkRepository: Sendable {
+  /// 起動時に「処理中」をすべて「順番待ち」へ戻す。
+  func requeueInterrupted() async throws
+}
+
+extension SegmentRepository {
+  public func claimNext() async throws -> Segment? { try await claimNext(excluding: []) }
+}
+
+public protocol PauseRepository: Sendable {
+  func begin(sessionID: Session.ID, at position: AudioPosition, date: Date) async throws
+  /// まだ再開していない一時停止を終える。
+  func end(sessionID: Session.ID, at date: Date) async throws
+  func all(sessionID: Session.ID) async throws -> [Pause]
+}
+
+public protocol TermRepository: Sendable {
+  func all() async throws -> [Term]
+  func create(_ content: Term.Content) async throws -> Term
+  func update(_ id: Term.ID, _ content: Term.Content) async throws
+  func delete(_ id: Term.ID) async throws
+}
+
+public protocol NoteRepository: Sendable {
+  /// ノートが順番待ちで、文字起こしがすべて終わった講演のうち、一番古いものを「処理中」にする。
+  func claimNext(excluding: Set<Talk.ID>) async throws -> Talk?
+  func setStatus(_ status: ProcessingStatus, talkID: Talk.ID) async throws
+  func complete(talkID: Talk.ID, file: String) async throws
+  /// 作り終えた部分。やり直すときに使う。
+  func parts(talkID: Talk.ID) async throws -> [NotePart]
+  func savePart(_ part: NotePart, talkID: Talk.ID) async throws
+  /// 作り直しのため、作り終えた部分を捨てて順番待ちにする。ノートのファイルは残す。
+  func restart(talkID: Talk.ID) async throws
+  func countUnfinished() async throws -> Int
+}
+
+public protocol TranslationRepository: Sendable {
+  /// 原文があって訳の記録が無い区間に、記録を作る。`isNeeded` がfalseなら訳さずに完了とする。
+  func enqueueMissing(isNeeded: @escaping @Sendable (String) -> Bool) async throws
+  /// 順番待ちの原文。古い順。
+  func pending(excluding: Set<Segment.ID>, limit: Int) async throws -> [TranslationSource]
+  func setStatus(_ status: ProcessingStatus, segmentIDs: [Segment.ID]) async throws
+  func complete(_ texts: [Segment.ID: String], model: String) async throws
+  /// 失敗を1回数え、「順番待ち」か「失敗」にする。
+  func recordFailure(_ segmentID: Segment.ID, willRetry: Bool) async throws
+  func all(talkID: Talk.ID) async throws -> [Translation]
+  func find(segmentIDs: [Segment.ID]) async throws -> [Translation]
+  /// `segmentID` より前の、同じ講演の一番近い訳。
+  func previousText(before segmentID: Segment.ID) async throws -> String?
+  func retryFailed(talkID: Talk.ID) async throws
+  func countUnfinished() async throws -> Int
+}
+
+public protocol DigestRepository: Sendable {
+  func create(talkIDs: [Talk.ID], at date: Date) async throws -> Digest
+  /// 順番待ちのうち、一番古いものを「処理中」にする。
+  func claimNext(excluding: Set<Digest.ID>) async throws -> Digest?
+  func setStatus(_ status: ProcessingStatus, id: Digest.ID) async throws
+  func complete(_ id: Digest.ID, body: String) async throws
+  /// 新しい順。
+  func all() async throws -> [Digest]
+}

@@ -1,0 +1,103 @@
+import Domain
+import Foundation
+
+/// 保存先のフォルダ。初期値は `~/Kikigaki`。
+public struct KikigakiFolder: Sendable {
+  public let root: URL
+
+  public init(root: URL? = nil) throws {
+    self.root = root ?? ExecutableFinder.home.appendingPathComponent("Kikigaki")
+    for folder in [audio, notes, models, logs] {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+  }
+
+  public var audio: URL { root.appendingPathComponent("audio") }
+  public var notes: URL { root.appendingPathComponent("notes") }
+  public var models: URL { root.appendingPathComponent("models") }
+  public var logs: URL { root.appendingPathComponent("logs") }
+  public var database: URL { root.appendingPathComponent("data.sqlite") }
+  public var transcriptionModel: URL {
+    models.appendingPathComponent("cohere-transcribe-2.0-Q8_0.gguf")
+  }
+  public var speechModel: URL { models.appendingPathComponent("silero-vad-v6.2-F32.gguf") }
+}
+
+/// ノートのMarkdown。
+public struct MarkdownNoteStore: NoteStore {
+  let directory: URL
+
+  public init(directory: URL) {
+    self.directory = directory
+  }
+
+  public func save(_ markdown: String, for talk: Talk) throws -> String {
+    var attempt = 1
+    while true {
+      let name = NoteRules.fileName(for: talk, attempt: attempt)
+      do {
+        try Data(markdown.utf8).write(
+          to: directory.appendingPathComponent(name), options: .withoutOverwriting)
+        return name
+      } catch CocoaError.fileWriteFileExists {
+        attempt += 1
+      }
+    }
+  }
+
+  public func read(_ name: String) throws -> String {
+    // 記録された名前だけを使い、フォルダの外を読まない
+    let url = directory.appendingPathComponent(URL(fileURLWithPath: name).lastPathComponent)
+    return String(decoding: try Data(contentsOf: url), as: UTF8.self)
+  }
+}
+
+/// 本人のTailscaleの利用者名。自分だけが読めるファイルに置く。
+public struct FileOwnerStore: OwnerStore {
+  private let url: URL
+
+  public init(folder: KikigakiFolder) {
+    url = folder.root.appendingPathComponent("owner.txt")
+  }
+
+  public func load() -> String? {
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    let login = String(decoding: data, as: UTF8.self)
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    return login.isEmpty ? nil : login
+  }
+
+  public func save(_ login: String) throws {
+    try Data(login.utf8).write(to: url, options: .atomic)
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+  }
+}
+
+/// 動きと失敗の記録を日ごとのファイルに足す。
+public final class FileActivityLog: ActivityLog {
+  private let directory: URL
+  private let queue = DispatchQueue(label: "kikigaki.log", qos: .utility)
+
+  public init(directory: URL) {
+    self.directory = directory
+  }
+
+  public func record(_ message: String) {
+    let date = Date()
+    // 記録の遅れや失敗で、呼び出し元を待たせない
+    queue.async { [directory] in
+      let formatter = DateFormatter()
+      formatter.locale = Locale(identifier: "en_US_POSIX")
+      formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+      let time = formatter.string(from: date)
+      let url = directory.appendingPathComponent("\(time.prefix(10)).log")
+      if !FileManager.default.fileExists(atPath: url.path) {
+        try? Data().write(to: url)
+      }
+      guard let file = try? FileHandle(forWritingTo: url) else { return }
+      defer { try? file.close() }
+      _ = try? file.seekToEnd()
+      try? file.write(contentsOf: Data("\(time) \(message)\n".utf8))
+    }
+  }
+}

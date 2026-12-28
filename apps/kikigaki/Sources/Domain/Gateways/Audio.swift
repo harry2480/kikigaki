@@ -1,0 +1,88 @@
+import Foundation
+
+public struct Microphone: Identifiable, Hashable, Sendable, Codable {
+  public let id: String
+  public let name: String
+  public let isBuiltIn: Bool
+
+  public init(id: String, name: String, isBuiltIn: Bool) {
+    self.id = id
+    self.name = name
+    self.isBuiltIn = isBuiltIn
+  }
+}
+
+public enum CaptureEvent: Sendable {
+  /// 16kHz、モノラルの音。
+  case samples([Int16])
+  /// 使っていたマイクが外れ、別のマイクに切り替わった。
+  case switched(to: Microphone)
+  /// 使えるマイクが無い。見つかり次第、録音に戻る。
+  case unavailable
+}
+
+public enum CaptureError: Error, Equatable {
+  case permissionDenied
+  case microphoneNotFound
+  case failed(String)
+}
+
+/// マイクからの取り込み。
+public protocol AudioCapture: Sendable {
+  func microphones() -> [Microphone]
+  /// 取り込みを始める。`stop()` で流れが終わる。
+  func start(microphone: Microphone) async throws -> AsyncStream<CaptureEvent>
+  func stop() async
+}
+
+/// 録音中の1つの音声ファイル。
+public protocol AudioFileWriter: Sendable {
+  var name: String { get }
+  /// 音を追記し、終わりの位置を返す。書き込めないときは音を持ち続け、次に書き直す。
+  func append(_ samples: [Int16]) async -> AudioPosition
+  /// 書き込めずに持ち続けている音があるか。
+  var isFailing: Bool { get async }
+  /// 残りを書き出し、長さの欄を直して閉じる。
+  func close() async throws
+}
+
+public struct StoredAudioFile: Equatable, Sendable {
+  public let name: String
+  public let length: AudioPosition
+  /// 最後に音が書かれた時刻。
+  public let modifiedAt: Date
+
+  public init(name: String, length: AudioPosition, modifiedAt: Date) {
+    self.name = name
+    self.length = length
+    self.modifiedAt = modifiedAt
+  }
+}
+
+public enum AudioStoreError: Error, Equatable {
+  /// 指定した区間が、まだファイルに書かれていない。
+  case incomplete
+}
+
+/// 音声ファイルの置き場所。
+public protocol AudioFileStore: Sendable {
+  func create(at date: Date) throws -> any AudioFileWriter
+  func read(_ name: String, range: AudioRange) throws -> [Int16]
+  /// 途中で落ちた録音の長さの欄を直し、すべてのファイルを返す。音のデータは変えない。
+  func repairAll() throws -> [StoredAudioFile]
+}
+
+/// 声があるかを調べる。1つの録音の間、順番に音を渡す。
+public protocol SpeechDetector: Sendable {
+  /// `speechFrameLength` 個ずつ渡す。
+  func hasSpeech(_ samples: [Int16]) async throws -> Bool
+}
+
+/// 声を調べる単位。Silero VADに合わせて32ミリ秒。
+public let speechFrameLength = 512
+
+/// 録音中にMacを眠らせない。
+public protocol SleepPreventer: Sendable {
+  func begin()
+  func end()
+}

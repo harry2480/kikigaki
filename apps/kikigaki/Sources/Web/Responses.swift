@@ -1,0 +1,203 @@
+import Application
+import Domain
+import Foundation
+
+// 画面に返す形。受け取る側の型は Public/api.js のJSDocに書く。
+
+struct LiveResponse: Encodable, Equatable {
+  struct Warning: Encodable, Equatable {
+    let id: String
+    let message: String
+  }
+
+  let state: RecordingState
+  let label: String
+  let talkId: Int64?
+  let talkName: String
+  let language: SpeechLanguage?
+  let microphone: String?
+  /// 保存した音の長さ(秒)。
+  let seconds: Int
+  /// 音の大きさ(dBFS)。
+  let level: Int
+  let warnings: [Warning]
+  let unfinishedSegments: Int
+  let unfinishedTranslations: Int
+  let unfinishedNotes: Int
+  let isSuspended: Bool
+
+  init(_ live: LiveState) {
+    let recorder = live.recorder
+    let isStopped = recorder.state == .stopped
+    state = recorder.state
+    label = recorder.state.label
+    talkId = live.talkID
+    talkName = isStopped ? "" : recorder.talk?.name ?? ""
+    language = isStopped ? nil : recorder.talk?.language
+    microphone = isStopped ? nil : recorder.microphone?.name
+    seconds = isStopped ? 0 : Int(recorder.length.seconds)
+    level = Int(recorder.level.rounded())
+    warnings = live.warnings.map { .init(id: $0.id, message: $0.message) }
+    unfinishedSegments = live.unfinishedSegments
+    unfinishedTranslations = live.unfinishedTranslations
+    unfinishedNotes = live.unfinishedNotes
+    isSuspended = live.isSuspended
+  }
+}
+
+struct StateResponse: Encodable {
+  struct Language: Encodable {
+    let id: SpeechLanguage
+    let label: String
+  }
+
+  struct Check: Encodable {
+    let id: String
+    let label: String
+    /// 確認中はnil。
+    let ok: Bool?
+    let message: String
+
+    init(_ item: PreflightItem) {
+      id = item.kind.rawValue
+      label = item.kind.label
+      ok = item.result?.isOK
+      message = item.result?.message ?? "確認中"
+    }
+  }
+
+  let cursor: String
+  let live: LiveResponse
+  let microphones: [Microphone]
+  let languages: [Language]
+  let checks: [Check]
+  let isOwnerRegistered: Bool
+  /// Mac自身のブラウザか。
+  let isLocal: Bool
+}
+
+struct SegmentResponse: Encodable {
+  let id: Int64
+  let talkId: Int64
+  /// 音声ファイルの中の場所(秒)。
+  let position: Double
+  let at: Date
+  let text: String?
+  let status: ProcessingStatus
+  let translation: String?
+  let translationStatus: ProcessingStatus?
+
+  init(_ segment: Segment, _ translation: Translation?) {
+    id = segment.id
+    talkId = segment.talkID
+    position = segment.range.start.seconds
+    at = segment.startedAt
+    text = segment.text
+    status = segment.status
+    self.translation = translation?.text
+    translationStatus = translation?.status
+  }
+}
+
+struct TalkResponse: Encodable {
+  struct PauseMark: Encodable {
+    let id: Int64
+    let position: Double
+    let pausedAt: Date
+    let resumedAt: Date?
+  }
+
+  let id: Int64
+  let name: String
+  let displayName: String
+  let language: SpeechLanguage
+  let languageLabel: String
+  let startedAt: Date
+  /// 録音中はnil。
+  let seconds: Double?
+  let noteStatus: ProcessingStatus?
+  let noteStatusLabel: String
+  let hasNote: Bool
+  /// 一覧では空。
+  let pauses: [PauseMark]
+
+  init(_ talk: Talk, pauses: [Pause] = []) {
+    id = talk.id
+    name = talk.name
+    displayName = talk.displayName
+    language = talk.language
+    languageLabel = talk.language.label
+    startedAt = talk.startedAt
+    seconds = talk.end.map { $0.seconds - talk.start.seconds }
+    noteStatus = talk.noteStatus
+    noteStatusLabel = talk.noteStatus?.label ?? "録音中"
+    hasNote = talk.noteFile != nil
+    self.pauses =
+      pauses
+      .filter { talk.start <= $0.position && $0.position <= (talk.end ?? $0.position) }
+      .map {
+        .init(
+          id: $0.id, position: $0.position.seconds, pausedAt: $0.pausedAt,
+          resumedAt: $0.resumedAt)
+      }
+  }
+}
+
+struct TalkDetailResponse: Encodable {
+  let talk: TalkResponse
+  let segments: [SegmentResponse]
+  /// ノートのMarkdown。
+  let note: String?
+
+  init(_ detail: TalkDetail) {
+    talk = TalkResponse(detail.talk, pauses: detail.pauses)
+    segments = detail.segments.map { SegmentResponse($0, detail.translations[$0.id]) }
+    note = detail.note
+  }
+}
+
+struct UpdatesResponse: Encodable {
+  let segments: [SegmentResponse]
+  let talks: [TalkResponse]
+  let hasDigests: Bool
+
+  init(_ updates: ServiceUpdates) {
+    segments = updates.segments.map { SegmentResponse($0, updates.translations[$0.id]) }
+    talks = updates.talks.map { TalkResponse($0, pauses: updates.pauses[$0.sessionID] ?? []) }
+    hasDigests = updates.hasDigests
+  }
+
+  var isEmpty: Bool { segments.isEmpty && talks.isEmpty && !hasDigests }
+}
+
+struct TermResponse: Encodable {
+  let id: Int64
+  let heard: String
+  let written: String
+  let note: String
+
+  init(_ term: Term) {
+    id = term.id
+    heard = term.content.heard
+    written = term.content.written
+    note = term.content.note
+  }
+}
+
+struct DigestResponse: Encodable {
+  let id: Int64
+  let talkIds: [Int64]
+  let body: String?
+  let createdAt: Date
+  let status: ProcessingStatus
+  let statusLabel: String
+
+  init(_ digest: Digest) {
+    id = digest.id
+    talkIds = digest.talkIDs
+    body = digest.body
+    createdAt = digest.createdAt
+    status = digest.status
+    statusLabel = digest.status.label
+  }
+}

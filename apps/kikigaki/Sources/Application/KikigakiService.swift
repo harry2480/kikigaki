@@ -1,0 +1,476 @@
+import Domain
+import Foundation
+
+public enum ServiceError: Error, Equatable {
+  case notEnoughSpace
+  case microphoneNotFound
+  case invalid(String)
+  case tailscaleUserUnknown
+}
+
+/// 録音中の画面に出す警告。
+public struct ServiceWarning: Equatable, Sendable {
+  public let id: String
+  public let message: String
+}
+
+/// 録音しながら変わり続ける状態。
+public struct LiveState: Equatable, Sendable {
+  public let recorder: RecorderSnapshot
+  /// 録音中の講演。記録ができるまでの短い間はnil。
+  public let talkID: Talk.ID?
+  public let warnings: [ServiceWarning]
+  public let unfinishedSegments: Int
+  public let unfinishedTranslations: Int
+  public let unfinishedNotes: Int
+  /// 録音だけを続け、ほかの処理を後回しにしている。
+  public let isSuspended: Bool
+}
+
+public struct TalkDetail: Sendable {
+  public let talk: Talk
+  public let segments: [Segment]
+  public let translations: [Segment.ID: Translation]
+  public let pauses: [Pause]
+  public let note: String?
+}
+
+/// 画面に送る変化の中身。
+public struct ServiceUpdates: Sendable {
+  public let cursor: String
+  public var segments: [Segment] = []
+  public var translations: [Segment.ID: Translation] = [:]
+  public var talks: [Talk] = []
+  public var pauses: [Session.ID: [Pause]] = [:]
+  public var hasDigests = false
+}
+
+/// 録音と裏の処理を組み立て、画面とメニューバーからの操作を受ける。
+public actor KikigakiService {
+  public struct Dependencies: Sendable {
+    public var capture: any AudioCapture
+    /// 点検で音量を見るための取り込み。録音用とは別にする。
+    public var monitorCapture: any AudioCapture
+    public var audio: any AudioFileStore
+    public var sleepPreventer: any SleepPreventer
+    public var makeDetector: @Sendable () async throws -> any SpeechDetector
+    public var transcriber: any Transcriber
+    public var languageModel: any LanguageModel
+    public var network: any NetworkStatus
+    public var device: any DeviceStatus
+    public var external: any ExternalServices
+    public var owner: any OwnerStore
+    public var noteStore: any NoteStore
+    public var log: any ActivityLog
+    public var sessions: any SessionRepository
+    public var talks: any TalkRepository
+    public var segments: any SegmentRepository
+    public var pauses: any PauseRepository
+    public var terms: any TermRepository
+    public var notes: any NoteRepository
+    public var translations: any TranslationRepository
+    public var digests: any DigestRepository
+    public var interruptedWork: any InterruptedWorkRepository
+    public var now: @Sendable () -> Date
+
+    public init(
+      capture: any AudioCapture, monitorCapture: any AudioCapture, audio: any AudioFileStore,
+      sleepPreventer: any SleepPreventer,
+      makeDetector: @escaping @Sendable () async throws -> any SpeechDetector,
+      transcriber: any Transcriber, languageModel: any LanguageModel,
+      network: any NetworkStatus, device: any DeviceStatus, external: any ExternalServices,
+      owner: any OwnerStore, noteStore: any NoteStore, log: any ActivityLog,
+      sessions: any SessionRepository, talks: any TalkRepository,
+      segments: any SegmentRepository, pauses: any PauseRepository,
+      terms: any TermRepository, notes: any NoteRepository,
+      translations: any TranslationRepository, digests: any DigestRepository,
+      interruptedWork: any InterruptedWorkRepository,
+      now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+      self.capture = capture
+      self.monitorCapture = monitorCapture
+      self.audio = audio
+      self.sleepPreventer = sleepPreventer
+      self.makeDetector = makeDetector
+      self.transcriber = transcriber
+      self.languageModel = languageModel
+      self.network = network
+      self.device = device
+      self.external = external
+      self.owner = owner
+      self.noteStore = noteStore
+      self.log = log
+      self.sessions = sessions
+      self.talks = talks
+      self.segments = segments
+      self.pauses = pauses
+      self.terms = terms
+      self.notes = notes
+      self.translations = translations
+      self.digests = digests
+      self.interruptedWork = interruptedWork
+      self.now = now
+    }
+  }
+
+  private let parts: Dependencies
+  private let board = ActivityBoard()
+  private let recorder: Recorder
+  private let ledger: RecordLedger
+  private let pipeline: SegmentPipeline
+  private let monitor: MicrophoneMonitor
+  private let gate: LanguageModelGate
+  private let transcription: TranscriptionWorker
+  private let translation: TranslationWorker
+  private let note: NoteWorker
+  private let digest: DigestWorker
+  private let preflight: Preflight
+
+  private var tasks: [Task<Void, Never>] = []
+  private var isSuspended = false
+  private var deviceWarnings: [ServiceWarning] = []
+  private var deviceCheckedAt = Date.distantPast
+
+  public init(_ parts: Dependencies) {
+    self.parts = parts
+    let board = board
+    gate = LanguageModelGate(base: parts.languageModel, network: parts.network, now: parts.now)
+    let translation = TranslationWorker(
+      translations: parts.translations, talks: parts.talks, terms: parts.terms, gate: gate,
+      log: parts.log, now: parts.now
+    ) { ids, _ in
+      for id in ids { board.add(.segment(id)) }
+    }
+    let note = NoteWorker(
+      notes: parts.notes, talks: parts.talks, segments: parts.segments, terms: parts.terms,
+      store: parts.noteStore, gate: gate, log: parts.log, now: parts.now
+    ) { board.add(.talk($0)) }
+    let transcription = TranscriptionWorker(
+      segments: parts.segments, talks: parts.talks, sessions: parts.sessions,
+      store: parts.audio, transcriber: parts.transcriber, now: parts.now
+    ) { change in
+      switch change {
+      case .transcribed(let id, _):
+        board.add(.segment(id))
+        translation.wake()
+        note.wake()
+      case .failed(let id, _):
+        board.add(.segment(id))
+        note.wake()
+        parts.log.record("文字起こしに失敗: 区間\(id)")
+      case .unavailable(let isUnavailable):
+        board.isTranscriptionUnavailable = isUnavailable
+        parts.log.record(isUnavailable ? "文字起こしの部品が動かない" : "文字起こしの部品が戻った")
+      }
+    }
+    digest = DigestWorker(
+      digests: parts.digests, talks: parts.talks, terms: parts.terms, store: parts.noteStore,
+      gate: gate, log: parts.log, now: parts.now
+    ) { board.add(.digests) }
+    ledger = RecordLedger(
+      repositories: .init(
+        sessions: parts.sessions, talks: parts.talks, segments: parts.segments,
+        pauses: parts.pauses),
+      onChange: { change in
+        switch change {
+        case .talkStarted(let id):
+          board.currentTalkID = id
+          board.add(.talk(id))
+        case .segmentAdded(let segment):
+          board.add(.segment(segment.id))
+          transcription.wake()
+        case .paused:
+          if let id = board.currentTalkID { board.add(.talk(id)) }
+        case .talkEnded(let id):
+          board.add(.talk(id))
+          note.wake()
+          translation.wake()
+        case .sessionEnded:
+          board.currentTalkID = nil
+        case .failing(let isFailing):
+          board.isDatabaseFailing = isFailing
+          parts.log.record(isFailing ? "記録をDBに書けない" : "記録をDBに書けるように戻った")
+        }
+      })
+    self.translation = translation
+    self.note = note
+    self.transcription = transcription
+    pipeline = SegmentPipeline(ledger: ledger, makeDetector: parts.makeDetector)
+    recorder = Recorder(
+      capture: parts.capture, store: parts.audio, sleepPreventer: parts.sleepPreventer,
+      now: parts.now)
+    monitor = MicrophoneMonitor(capture: parts.monitorCapture)
+    preflight = Preflight(device: parts.device, external: parts.external, now: parts.now)
+  }
+
+  // MARK: 起動と終了
+
+  /// 途中で落ちた録音を直してから、裏の処理を始める。録音の操作を受ける前に1回だけ呼ぶ。
+  public func launch() async {
+    guard tasks.isEmpty else { return }
+    let recovery = RecordingRecovery(
+      store: parts.audio,
+      repositories: .init(
+        sessions: parts.sessions, talks: parts.talks, segments: parts.segments,
+        pauses: parts.pauses),
+      interruptedWork: parts.interruptedWork, makeDetector: parts.makeDetector)
+    do {
+      try await recovery.run()
+    } catch {
+      // 直せなくても音声は残っている。新しい録音は始められるようにする
+      parts.log.record("前の録音を直せない: \(describeWithoutContent(error))")
+    }
+    let recorder = recorder
+    tasks = [
+      Task { [pipeline] in await pipeline.run(recorder.events) },
+      Task(priority: .utility) { [transcription] in await transcription.run() },
+      Task(priority: .utility) { [translation] in await translation.run() },
+      Task(priority: .utility) { [note] in await note.run() },
+      Task(priority: .utility) { [digest] in await digest.run() },
+    ]
+    parts.log.record("起動")
+  }
+
+  /// 録音中なら止め、記録を書き終える。長くは待たない。書き残しは次の起動で直す。
+  public func shutdown(timeout: Duration = .seconds(5)) async {
+    await monitor.stop()
+    if await recorder.snapshot().state != .stopped {
+      do { try await recorder.stop() } catch { parts.log.record("終了時に録音を閉じられない") }
+    }
+    // DBに書けないと終わらないので、時間を決めて待つ
+    let deadline = ContinuousClock.now + timeout
+    while board.currentTalkID != nil, ContinuousClock.now < deadline {
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    for task in tasks { task.cancel() }
+    parts.log.record("終了")
+  }
+
+  // MARK: 状態
+
+  public func recordingState() async -> RecordingState { await recorder.snapshot().state }
+
+  public func microphones() -> [Microphone] { parts.capture.microphones() }
+
+  public func preflightItems() async -> [PreflightItem] { await preflight.items() }
+
+  /// 録音の前に、選んだマイクの音量を見る。録音中は、録音している音の大きさを返す。
+  public func microphoneLevel(_ id: Microphone.ID) async throws -> Double {
+    let snapshot = await recorder.snapshot()
+    guard snapshot.state == .stopped else { return snapshot.level }
+    return try await monitor.check(try microphone(id))
+  }
+
+  public func live() async -> LiveState {
+    let snapshot = await recorder.snapshot()
+    return LiveState(
+      recorder: snapshot,
+      talkID: snapshot.state == .stopped ? nil : board.currentTalkID,
+      warnings: await warnings(snapshot),
+      unfinishedSegments: (try? await parts.segments.countUnfinished()) ?? 0,
+      unfinishedTranslations: (try? await parts.translations.countUnfinished()) ?? 0,
+      unfinishedNotes: (try? await parts.notes.countUnfinished()) ?? 0,
+      isSuspended: isSuspended)
+  }
+
+  private func warnings(_ snapshot: RecorderSnapshot) async -> [ServiceWarning] {
+    var warnings: [ServiceWarning] = []
+    func warn(_ id: String, _ message: String) { warnings.append(.init(id: id, message: message)) }
+
+    if snapshot.state != .stopped {
+      if snapshot.isFileFailing { warn("file", "音声をファイルに書けません。空き容量を確かめてください") }
+      if snapshot.isMicrophoneUnavailable {
+        warn("microphone", "使えるマイクがありません。つなぐと録音に戻ります")
+      } else if snapshot.isMicrophoneSwitched {
+        warn("switched", "マイクが外れたため「\(snapshot.microphone?.name ?? "")」に切り替えました")
+      }
+      if await pipeline.isSilenceWarning { warn("silence", "1分以上、声が入っていません") }
+      warnings += currentDeviceWarnings()
+    }
+    if board.isDatabaseFailing { warn("database", "記録を保存できません。音声の録音は続いています") }
+    if board.isTranscriptionUnavailable {
+      warn("transcription", "文字起こしが動きません。モデルのファイルを確かめてください。音声は残ります")
+    }
+    switch await gate.currentProblem {
+    case .usageLimit: warn("claude", "Claudeの利用上限に達しました。15分ごとに再開を試します")
+    case .offline: warn("claude", "通信が切れています。戻ると翻訳とノートを再開します")
+    case .notLoggedIn: warn("claude", "Claudeにログインしていません。翻訳とノートは順番待ちです")
+    default: break
+    }
+    if isSuspended { warn("suspended", "録音だけを続けています。ほかの処理は後回しです") }
+    return warnings
+  }
+
+  /// 空き容量と電源は急には変わらないので、10秒ごとに調べる。
+  private func currentDeviceWarnings() -> [ServiceWarning] {
+    let date = parts.now()
+    if abs(date.timeIntervalSince(deviceCheckedAt)) >= 10 {
+      deviceCheckedAt = date
+      deviceWarnings = []
+      if let bytes = try? parts.device.freeBytes(), DeviceRules.isDiskWarning(freeBytes: bytes) {
+        deviceWarnings.append(.init(id: "disk", message: "空き容量が2GB未満です"))
+      }
+      let power = parts.device.power()
+      if DeviceRules.isPowerWarning(power) {
+        deviceWarnings.append(
+          .init(id: "power", message: "電源が無く、電池の残りが\(power.percent ?? 0)%です"))
+      }
+    }
+    return deviceWarnings
+  }
+
+  // MARK: 録音の操作
+
+  public func start(_ talk: TalkInfo, microphoneID: Microphone.ID) async throws {
+    let state = await recorder.snapshot().state
+    guard state == .stopped else { throw RecorderError.notAllowed(.start, state) }
+    guard let bytes = try? parts.device.freeBytes(), DeviceRules.canStart(freeBytes: bytes) else {
+      throw ServiceError.notEnoughSpace
+    }
+    let microphone = try microphone(microphoneID)
+    await monitor.stop()
+    deviceCheckedAt = .distantPast
+    try await recorder.start(talk: talk, microphone: microphone)
+    parts.log.record("録音を開始")
+  }
+
+  public func pause() async throws { try await recorder.pause() }
+
+  public func resume() async throws { try await recorder.resume() }
+
+  public func next(_ talk: TalkInfo) async throws { try await recorder.next(talk: talk) }
+
+  public func stop() async throws {
+    try await recorder.stop()
+    parts.log.record("録音を停止")
+  }
+
+  /// 録音だけを続け、文字起こし、翻訳、ノートを後回しにするか。
+  public func setSuspended(_ suspended: Bool) async {
+    isSuspended = suspended
+    await transcription.setSuspended(suspended)
+    await translation.setSuspended(suspended)
+    await note.setSuspended(suspended)
+    await digest.setSuspended(suspended)
+  }
+
+  private func microphone(_ id: Microphone.ID) throws -> Microphone {
+    guard let microphone = parts.capture.microphones().first(where: { $0.id == id }) else {
+      throw ServiceError.microphoneNotFound
+    }
+    return microphone
+  }
+
+  // MARK: 講演
+
+  public var cursor: String { board.cursor }
+
+  /// `cursor` の続き。続きが分からなければnilで、画面はすべて読み直す。
+  public func updates(after cursor: String) async throws -> ServiceUpdates? {
+    guard let (changes, next) = board.changes(after: cursor) else { return nil }
+    var updates = ServiceUpdates(cursor: next)
+    let unique = Set(changes)
+    updates.hasDigests = unique.contains(.digests)
+    let segmentIDs = unique.compactMap { if case .segment(let id) = $0 { id } else { nil } }
+    if !segmentIDs.isEmpty {
+      updates.segments = try await parts.segments.find(segmentIDs)
+      updates.translations = Self.bySegment(
+        try await parts.translations.find(segmentIDs: segmentIDs))
+    }
+    for case .talk(let id) in unique {
+      guard let talk = try await parts.talks.find(id) else { continue }
+      updates.talks.append(talk)
+      updates.pauses[talk.sessionID] = try await parts.pauses.all(sessionID: talk.sessionID)
+    }
+    return updates
+  }
+
+  public func talks() async throws -> [Talk] { try await parts.talks.all() }
+
+  public func talk(_ id: Talk.ID) async throws -> TalkDetail {
+    guard let talk = try await parts.talks.find(id) else { throw RepositoryError.notFound }
+    return TalkDetail(
+      talk: talk, segments: try await parts.segments.all(talkID: id),
+      translations: Self.bySegment(try await parts.translations.all(talkID: id)),
+      pauses: try await parts.pauses.all(sessionID: talk.sessionID),
+      note: talk.noteFile.flatMap { try? parts.noteStore.read($0) })
+  }
+
+  public func rename(_ id: Talk.ID, _ info: TalkInfo) async throws {
+    try await parts.talks.rename(id, name: info.name, language: info.language)
+    if board.currentTalkID == id { await recorder.rename(talk: info) }
+    board.add(.talk(id))
+  }
+
+  /// 失敗した文字起こし、翻訳、ノートだけをやり直す。
+  public func retry(_ id: Talk.ID) async throws {
+    let segments = try await parts.segments.all(talkID: id)
+    if segments.contains(where: { $0.status == .failed }) {
+      try await parts.segments.retryFailed(talkID: id)
+      transcription.wake()
+      // 抜けていた原文が増えるので、ノートも作り直す
+      if try await parts.talks.find(id)?.end != nil { try? await note.remake(id) }
+    }
+    try await translation.retry(id)
+    try await note.retry(id)
+    for segment in segments { board.add(.segment(segment.id)) }
+  }
+
+  public func remakeNote(_ id: Talk.ID) async throws { try await note.remake(id) }
+
+  public func split(_ id: Talk.ID, from segmentID: Segment.ID) async throws -> Talk {
+    let created = try await parts.talks.split(id, from: segmentID)
+    board.add(.talk(id))
+    board.add(.talk(created.id))
+    note.wake()
+    return created
+  }
+
+  private static func bySegment(_ translations: [Translation]) -> [Segment.ID: Translation] {
+    Dictionary(translations.map { ($0.segmentID, $0) }, uniquingKeysWith: { $1 })
+  }
+
+  // MARK: まとめと用語
+
+  public func digests() async throws -> [Digest] { try await parts.digests.all() }
+
+  public func createDigest(_ talkIDs: [Talk.ID]) async throws -> Digest {
+    var ids: [Talk.ID] = []
+    for id in talkIDs where !ids.contains(id) { ids.append(id) }
+    guard ids.count >= 2 else { throw ServiceError.invalid("講演を2つ以上選んでください") }
+    for id in ids {
+      guard let talk = try await parts.talks.find(id) else { throw RepositoryError.notFound }
+      guard talk.noteStatus == .done, talk.noteFile != nil else {
+        throw ServiceError.invalid("ノートができている講演だけをまとめられます")
+      }
+    }
+    let created = try await parts.digests.create(talkIDs: ids, at: parts.now())
+    board.add(.digests)
+    digest.wake()
+    return created
+  }
+
+  public func terms() async throws -> [Term] { try await parts.terms.all() }
+
+  public func createTerm(_ content: Term.Content) async throws -> Term {
+    try await parts.terms.create(content)
+  }
+
+  public func updateTerm(_ id: Term.ID, _ content: Term.Content) async throws {
+    try await parts.terms.update(id, content)
+  }
+
+  public func deleteTerm(_ id: Term.ID) async throws { try await parts.terms.delete(id) }
+
+  // MARK: 本人
+
+  public nonisolated var owner: String? { parts.owner.load() }
+
+  /// このMacでTailscaleにログインしている人を、本人として登録する。
+  public func registerOwner() async throws {
+    guard let login = await parts.external.tailscaleUser() else {
+      throw ServiceError.tailscaleUserUnknown
+    }
+    try parts.owner.save(login)
+  }
+}

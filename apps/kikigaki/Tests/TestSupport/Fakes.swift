@@ -1,0 +1,166 @@
+import Domain
+import Foundation
+
+/// 値を1つ守る箱。
+public final class Locked<Value: Sendable>: @unchecked Sendable {
+  // valueには必ずlockを通して触れる
+  private let lock = NSLock()
+  private var value: Value
+
+  public init(_ value: Value) { self.value = value }
+
+  public func withLock<Result>(_ body: (inout Value) throws -> Result) rethrows -> Result {
+    lock.lock()
+    defer { lock.unlock() }
+    return try body(&value)
+  }
+
+  public var current: Value { withLock { $0 } }
+}
+
+public final class FakeCapture: AudioCapture {
+  public static let builtIn = Microphone(id: "builtin", name: "内蔵マイク", isBuiltIn: true)
+  public static let external = Microphone(id: "usb", name: "外付けマイク", isBuiltIn: false)
+
+  private let continuation = Locked<AsyncStream<CaptureEvent>.Continuation?>(nil)
+  public let startCount = Locked(0)
+  public let stopCount = Locked(0)
+  public let error = Locked<CaptureError?>(nil)
+
+  public init() {}
+
+  public func microphones() -> [Microphone] { [Self.builtIn, Self.external] }
+
+  public func start(microphone: Microphone) async throws -> AsyncStream<CaptureEvent> {
+    if let error = error.current { throw error }
+    let (stream, continuation) = AsyncStream<CaptureEvent>.makeStream()
+    self.continuation.withLock { $0 = continuation }
+    startCount.withLock { $0 += 1 }
+    return stream
+  }
+
+  public func stop() async {
+    stopCount.withLock { $0 += 1 }
+    continuation.withLock {
+      $0?.finish()
+      $0 = nil
+    }
+  }
+
+  public func send(_ event: CaptureEvent) {
+    _ = continuation.withLock { $0?.yield(event) }
+  }
+}
+
+public final class FakeSleepPreventer: SleepPreventer {
+  public let isActive = Locked(false)
+
+  public init() {}
+
+  public func begin() { isActive.withLock { $0 = true } }
+  public func end() { isActive.withLock { $0 = false } }
+}
+
+/// 音を作る。
+public enum Sound {
+  /// 声の代わりに使う、はっきり聞こえる音。
+  public static func voice(_ seconds: Double) -> [Int16] {
+    (0..<Int(seconds * 16_000)).map { Int16(8_000 * sin(Double($0) * 0.1)) }
+  }
+
+  public static func silence(_ seconds: Double) -> [Int16] {
+    Array(repeating: 0, count: Int(seconds * 16_000))
+  }
+}
+
+/// 条件が成り立つまで待つ。成り立たなければfalse。
+public func eventually(
+  _ condition: @Sendable () async throws -> Bool
+) async rethrows -> Bool {
+  for _ in 0..<500 {
+    if try await condition() { return true }
+    try? await Task.sleep(for: .milliseconds(10))
+  }
+  return false
+}
+
+public final class FakeTranscriber: Transcriber {
+  public let error = Locked<TranscriberError?>(nil)
+  public let count = Locked(0)
+  private let sentences: [String]
+
+  public init(sentences: [String] = ["Hello, this is a talk."]) { self.sentences = sentences }
+
+  public func transcribe(_ samples: [Int16], language: SpeechLanguage) async throws -> String {
+    if let error = error.current { throw error }
+    let index = count.withLock { value in
+      defer { value += 1 }
+      return value
+    }
+    return sentences[index % sentences.count]
+  }
+
+  public func unload() async {}
+}
+
+/// 頼まれた形で返事をするClaudeの代わり。
+public final class FakeLanguageModel: LanguageModel {
+  public let error = Locked<LanguageModelError?>(nil)
+  public let requests = Locked<[LanguageModelRequest]>([])
+  /// 訳を返さない区間。
+  public let omitted = Locked<Set<Int64>>([])
+
+  public init() {}
+
+  public func respond(to request: LanguageModelRequest) async throws -> String {
+    requests.withLock { $0.append(request) }
+    if let error = error.current { throw error }
+    if request.schema != nil {
+      let items = request.input.matches(of: /<segment id="(\d+)">/)
+        .compactMap { Int64($0.1) }
+        .filter { !omitted.current.contains($0) }
+        .map { #"{"id":\#($0),"text":"\#($0)番の訳です。"}"# }
+      return #"{"translations":[\#(items.joined(separator: ","))]}"#
+    }
+    let sections = request.instructions.matches(of: /@@@(.+?)@@@/).map { String($0.1) }
+    guard !sections.isEmpty else { return "## 全体のまとめ\n\n- まとめの本文" }
+    return sections.map { "@@@\($0)@@@\n- \($0)の中身" }.joined(separator: "\n")
+  }
+}
+
+public final class FakeNetwork: NetworkStatus {
+  public let online = Locked(true)
+  public init() {}
+  public func isOnline() -> Bool { online.current }
+}
+
+public final class FakeDevice: DeviceStatus {
+  public let bytes = Locked<Int64>(100_000_000_000)
+  public let powerStatus = Locked(PowerStatus(isPluggedIn: true, percent: 80))
+  public init() {}
+  public func freeBytes() throws -> Int64 { bytes.current }
+  public func power() -> PowerStatus { powerStatus.current }
+}
+
+public final class FakeExternalServices: ExternalServices {
+  public let user = Locked<String?>("owner@example.com")
+  public init() {}
+  public func checkTailscale() async -> CheckResult {
+    .init(isOK: false, message: "Tailscaleにつながっていません。スマホからは使えません")
+  }
+  public func checkClaude() async -> CheckResult { .init(isOK: true, message: "ログイン済み") }
+  public func tailscaleUser() async -> String? { user.current }
+}
+
+public final class FakeOwnerStore: OwnerStore {
+  private let login: Locked<String?>
+  public init(_ login: String? = nil) { self.login = Locked(login) }
+  public func load() -> String? { login.current }
+  public func save(_ login: String) throws { self.login.withLock { $0 = login } }
+}
+
+public final class FakeLog: ActivityLog {
+  public let messages = Locked<[String]>([])
+  public init() {}
+  public func record(_ message: String) { messages.withLock { $0.append(message) } }
+}

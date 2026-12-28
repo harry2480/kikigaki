@@ -1,0 +1,130 @@
+import Domain
+import Foundation
+
+/// 録音の流れを受け取り、話の切れ目で区切って記録に回す。
+public actor SegmentPipeline {
+  private let ledger: RecordLedger
+  private let makeDetector: @Sendable () async throws -> any SpeechDetector
+
+  private var cutter: SpeechCutter?
+  private var timeline = RecordingTimeline()
+  private var silence = SilenceMonitor()
+
+  public init(
+    ledger: RecordLedger, makeDetector: @escaping @Sendable () async throws -> any SpeechDetector
+  ) {
+    self.ledger = ledger
+    self.makeDetector = makeDetector
+  }
+
+  /// 声の無い時間が続いているか。
+  public var isSilenceWarning: Bool { silence.isWarning }
+
+  /// 流れが終わるまで処理を続ける。
+  public func run(_ events: AsyncStream<RecordingEvent>) async {
+    for await event in events {
+      await handle(event)
+    }
+  }
+
+  func handle(_ event: RecordingEvent) async {
+    switch event {
+    case .started(let talk, let microphone, let audioFile, let date):
+      cutter = SpeechCutter(detector: try? await makeDetector())
+      timeline = RecordingTimeline()
+      silence = SilenceMonitor()
+      ledger.record(.session(startedAt: date, microphone: microphone, audioFile: audioFile))
+      ledger.record(.talk(talk, start: .zero, startedAt: date))
+    case .audio(let samples, let position, let date):
+      guard var cutter else { return }
+      timeline.observe(position, at: date)
+      let result = await cutter.add(samples, at: position)
+      self.cutter = cutter
+      result.ranges.forEach(record)
+      for frame in result.frames {
+        silence.add(seconds: frame.range.seconds, hasSpeech: frame.hasSpeech)
+      }
+    case .paused(let position, let date):
+      cutter?.pause().map(record)
+      ledger.record(.pause(position: position, at: date))
+    case .resumed(let date):
+      ledger.record(.resume(at: date))
+    case .nextTalk(let talk, let position, let date):
+      cutter?.finish(at: position).map(record)
+      ledger.record(.talkEnd(position))
+      ledger.record(.talk(talk, start: position, startedAt: date))
+    case .stopped(let position, let date):
+      cutter?.finish(at: position).map(record)
+      cutter = nil
+      silence = SilenceMonitor()
+      ledger.record(.talkEnd(position))
+      ledger.record(.sessionEnd(at: date))
+    }
+  }
+
+  private func record(_ range: AudioRange) {
+    guard let date = timeline.date(at: range.start) else { return }
+    ledger.record(.segment(range, startedAt: date))
+  }
+}
+
+/// 音を短い単位に分けて声を調べ、区切りの規則に渡す。
+struct SpeechCutter {
+  /// 声を調べる部品が使えないときに、声とみなす音の大きさ(dBFS)。
+  static let fallbackThreshold = -45.0
+
+  private var detector: (any SpeechDetector)?
+  private var segmenter = SpeechSegmenter()
+  private var buffer: [Int16] = []
+  private var bufferStart = AudioPosition.zero
+
+  /// 部品が無ければ、音の大きさで代わりに判定する。声を落とさないことを優先する。
+  init(detector: (any SpeechDetector)?) {
+    self.detector = detector
+  }
+
+  mutating func add(
+    _ samples: [Int16], at position: AudioPosition
+  ) async -> (ranges: [AudioRange], frames: [SpeechSegmenter.Frame]) {
+    if buffer.isEmpty { bufferStart = position }
+    buffer += samples
+    var ranges: [AudioRange] = []
+    var frames: [SpeechSegmenter.Frame] = []
+    var offset = 0
+    while buffer.count - offset >= speechFrameLength {
+      let piece = Array(buffer[offset..<offset + speechFrameLength])
+      offset += speechFrameLength
+      let end = AudioPosition(frames: bufferStart.frames + Int64(speechFrameLength))
+      let hasSpeech = await hasSpeech(piece)
+      if let range = AudioRange(start: bufferStart, end: end) {
+        let frame = SpeechSegmenter.Frame(
+          range: range, hasSpeech: hasSpeech, energy: SoundLevel.decibels(piece))
+        frames.append(frame)
+        if let cut = segmenter.add(frame) { ranges.append(cut) }
+      }
+      bufferStart = end
+    }
+    buffer.removeFirst(offset)
+    return (ranges, frames)
+  }
+
+  mutating func pause() -> AudioRange? { segmenter.pause() }
+
+  /// 講演を `position` で終える。1単位に満たない残りの音も含める。
+  mutating func finish(at position: AudioPosition) -> AudioRange? {
+    buffer = []
+    guard let range = segmenter.finish() else { return nil }
+    // 残りは32ミリ秒より短い。声が続いたまま終わったときだけ、終わりを延ばす
+    let gap = position.frames - range.end.frames
+    let end = (0..<Int64(speechFrameLength)).contains(gap) ? position : range.end
+    return AudioRange(start: range.start, end: end)
+  }
+
+  private mutating func hasSpeech(_ piece: [Int16]) async -> Bool {
+    if let detector {
+      if let result = try? await detector.hasSpeech(piece) { return result }
+      self.detector = nil
+    }
+    return SoundLevel.decibels(piece) > Self.fallbackThreshold
+  }
+}

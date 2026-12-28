@@ -1,0 +1,178 @@
+import Domain
+import Foundation
+import TestSupport
+import Testing
+
+@testable import Infrastructure
+
+// 書いたばかりのスクリプトを、ほかのテストの起動と重ねて動かすと失敗することがある
+@Suite("claude -p の呼び出し", .serialized)
+struct ClaudeCLITests {
+  private let directory: TemporaryDirectory
+
+  init() throws { directory = try TemporaryDirectory() }
+
+  /// Claudeの代わりに動くシェルスクリプト。
+  private func cli(_ script: String, environment: [String: String] = [:]) throws -> ClaudeCLI {
+    let url = directory.url.appendingPathComponent("claude")
+    try Data("#!/bin/sh\n\(script)\n".utf8).write(to: url)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    return ClaudeCLI(
+      findExecutable: { url },
+      baseEnvironment: ["PATH": "/usr/bin:/bin"].merging(environment) { $1 })
+  }
+
+  private func request(
+    input: String = "本文", schema: String? = nil, timeout: TimeInterval = 10
+  ) -> LanguageModelRequest {
+    .init(model: .haiku, instructions: "指示", input: input, schema: schema, timeout: timeout)
+  }
+
+  @Test("安全のための指定をすべて付け、文章は引数に入れない")
+  func arguments() {
+    let arguments = ClaudeCLI.arguments(for: request(schema: "{}"))
+    func value(_ name: String) -> String? {
+      arguments.firstIndex(of: name).map { arguments[$0 + 1] }
+    }
+    #expect(value("--tools") == "")
+    #expect(value("--disallowedTools") == "mcp__*")
+    #expect(value("--model") == "haiku")
+    #expect(value("--json-schema") == "{}")
+    for flag in ["-p", "--strict-mcp-config", "--safe-mode", "--no-session-persistence"] {
+      #expect(arguments.contains(flag))
+    }
+    #expect(!arguments.contains { $0.contains("本文") })
+  }
+
+  @Test("文章は標準入力で渡り、APIの鍵は渡らない")
+  func inputAndEnvironment() async throws {
+    let cli = try cli(
+      #"""
+      body=$(cat)
+      printf '{"is_error":false,"result":"%s|%s|%s"}' "$body" "$ANTHROPIC_API_KEY" "$KEEP"
+      """#, environment: ["ANTHROPIC_API_KEY": "secret", "KEEP": "yes"])
+    #expect(try await cli.respond(to: request()) == "本文||yes")
+  }
+
+  @Test("大きな文章を渡しても詰まらない")
+  func largeInput() async throws {
+    let cli = try cli(#"n=$(wc -c); printf '{"result":"%s"}' "$(echo $n)""#)
+    let input = String(repeating: "a", count: 1_000_000)
+    #expect(try await cli.respond(to: request(input: input)) == "1000000")
+  }
+
+  @Test("終わらない処理は時間切れで止める")
+  func timeout() async throws {
+    // TERMを無視しても止める
+    let cli = try cli("trap '' TERM\nwhile true; do sleep 0.1; done")
+    let started = Date()
+    await #expect(throws: LanguageModelError.timedOut) {
+      try await cli.respond(to: request(timeout: 0.5))
+    }
+    #expect(Date().timeIntervalSince(started) < 8)
+  }
+
+  @Test("決まった形の結果を取り出す")
+  func structured() async throws {
+    let cli = try cli(#"echo '{"result":"","structured_output":{"translations":[]}}'"#)
+    #expect(try await cli.respond(to: request(schema: "{}")) == #"{"translations":[]}"#)
+  }
+
+  @Test(
+    "失敗の種類を分ける",
+    arguments: [
+      (#"{"is_error":true,"result":"You've hit your limit · resets 3pm"}"#, "limit"),
+      (#"{"is_error":true,"api_error_status":429,"result":""}"#, "limit"),
+      (#"{"is_error":true,"result":"Not logged in · Please run /login"}"#, "login"),
+      (#"{"is_error":true,"api_error_status":401,"result":""}"#, "login"),
+      (#"{"is_error":true,"result":"API Error: Connection error."}"#, "offline"),
+      (#"{"is_error":true,"result":"講演の文章"}"#, "failed"),
+      ("壊れた出力", "failed"),
+    ])
+  func classify(output: String, kind: String) async throws {
+    let cli = try cli("cat <<'END'\n\(output)\nEND\nexit 1")
+    let error = await #expect(throws: LanguageModelError.self) {
+      try await cli.respond(to: request())
+    }
+    switch kind {
+    case "limit": #expect(error == .usageLimit)
+    case "login": #expect(error == .notLoggedIn)
+    case "offline": #expect(error == .offline)
+    default:
+      guard case .failed(let reason) = error else {
+        Issue.record("ほかの失敗になっていない")
+        return
+      }
+      #expect(!reason.contains("講演の文章"))
+    }
+  }
+
+  /// 本物のClaudeを呼ぶ。KIKIGAKI_TEST_CLAUDEに実行ファイルの場所を入れたときだけ動く。
+  @Test(
+    "本物のClaudeから、決まった形の訳が返る",
+    .enabled(if: ProcessInfo.processInfo.environment["KIKIGAKI_TEST_CLAUDE"] != nil))
+  func real() async throws {
+    let path = try #require(ProcessInfo.processInfo.environment["KIKIGAKI_TEST_CLAUDE"])
+    let cli = ClaudeCLI(findExecutable: { URL(fileURLWithPath: path) })
+    let schema =
+      #"{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}"#
+    let response = try await cli.respond(
+      to: .init(
+        model: .haiku, instructions: "入力を日本語に訳してください。", input: "Good morning.",
+        schema: schema, timeout: 60))
+    let object = try JSONSerialization.jsonObject(with: Data(response.utf8)) as? [String: String]
+    #expect(JapaneseText.isJapanese(object?["text"] ?? ""))
+  }
+}
+
+@Suite("外の道具と保存先")
+struct SystemTests {
+  @Test("Tailscaleの状態から、使えるかを判定する")
+  func tailscale() {
+    let running: [String: Any] = ["BackendState": "Running"]
+    let serve: [String: Any] = [
+      "Web": ["host:443": ["Handlers": ["/": ["Proxy": "http://127.0.0.1:8787"]]]]
+    ]
+    func isOK(_ status: [String: Any], _ serve: [String: Any]) -> Bool {
+      CommandLineServices.tailscaleResult(status: status, serve: serve, port: 8787).isOK
+    }
+    #expect(isOK(running, serve))
+    #expect(!isOK(["BackendState": "Stopped"], serve))
+    #expect(!isOK(running, [:]))
+    #expect(!isOK(running, serve.merging(["AllowFunnel": ["host:443": true]]) { $1 }))
+  }
+
+  @Test("Tailscaleの状態から、このMacの利用者名を読む")
+  func user() {
+    let status: [String: Any] = [
+      "Self": ["UserID": 7], "User": ["7": ["LoginName": "owner@example.com"]],
+    ]
+    #expect(CommandLineServices.user(status) == "owner@example.com")
+    #expect(CommandLineServices.user([:]) == nil)
+  }
+
+  @Test("同じ名前のノートがあっても上書きしない")
+  func notes() throws {
+    let directory = try TemporaryDirectory()
+    let store = MarkdownNoteStore(directory: directory.url)
+    let talk = Talk(
+      id: 1, sessionID: 1, name: "講演", language: .auto, start: .zero, end: nil,
+      startedAt: Date(), noteStatus: nil, noteFile: nil)
+    let first = try store.save("1", for: talk)
+    let second = try store.save("2", for: talk)
+    #expect(first != second)
+    #expect(try store.read(first) == "1")
+    #expect(try store.read(second) == "2")
+  }
+
+  @Test("本人の名前は、自分だけが読めるファイルに残る")
+  func owner() throws {
+    let directory = try TemporaryDirectory()
+    let store = FileOwnerStore(folder: try KikigakiFolder(root: directory.url))
+    #expect(store.load() == nil)
+    try store.save("owner@example.com")
+    #expect(store.load() == "owner@example.com")
+    let attributes = try FileManager.default.attributesOfItem(atPath: directory.path("owner.txt"))
+    #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+  }
+}

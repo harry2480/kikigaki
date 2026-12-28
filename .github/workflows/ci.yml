@@ -29,18 +29,41 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
 
+  macos:
+    name: macOSのビルドとテスト
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        with:
+          path: apps/kikigaki/.build
+          key: swift-${{ runner.os }}-${{ hashFiles('apps/kikigaki/Package.resolved') }}-${{ github.sha }}
+          restore-keys: swift-${{ runner.os }}-${{ hashFiles('apps/kikigaki/Package.resolved') }}-
+
+      - name: ビルド、テスト、書式
+        run: apps/kikigaki/scripts/check.sh
+
+      - name: .app の組み立て
+        run: apps/kikigaki/scripts/build-app.sh
+
+      - name: 起動の確認
+        run: apps/kikigaki/scripts/check-launch.sh
+
   ci-status:
     name: CI ステータス確認
     if: always()
-    needs: [verify]
+    needs: [verify, macos]
     runs-on: ubuntu-latest
     steps:
       - name: 検証の成功を確認
         env:
           VERIFY_RESULT: ${{ needs.verify.result }}
+          MACOS_RESULT: ${{ needs.macos.result }}
         run: |
-          if [ "$VERIFY_RESULT" != "success" ]; then
-            echo "CI検証結果: $VERIFY_RESULT"
+          if [ "$VERIFY_RESULT" != "success" ] || [ "$MACOS_RESULT" != "success" ]; then
+            echo "CI検証結果: 検証=$VERIFY_RESULT macOS=$MACOS_RESULT"
             exit 1
           fi
           echo "CI検証に成功しました"

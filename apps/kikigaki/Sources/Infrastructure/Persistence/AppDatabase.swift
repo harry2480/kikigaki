@@ -1,0 +1,113 @@
+import Domain
+import Foundation
+import GRDB
+
+/// SQLiteを開き、マイグレーションを行う。
+public struct AppDatabase: Sendable {
+  let writer: any DatabaseWriter
+
+  public init(path: String) throws {
+    writer = try DatabasePool(path: path)
+    try Self.migrator.migrate(writer)
+  }
+
+  public var sessions: some SessionRepository { GRDBSessionRepository(writer: writer) }
+  public var talks: some TalkRepository { GRDBTalkRepository(writer: writer) }
+  public var segments: some SegmentRepository { GRDBSegmentRepository(writer: writer) }
+  public var pauses: some PauseRepository { GRDBPauseRepository(writer: writer) }
+  public var terms: some TermRepository { GRDBTermRepository(writer: writer) }
+  public var notes: some NoteRepository { GRDBNoteRepository(writer: writer) }
+  public var digests: some DigestRepository { GRDBDigestRepository(writer: writer) }
+  public var translations: some TranslationRepository {
+    GRDBTranslationRepository(writer: writer)
+  }
+  public var interruptedWork: some InterruptedWorkRepository {
+    GRDBInterruptedWorkRepository(writer: writer)
+  }
+
+  /// 適用済みのマイグレーションは書き換えず、新しく足す。
+  static var migrator: DatabaseMigrator {
+    var migrator = DatabaseMigrator()
+    migrator.registerMigration("v1") { db in
+      try db.create(table: "sessions") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.column("startedAt", .datetime).notNull()
+        t.column("endedAt", .datetime)
+        t.column("microphone", .text).notNull()
+        t.column("audioFile", .text).notNull().unique()
+      }
+      try db.create(table: "talks") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.belongsTo("session", inTable: "sessions").notNull()
+        t.column("name", .text).notNull()
+        t.column("language", .text).notNull()
+        t.column("startFrame", .integer).notNull()
+        t.column("endFrame", .integer)
+        t.column("startedAt", .datetime).notNull()
+        t.column("noteStatus", .text)
+          .check(sql: "noteStatus IN ('pending', 'processing', 'done', 'failed')")
+        t.column("noteFile", .text)
+      }
+      try db.create(table: "segments") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.belongsTo("talk", inTable: "talks").notNull()
+        t.column("startFrame", .integer).notNull()
+        t.column("endFrame", .integer).notNull().check(sql: "endFrame > startFrame")
+        t.column("startedAt", .datetime).notNull()
+        t.column("text", .text)
+        t.column("status", .text).notNull()
+          .check(sql: "status IN ('pending', 'processing', 'done', 'failed')")
+        t.column("failureCount", .integer).notNull().defaults(to: 0)
+      }
+      try db.create(table: "pauses") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.belongsTo("session", inTable: "sessions").notNull()
+        t.column("positionFrame", .integer).notNull()
+        t.column("pausedAt", .datetime).notNull()
+        t.column("resumedAt", .datetime)
+      }
+      try db.create(index: "segments_status", on: "segments", columns: ["status", "id"])
+      // コードの誤りがあっても原文を守る
+      try db.execute(
+        sql: """
+          CREATE TRIGGER segments_keep_original BEFORE UPDATE OF text ON segments
+          WHEN OLD.text IS NOT NULL AND NEW.text IS NOT OLD.text
+          BEGIN SELECT RAISE(ABORT, '原文は上書きできません'); END
+          """)
+    }
+    migrator.registerMigration("v2") { db in
+      try db.create(table: "terms") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.column("heard", .text).notNull()
+        t.column("written", .text).notNull()
+        t.column("note", .text).notNull()
+      }
+      try db.create(table: "note_parts") { t in
+        t.belongsTo("talk", inTable: "talks").notNull()
+        t.column("partIndex", .integer).notNull()
+        t.column("content", .text).notNull()
+        t.primaryKey(["talkId", "partIndex"])
+      }
+      try db.create(table: "translations") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.belongsTo("segment", inTable: "segments").notNull().unique()
+        t.column("text", .text)
+        t.column("model", .text)
+        t.column("status", .text).notNull()
+          .check(sql: "status IN ('pending', 'processing', 'done', 'failed')")
+        t.column("failureCount", .integer).notNull().defaults(to: 0)
+      }
+      try db.create(table: "digests") { t in
+        t.autoIncrementedPrimaryKey("id")
+        // 対象の講演の番号をJSONの配列で持つ
+        t.column("talkIds", .text).notNull()
+        t.column("body", .text)
+        t.column("createdAt", .datetime).notNull()
+        t.column("status", .text).notNull()
+          .check(sql: "status IN ('pending', 'processing', 'done', 'failed')")
+      }
+      try db.create(index: "translations_status", on: "translations", columns: ["status"])
+    }
+    return migrator
+  }
+}
