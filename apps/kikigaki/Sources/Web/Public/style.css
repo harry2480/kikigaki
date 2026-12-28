@@ -38,7 +38,9 @@ body {
 	margin: 0;
 	background: var(--color-background);
 	color: var(--color-text);
-	font: 16px / 1.7 system-ui, sans-serif;
+	font:
+		16px / 1.7 system-ui,
+		sans-serif;
 	overflow-wrap: anywhere;
 }
 

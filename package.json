@@ -18,10 +18,13 @@
 		"pre-push": "pnpm verify"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^1.9",
+		"@biomejs/biome": "^2.6",
 		"simple-git-hooks": "^2.14.0"
 	},
 	"pnpm": {
-		"onlyBuiltDependencies": ["@biomejs/biome", "simple-git-hooks"]
+		"onlyBuiltDependencies": [
+			"@biomejs/biome",
+			"simple-git-hooks"
+		]
 	}
 }
