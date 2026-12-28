@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clock, duration, meterValue } from '../../Sources/Web/Public/lib/format.js';
-import { Lines, isAtBottom } from '../../Sources/Web/Public/lib/lines.js';
+import { isAtBottom, Lines } from '../../Sources/Web/Public/lib/lines.js';
 import { parse } from '../../Sources/Web/Public/lib/markdown.js';
 
 test('時間の表し方', () => {
