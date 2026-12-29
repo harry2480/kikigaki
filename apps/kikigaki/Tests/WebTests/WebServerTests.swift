@@ -207,16 +207,23 @@ struct WebServerTests {
       let first = await fixture.service.cursor
       _ = try await client.send(.post, "/api/record/start", Client.startBody)
       fixture.play(Sound.voice(6) + Sound.silence(1))
-      let isTranscribed = try await eventually {
-        guard let talk = try await fixture.database.talks.all().first else { return false }
-        return try await fixture.database.segments.all(talkID: talk.id).first?.text != nil
+      // 画面と同じように、受け取った番号の続きを読んでいく。保存と通知の間に読むこともあるので、
+      // 原文を受け取った後に、続きが空になるまで待つ
+      var cursor = first
+      var segments: [Segment.ID: Segment] = [:]
+      var talkIDs: Set<Talk.ID> = []
+      var isSettled = false
+      for _ in 0..<500 where !isSettled {
+        let updates = try #require(try await fixture.service.updates(after: cursor))
+        cursor = updates.cursor
+        for segment in updates.segments { segments[segment.id] = segment }
+        talkIDs.formUnion(updates.talks.map(\.id))
+        isSettled = updates.segments.isEmpty && segments.values.contains { $0.text != nil }
+        if !isSettled { try await Task.sleep(for: .milliseconds(10)) }
       }
-      #expect(isTranscribed)
-      let updates = try #require(try await fixture.service.updates(after: first))
-      #expect(updates.segments.map(\.text) == ["Hello <b>world</b>."])
-      #expect(updates.talks.count == 1)
-      let next = try #require(try await fixture.service.updates(after: updates.cursor))
-      #expect(next.segments.isEmpty)
+      #expect(isSettled)
+      #expect(segments.values.map(\.text) == ["Hello <b>world</b>."])
+      #expect(talkIDs.count == 1)
       // 再起動の前の番号や、でたらめな番号では、すべて読み直させる
       #expect(try await fixture.service.updates(after: "別の起動-0") == nil)
       #expect(try await fixture.service.updates(after: "") == nil)
