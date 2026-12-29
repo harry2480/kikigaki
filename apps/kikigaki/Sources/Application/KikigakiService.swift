@@ -338,7 +338,14 @@ public actor KikigakiService {
 
   public func resume() async throws { try await recorder.resume() }
 
-  public func next(_ talk: TalkInfo) async throws { try await recorder.next(talk: talk) }
+  /// 「次の講演」を押した位置を覚える。返す位置を `next` か `unmark` に渡す。
+  public func mark() async throws -> AudioPosition { try await recorder.mark() }
+
+  public func unmark(_ position: AudioPosition) async { await recorder.unmark(position) }
+
+  public func next(_ talk: TalkInfo, at position: AudioPosition? = nil) async throws {
+    try await recorder.next(talk: talk, at: position)
+  }
 
   public func stop() async throws {
     try await recorder.stop()

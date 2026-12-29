@@ -11,8 +11,13 @@ struct ErrorMiddleware: RouterMiddleware {
     do {
       return try await next(request, context)
     } catch let error as RecorderError {
-      guard case .notAllowed(let command, let state) = error else { throw error }
-      return try errorResponse(.conflict, "\(state.label)なので「\(command.label)」はできません")
+      switch error {
+      case .notAllowed(let command, let state):
+        return try errorResponse(.conflict, "\(state.label)なので「\(command.label)」はできません")
+      case .markNotFound:
+        return try errorResponse(
+          .conflict, "押した位置で区切れませんでした。録音は続いています。もう一度「次の講演」を押してください")
+      }
     } catch let error as ServiceError {
       return try Self.response(error)
     } catch let error as CaptureError {

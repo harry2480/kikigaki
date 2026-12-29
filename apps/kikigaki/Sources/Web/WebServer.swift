@@ -132,8 +132,27 @@ public struct WebServer: Sendable {
       try await service.resume()
       return try await live()
     }
+    // 「次の講演」を押した位置。名前を入れている間に録音が進んでも、押した時刻で区切る
+    struct Mark: Codable { let mark: Int64 }
+    record.post("mark") { [service] _, _ in
+      try json(Mark(mark: try await service.mark().frames))
+    }
+    record.post("unmark") { [service] request, context in
+      let body = try await request.decode(as: Mark.self, context: context)
+      await service.unmark(AudioPosition(frames: body.mark))
+      return Response(status: .noContent)
+    }
     record.post("next") { [service] request, context in
-      try await service.next(try await request.decode(as: TalkBody.self, context: context).info())
+      struct Body: Decodable {
+        let name: String
+        let language: SpeechLanguage
+        /// 省けば、届いた時刻で区切る。
+        let mark: Int64?
+      }
+      let body = try await request.decode(as: Body.self, context: context)
+      try await service.next(
+        TalkBody(name: body.name, language: body.language).info(),
+        at: body.mark.map(AudioPosition.init(frames:)))
       return try await live()
     }
     record.post("stop") { [service] _, _ in

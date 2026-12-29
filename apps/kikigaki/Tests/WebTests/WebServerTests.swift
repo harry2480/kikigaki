@@ -119,6 +119,25 @@ struct WebServerTests {
     }
   }
 
+  @Test("次の講演は、押した位置を渡すとそこで区切る")
+  func mark() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      _ = try await client.send(.post, "/api/record/start", Client.startBody)
+      let marked = try await client.send(.post, "/api/record/mark")
+      #expect(marked.status == .ok)
+      let mark = try #require((marked.json as? [String: Any])?["mark"] as? Int)
+      #expect(
+        try await client.send(.post, "/api/record/unmark", #"{"mark":\#(mark)}"#).status
+          == .noContent)
+      let next = #"{"name":"二本目","language":"ja","mark":\#(mark)}"#
+      #expect(try await client.send(.post, "/api/record/next", next).status == .conflict)
+      _ = try await client.send(.post, "/api/record/mark")
+      #expect(try await client.send(.post, "/api/record/next", next).status == .ok)
+      _ = try await client.send(.post, "/api/record/stop")
+    }
+  }
+
   @Test("できない操作はエラーになり、録音は続く")
   func invalidOperations() async throws {
     let fixture = try WebFixture()

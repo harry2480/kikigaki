@@ -1,0 +1,696 @@
+/* 広い画面(Mac)。境目は dom.js の `wide` と同じ */
+
+@media (min-width: 900px) {
+	body {
+		flex-direction: row;
+	}
+
+	nav {
+		display: flex;
+		flex: none;
+		order: 0;
+		flex-direction: column;
+		gap: 4px;
+		width: 144px;
+		padding: 20px 10px;
+		background: none;
+		border-top: 0;
+		border-right: 1px solid var(--color-line);
+	}
+
+	nav .brand {
+		display: block;
+		padding: 0 12px 16px;
+		font-size: 17px;
+		font-weight: 700;
+	}
+
+	nav a {
+		justify-content: flex-start;
+		min-height: 44px;
+		padding: 0 12px;
+		border-top: 0;
+		border-left: 3px solid transparent;
+	}
+
+	button.text {
+		min-height: 36px;
+		padding: 0;
+	}
+
+	label {
+		gap: 4px;
+		font-size: 13px;
+	}
+
+	input:not([type="checkbox"]),
+	select {
+		min-height: 40px;
+		font-size: 15px;
+	}
+
+	#strip {
+		min-height: 40px;
+		padding: 0 28px;
+		font-size: 13px;
+	}
+
+	#notices > * {
+		padding: 8px 28px;
+	}
+
+	#warnings {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 16px;
+		align-items: center;
+	}
+
+	.narrow {
+		display: none;
+	}
+
+	.page {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 440px;
+	}
+
+	.page > .page-side {
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+		padding: 20px 24px;
+		overflow: auto;
+		background: var(--color-card);
+		border-left: 1px solid var(--color-line);
+	}
+
+	.page-head {
+		padding: 20px 28px 10px;
+		border-bottom: 0;
+		font-size: 22px;
+	}
+
+	.page-scroll {
+		padding: 0 28px 20px;
+	}
+
+	.hint.side-foot {
+		margin-top: auto;
+		padding-top: 12px;
+		border-top: 1px solid var(--color-line);
+		line-height: 1.8;
+	}
+
+	/* 点検 */
+
+	.page.check {
+		grid-template-columns: minmax(0, 1fr) 400px;
+		overflow: hidden;
+	}
+
+	.check > .page-main {
+		display: block;
+		padding: 24px 36px;
+		overflow: auto;
+	}
+
+	.check > .page-side {
+		padding: 24px 32px;
+	}
+
+	.check .page-head {
+		position: static;
+		margin-bottom: 20px;
+		padding: 0;
+		font-size: 24px;
+	}
+
+	.check section,
+	.check label,
+	.check .pair,
+	.check .cautions {
+		margin: 0;
+	}
+
+	.check form,
+	.check .pair {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+
+	.check .level {
+		margin: 0 0 16px;
+		padding: 0;
+	}
+
+	.check .level h2 {
+		margin-bottom: 8px;
+		font-weight: 700;
+	}
+
+	.check .bars {
+		height: 96px;
+	}
+
+	.check .bars > span:nth-child(-n + 20) {
+		display: block;
+	}
+
+	.check .summary {
+		display: none;
+	}
+
+	.check dl.closed {
+		display: block;
+	}
+
+	.check dl > div {
+		display: grid;
+		grid-template-columns: 160px minmax(0, 1fr);
+		padding: 14px 0;
+		font-size: 14px;
+	}
+
+	.check dt {
+		font-weight: 700;
+	}
+
+	.check dd {
+		text-align: left;
+	}
+
+	.check dd .hint {
+		display: block;
+		margin-top: 2px;
+		font-size: 12px;
+	}
+
+	.check .owner {
+		padding: 20px 0 0;
+	}
+
+	.check .start {
+		position: static;
+		margin: 12px 0;
+		padding: 0;
+		background: none;
+		border: 0;
+	}
+
+	button.start-button {
+		width: 128px;
+		height: 128px;
+		font-size: 15px;
+	}
+
+	.check .cautions {
+		margin-top: auto;
+		padding: 12px 0 0;
+		border-top: 1px solid var(--color-line);
+		line-height: 1.8;
+	}
+
+	.check .cautions span {
+		display: block;
+	}
+
+	/* 録音中 */
+
+	.rec {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 300px;
+	}
+
+	.rec-main,
+	.rec-side {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+	}
+
+	.rec-main > *,
+	.rec-side > * {
+		flex: none;
+		order: 0;
+	}
+
+	.rec-title {
+		display: flex;
+		gap: 20px;
+		align-items: center;
+		justify-content: space-between;
+		max-height: 30dvh;
+		padding: 16px 28px 0;
+	}
+
+	.rec-title h1 {
+		font-size: 20px;
+	}
+
+	.rec-title button {
+		display: block;
+		flex: none;
+	}
+
+	.rec-main > .heads {
+		display: grid;
+		padding: 8px 28px;
+		border-bottom: 1px solid var(--color-line);
+	}
+
+	.rec-main > .rec-lines {
+		flex: 1;
+		padding: 0 28px 16px;
+	}
+
+	.toast {
+		left: 24px;
+		bottom: 16px;
+		border-radius: 0;
+	}
+
+	button.latest {
+		right: 24px;
+		bottom: 16px;
+	}
+
+	.rec-side {
+		gap: 16px;
+		padding: 18px 20px;
+		overflow: auto;
+		background: var(--color-card);
+		border-left: 1px solid var(--color-line);
+	}
+
+	.rec-status,
+	.rec-clock,
+	.rec-buttons {
+		padding: 0;
+	}
+
+	.rec-tools,
+	.rec-meta {
+		display: none;
+	}
+
+	.dot {
+		font-size: 14px;
+	}
+
+	.rec-clock {
+		display: block;
+		margin-top: -10px;
+	}
+
+	.timer {
+		margin-bottom: 8px;
+		font-size: 46px;
+		line-height: 1.3;
+	}
+
+	.rec-clock .bars {
+		gap: 6px;
+		height: 34px;
+	}
+
+	.rec-clock .bars > span {
+		flex: 1;
+		border-radius: 0;
+	}
+
+	.rec-buttons {
+		gap: 0;
+		border: 0;
+	}
+
+	.rec-buttons button.round {
+		width: 64px;
+		height: 64px;
+		font-size: 12px;
+	}
+
+	.rec-table,
+	.rec-today {
+		display: block;
+		font-size: 13px;
+	}
+
+	.rec-table > div {
+		display: flex;
+		gap: 8px;
+		justify-content: space-between;
+		padding: 6px 0;
+		border-bottom: 1px solid var(--color-line);
+	}
+
+	.rec-table dt {
+		flex: none;
+		color: var(--color-muted);
+	}
+
+	.rec-table dd {
+		text-align: right;
+	}
+
+	.rec-today li {
+		padding: 8px 0;
+		border-bottom: 1px solid var(--color-line);
+	}
+
+	.rec-today li > * {
+		display: block;
+		font-size: 13px;
+	}
+
+	.rec-today li > .hint {
+		font-size: 12px;
+	}
+
+	.rec-today a {
+		display: inline-block;
+		padding-top: 8px;
+		font-weight: 700;
+	}
+
+	/* 時刻、原文、日本語訳の3列 */
+
+	.heads,
+	.lines > li:not(.pause) {
+		display: grid;
+		grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr);
+		gap: 0 18px;
+	}
+
+	.lines time {
+		padding-top: 4px;
+	}
+
+	.lines .original,
+	.lines .translation {
+		margin: 0;
+		color: inherit;
+		line-height: 1.7;
+	}
+
+	.lines .state:not(.bad) {
+		color: var(--color-muted);
+	}
+
+	.lines .state.bad {
+		color: var(--color-recording);
+	}
+
+	.lines .only .original {
+		grid-column: 2 / -1;
+	}
+
+	.lines button {
+		grid-column: 2 / -1;
+		justify-self: start;
+	}
+
+	/* 講演の一覧 */
+
+	.talk-heads,
+	.talk-rows a {
+		display: grid;
+		grid-template-columns: 52px minmax(0, 1fr) 76px 76px 76px;
+		gap: 10px;
+		align-items: center;
+		padding: 0 10px;
+	}
+
+	.day > h2 {
+		margin-bottom: 14px;
+	}
+
+	.talk-heads {
+		padding-bottom: 8px;
+		color: var(--color-muted);
+		border-bottom: 1px solid var(--color-line);
+		font-size: 12px;
+		font-weight: 700;
+	}
+
+	.talk-rows > li {
+		padding: 0;
+	}
+
+	.talk-rows a {
+		min-height: 56px;
+		font-size: 14px;
+	}
+
+	.talk-rows a[aria-current="true"] {
+		background: var(--color-line);
+	}
+
+	.talk-rows strong {
+		font-size: 14px;
+	}
+
+	.talk-rows a > .time,
+	.talk-rows a > .length,
+	.talk-rows a > .language,
+	.talk-rows a > .status {
+		display: block;
+	}
+
+	.talk-rows .meta,
+	.row-actions {
+		display: none;
+	}
+
+	.talks > .page-side h2 {
+		margin-bottom: 4px;
+		color: var(--color-text);
+		font-size: 18px;
+	}
+
+	.side-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 18px;
+		align-items: center;
+		margin: 10px 0 16px;
+		padding-bottom: 8px;
+		border-bottom: 1px solid var(--color-line);
+	}
+
+	.side-actions a {
+		font-size: 14px;
+		font-weight: 700;
+	}
+
+	.side-note {
+		font-size: 14px;
+	}
+
+	.side-note h3:first-child {
+		margin-top: 0;
+	}
+
+	/* 講演 */
+
+	.talk > .page-head,
+	.talk .tabs {
+		display: none;
+	}
+
+	.talk-scroll {
+		display: flex;
+		flex-direction: column;
+		padding: 0;
+		overflow: hidden;
+	}
+
+	.talk-head {
+		display: flex;
+		flex: none;
+		gap: 20px;
+		align-items: center;
+		justify-content: space-between;
+		padding: 14px 28px;
+		border-bottom: 1px solid var(--color-line);
+	}
+
+	.talk-head a {
+		min-height: 0;
+		font-size: 12px;
+	}
+
+	.talk-head h1 {
+		margin: 4px 0 2px;
+	}
+
+	.talk-actions {
+		flex: none;
+		gap: 0 22px;
+		justify-content: flex-end;
+		max-width: 50%;
+		margin: 0;
+	}
+
+	.talk-body {
+		display: grid;
+		flex: 1;
+		grid-template-columns: 340px minmax(0, 1fr);
+		min-height: 0;
+	}
+
+	.talk-note {
+		padding: 0 24px 20px;
+		overflow: auto;
+		background: var(--color-card);
+		border-right: 1px solid var(--color-line);
+		font-size: 14px;
+	}
+
+	.talk-lines {
+		padding: 0 28px 20px;
+		overflow: auto;
+		font-size: 15px;
+	}
+
+	.talk-lines .heads {
+		position: sticky;
+		top: 0;
+		display: grid;
+		padding: 12px 0 8px;
+		background: var(--color-background);
+		border-bottom: 1px solid var(--color-line);
+	}
+
+	.note h3 {
+		margin: 20px 0 8px;
+		color: var(--color-muted);
+		font-size: 13px;
+	}
+
+	.note p {
+		line-height: 1.8;
+	}
+
+	.words {
+		gap: 0;
+		font-size: 14px;
+	}
+
+	.words li:not(:last-child)::after {
+		content: "、";
+	}
+
+	.doubt {
+		padding: 8px 12px;
+		border-radius: 0;
+		font-size: 14px;
+	}
+
+	/* 用語 */
+
+	.page.terms {
+		grid-template-columns: minmax(0, 1fr) 340px;
+	}
+
+	.terms .page-scroll {
+		flex: 0 1 auto;
+		padding-bottom: 0;
+	}
+
+	.term-heads,
+	.term-rows > li:not(.empty) {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) 90px;
+		gap: 12px;
+		align-items: center;
+	}
+
+	.term-heads {
+		position: sticky;
+		top: 0;
+		padding-bottom: 8px;
+		color: var(--color-muted);
+		background: var(--color-background);
+		border-bottom: 1px solid var(--color-line);
+		font-size: 12px;
+		font-weight: 700;
+	}
+
+	.term-rows > li {
+		min-height: 52px;
+		padding: 4px 0;
+		font-size: 14px;
+	}
+
+	.term-rows .label {
+		display: none;
+	}
+
+	.term-actions {
+		gap: 14px;
+		justify-content: flex-start;
+		margin: 0;
+	}
+
+	.undo {
+		gap: 20px;
+		justify-content: flex-start;
+		padding: 10px 28px;
+		border: 0;
+	}
+
+	.side-form h2 {
+		margin-bottom: 18px;
+		color: var(--color-text);
+		font-size: 16px;
+	}
+
+	.side-form form {
+		gap: 18px;
+	}
+
+	.side-form .sheet-actions {
+		flex-direction: row;
+		gap: 24px;
+	}
+
+	/* 重ねて出すシート */
+
+	.sheet,
+	.sheet.alert {
+		width: 420px;
+		margin: auto;
+		padding: 24px 20px 28px;
+		border-radius: 18px;
+	}
+
+	.sheet.compact {
+		padding: 24px;
+		border-radius: 0;
+	}
+
+	.compact h2 {
+		font-size: 18px;
+	}
+
+	.compact .sheet-actions {
+		flex-direction: row-reverse;
+		gap: 24px;
+	}
+
+	.compact .sheet-actions button {
+		min-height: 36px;
+		padding: 0;
+		border: 0;
+		font-size: 14px;
+		text-decoration: underline;
+		text-underline-offset: 4px;
+	}
+
+	.compact .sheet-actions button.text {
+		color: var(--color-muted);
+	}
+}
