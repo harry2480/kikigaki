@@ -6,20 +6,25 @@
     <meta name="color-scheme" content="light dark" />
     <title>Kikigaki</title>
     <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="/wide.css" />
     <script type="module" src="/main.js"></script>
   </head>
   <body>
-    <header>
-      <nav aria-label="画面">
-        <a href="#/">録音</a>
-        <a href="#/talks">講演</a>
-        <a href="#/terms">用語</a>
-      </nav>
-      <p id="connection" role="status" hidden>接続が切れています。つなぎ直しています</p>
-      <ul id="warnings" role="alert" hidden></ul>
-      <p id="error" role="alert" hidden></p>
-    </header>
-    <main id="view"></main>
+    <nav aria-label="画面の切り替え">
+      <p class="brand">Kikigaki</p>
+      <a href="#/">録音</a>
+      <a href="#/talks">講演</a>
+      <a href="#/terms">用語</a>
+    </nav>
+    <div id="stage">
+      <a id="strip" href="#/" hidden><span></span><span>録音の画面へ戻る</span></a>
+      <div id="notices">
+        <p id="connection" role="status" hidden>接続が切れています。つなぎ直しています</p>
+        <div id="warnings" role="alert" hidden></div>
+        <p id="error" role="alert" hidden></p>
+      </div>
+      <main id="view"></main>
+    </div>
     <noscript>この画面にはJavaScriptが必要です。</noscript>
   </body>
 </html>

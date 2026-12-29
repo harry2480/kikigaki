@@ -18,18 +18,23 @@ export function element(tag, properties = {}, ...children) {
 	return node;
 }
 
-/** @param {string} message 空なら消す。 */
-export function showError(message) {
-	const node = /** @type {HTMLElement} */ (document.getElementById('error'));
+/** 広い画面(Mac)の配置か。境目は style.css と同じ。 */
+export const wide = matchMedia('(min-width: 900px)');
+
+/** @param {string} message 空なら消す。 @param {Element} [near] 押した所。シートの中なら、シートに出す */
+export function showError(message, near) {
+	const node = /** @type {HTMLElement} */ (
+		near?.closest('dialog')?.querySelector('[role=alert]') ?? document.getElementById('error')
+	);
 	node.textContent = message;
 	node.hidden = message === '';
 }
 
 /**
- * 終わるまで押せないボタン。失敗は画面の上に出す。
+ * 終わるまで押せないボタン。失敗は画面に出す。
  * @param {string} label @param {() => Promise<void>} action @param {string} [className]
  */
-export function actionButton(label, action, className = '') {
+export function actionButton(label, action, className = 'text') {
 	const button = element('button', { type: 'button', className }, label);
 	button.addEventListener('click', () => run(button, action));
 	return button;
@@ -39,32 +44,39 @@ export function actionButton(label, action, className = '') {
 export async function run(button, action) {
 	if (button.disabled) return;
 	button.disabled = true;
-	showError('');
+	showError('', button);
 	try {
 		await action();
 	} catch (error) {
-		showError(error instanceof Error ? error.message : '処理に失敗しました');
+		showError(error instanceof Error ? error.message : '処理に失敗しました', button);
 	} finally {
 		button.disabled = false;
 	}
 }
 
 /**
- * 送信中は送れないフォーム。
- * @param {string} label @param {(data: Record<string, string>) => Promise<void>} submit
+ * 送信中は送れないフォーム。送るボタンも `children` に入れる。
+ * @param {(data: Record<string, string>) => Promise<void>} submit
  * @param {...(Node | string | null)} children
  */
-export function actionForm(label, submit, ...children) {
-	const button = element('button', { className: 'primary' }, label);
-	const form = element('form', { className: 'wide' }, ...children, button);
+export function actionForm(submit, ...children) {
+	const form = element('form', {}, ...children);
 	form.addEventListener('submit', (event) => {
 		event.preventDefault();
+		const button = /** @type {HTMLButtonElement | null} */ (
+			event.submitter ?? form.querySelector('button[type=submit]')
+		);
 		const data = Object.fromEntries(
 			[...new FormData(form)].map(([name, value]) => [name, String(value)]),
 		);
-		run(button, () => submit(data));
+		if (button) run(button, () => submit(data));
 	});
 	return form;
+}
+
+/** @param {string} label @param {string} [className] */
+export function submitButton(label, className = 'text') {
+	return element('button', { type: 'submit', className }, label);
 }
 
 /** @param {string} label @param {string} name @param {string} [value] */
@@ -82,11 +94,80 @@ export function textField(label, name, value = '') {
  * @param {{id: string, label: string}[]} options @param {string} [value]
  */
 export function selectField(label, name, options, value) {
-	const select = element(
-		'select',
-		{ name },
+	const select = element('select', { name });
+	setOptions(select, options, value);
+	return element('label', {}, label, select);
+}
+
+/**
+ * @param {HTMLSelectElement} select @param {{id: string, label: string}[]} options
+ * @param {string} [value]
+ */
+export function setOptions(select, options, value) {
+	select.replaceChildren(
 		...options.map((option) => element('option', { value: option.id }, option.label)),
 	);
-	if (value !== undefined) select.value = value;
-	return element('label', {}, label, select);
+	if (value !== undefined && options.some((option) => option.id === value)) select.value = value;
+}
+
+/**
+ * 画面に重ねて出すシート。Escでも閉じ、閉じると元の場所にフォーカスが戻る。
+ * @param {string} title
+ * @param {{isAlert?: boolean, className?: string, onClose?: () => void}} options
+ * @param {...Node} children
+ */
+export function openSheet(title, { isAlert = false, className = '', onClose }, ...children) {
+	const heading = element('h2', { id: 'sheet-title' }, title);
+	const dialog = element(
+		'dialog',
+		{ className: `sheet ${className}`, 'aria-labelledby': heading.id },
+		heading,
+		element('p', { className: 'sheet-error', role: 'alert', hidden: true }),
+		...children,
+	);
+	if (isAlert) dialog.setAttribute('role', 'alertdialog');
+	dialog.addEventListener('close', () => {
+		dialog.remove();
+		onClose?.();
+	});
+	document.body.append(dialog);
+	dialog.showModal();
+	return dialog;
+}
+
+/** 出ているシートを閉じる。 */
+export function closeSheets() {
+	for (const dialog of document.querySelectorAll('dialog')) dialog.close();
+}
+
+/** シートを閉じるだけのボタン。 @param {string} label @param {string} [className] */
+export function closeButton(label, className = 'text') {
+	const button = element('button', { type: 'button', className }, label);
+	button.addEventListener('click', () => button.closest('dialog')?.close());
+	return button;
+}
+
+/**
+ * 取り消せない操作の前の確認。初めのフォーカスは、やめる側に置く。
+ * @param {string} title @param {string} message
+ * @param {{yes: string, no: string, className?: string}} labels
+ * @param {() => Promise<void>} action
+ */
+export function confirmSheet(title, message, { yes, no, className = '' }, action) {
+	const cancel = closeButton(no);
+	const dialog = openSheet(
+		title,
+		{ isAlert: true, className: 'alert' },
+		element('p', {}, message),
+		actionButton(
+			yes,
+			async () => {
+				await action();
+				dialog.close();
+			},
+			`main ${className}`,
+		),
+		cancel,
+	);
+	cancel.focus();
 }

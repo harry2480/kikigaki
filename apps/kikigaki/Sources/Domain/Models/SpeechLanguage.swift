@@ -18,7 +18,7 @@ public enum SpeechLanguage: String, Sendable, Codable, CaseIterable {
 
   public var label: String {
     switch self {
-    case .auto: "自動判定"
+    case .auto: "自動で判定"
     case .english: "英語"
     case .japanese: "日本語"
     case .chinese: "中国語"

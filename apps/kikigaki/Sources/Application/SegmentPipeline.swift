@@ -9,6 +9,10 @@ public actor SegmentPipeline {
   private var cutter: SpeechCutter?
   private var timeline = RecordingTimeline()
   private var silence = SilenceMonitor()
+  /// 「次の講演」が押された位置。
+  private var mark: AudioPosition?
+  /// 印より後ろの区間。どちらの講演かが決まるまで、記録に回さない。落ちても音声から区切り直せる。
+  private var held: [(range: AudioRange, date: Date)] = []
 
   public init(
     ledger: RecordLedger, makeDetector: @escaping @Sendable () async throws -> any SpeechDetector
@@ -33,6 +37,8 @@ public actor SegmentPipeline {
       cutter = SpeechCutter(detector: try? await makeDetector())
       timeline = RecordingTimeline()
       silence = SilenceMonitor()
+      mark = nil
+      held = []
       ledger.record(.session(startedAt: date, microphone: microphone, audioFile: audioFile))
       ledger.record(.talk(talk, start: .zero, startedAt: date))
     case .audio(let samples, let position, let date):
@@ -49,11 +55,22 @@ public actor SegmentPipeline {
       ledger.record(.pause(position: position, at: date))
     case .resumed(let date):
       ledger.record(.resume(at: date))
-    case .nextTalk(let talk, let position, let date):
+    case .marked(let position):
+      releaseHeld()
       cutter?.finish(at: position).map(record)
+      mark = position
+    case .unmarked:
+      releaseHeld()
+    case .nextTalk(let talk, let position, let date):
+      if mark != position {
+        releaseHeld()
+        cutter?.finish(at: position).map(record)
+      }
       ledger.record(.talkEnd(position))
       ledger.record(.talk(talk, start: position, startedAt: date))
+      releaseHeld()
     case .stopped(let position, let date):
+      releaseHeld()
       cutter?.finish(at: position).map(record)
       cutter = nil
       silence = SilenceMonitor()
@@ -64,7 +81,18 @@ public actor SegmentPipeline {
 
   private func record(_ range: AudioRange) {
     guard let date = timeline.date(at: range.start) else { return }
-    ledger.record(.segment(range, startedAt: date))
+    if mark == nil {
+      ledger.record(.segment(range, startedAt: date))
+    } else {
+      held.append((range, date))
+    }
+  }
+
+  /// 待たせていた区間を、今の講演のものとして記録に回す。
+  private func releaseHeld() {
+    mark = nil
+    for (range, date) in held { ledger.record(.segment(range, startedAt: date)) }
+    held = []
   }
 }
 

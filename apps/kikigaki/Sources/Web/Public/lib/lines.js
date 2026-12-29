@@ -46,5 +46,5 @@ export class Lines {
 
 /** 一番下を読んでいるか。 @param {number} top @param {number} height @param {number} full */
 export function isAtBottom(top, height, full) {
-	return full - top - height < 80;
+	return full - top - height < 40;
 }

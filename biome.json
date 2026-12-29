@@ -13,6 +13,16 @@
 	},
 	"overrides": [
 		{
+			"includes": ["**/Public/*.css"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noDescendingSpecificity": "off"
+					}
+				}
+			}
+		},
+		{
 			"includes": ["**/test/**"],
 			"linter": {
 				"rules": {

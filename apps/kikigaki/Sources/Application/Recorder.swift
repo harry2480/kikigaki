@@ -18,6 +18,10 @@ public enum RecordingEvent: Sendable {
   case audio([Int16], position: AudioPosition, at: Date)
   case paused(position: AudioPosition, at: Date)
   case resumed(at: Date)
+  /// 「次の講演」が押された。名前が決まるまで、ここから後ろの区間はどの講演か決まらない。
+  case marked(position: AudioPosition)
+  /// 区切らないことになった。
+  case unmarked
   case nextTalk(TalkInfo, position: AudioPosition, at: Date)
   case stopped(position: AudioPosition, at: Date)
 }
@@ -25,6 +29,8 @@ public enum RecordingEvent: Sendable {
 public enum RecorderError: Error, Equatable {
   /// 今の状態ではできない操作。
   case notAllowed(RecordingCommand, RecordingState)
+  /// 「次の講演」を押した位置を覚えていない。時間がたったか、ほかの端末で区切った。
+  case markNotFound
 }
 
 public struct RecorderSnapshot: Equatable, Sendable {
@@ -50,6 +56,9 @@ public struct RecorderSnapshot: Equatable, Sendable {
 /// 録音を止めないため、ここでは後ろの処理(区切り、DB、文字起こし、画面)を待たない。
 /// 起きたことを `events` に流すだけにする。
 public actor Recorder {
+  /// 印を覚えておく長さ(秒)。
+  static let markLifetime = 180.0
+
   public nonisolated let events: AsyncStream<RecordingEvent>
 
   private let output: AsyncStream<RecordingEvent>.Continuation
@@ -61,6 +70,8 @@ public actor Recorder {
   private var current = RecorderSnapshot()
   private var writer: (any AudioFileWriter)?
   private var consumer: Task<Void, Never>?
+  /// 「次の講演」を押した位置。名前が決まるか、取り消すまで持つ。
+  private var marked: (position: AudioPosition, date: Date)?
   /// 開始か停止の途中。この間はほかの操作を受けない。
   private var isChanging = false
 
@@ -93,6 +104,7 @@ public actor Recorder {
     }
     sleepPreventer.begin()
     self.writer = writer
+    marked = nil
     current = RecorderSnapshot()
     current.state = next
     current.talk = talk
@@ -119,11 +131,41 @@ public actor Recorder {
     output.yield(.resumed(at: now()))
   }
 
-  /// 録音を止めずに、押した時刻で講演を区切る。
-  public func next(talk: TalkInfo) throws {
-    current.state = try allow(.next)
+  /// 「次の講演」を押した位置を覚える。名前を入れている間も録音は続く。
+  public func mark() throws -> AudioPosition {
+    _ = try allow(.next)
+    let position = current.length
+    marked = (position, now())
+    output.yield(.marked(position: position))
+    return position
+  }
+
+  /// 覚えた位置で区切るのをやめる。ほかの端末が付け直した印は消さない。
+  public func unmark(_ position: AudioPosition) {
+    guard marked?.position == position else { return }
+    clearMark()
+  }
+
+  /// 録音を止めずに講演を区切る。`position` は `mark` で覚えた位置で、nilなら今の時刻で区切る。
+  public func next(talk: TalkInfo, at position: AudioPosition? = nil) throws {
+    let next = try allow(.next)
+    var point = (position: current.length, date: now())
+    if let position {
+      guard let marked, marked.position == position else { throw RecorderError.markNotFound }
+      point = marked
+    } else {
+      clearMark()
+    }
+    marked = nil
+    current.state = next
     current.talk = talk
-    output.yield(.nextTalk(talk, position: current.length, at: now()))
+    output.yield(.nextTalk(talk, position: point.position, at: point.date))
+  }
+
+  private func clearMark() {
+    guard marked != nil else { return }
+    marked = nil
+    output.yield(.unmarked)
   }
 
   /// 今の講演の名前と言語を直す。区切りはしない。
@@ -170,6 +212,10 @@ public actor Recorder {
       current.length = AudioPosition(frames: position.frames + Int64(samples.count))
       current.level = SoundLevel.decibels(samples)
       output.yield(.audio(samples, position: position, at: heardAt))
+      // 名前を入れる画面を閉じ忘れても、文字起こしが止まったままにならないようにする
+      if let marked, current.length.seconds - marked.position.seconds > Self.markLifetime {
+        clearMark()
+      }
       _ = await writer.append(samples)
       current.isFileFailing = await writer.isFailing
     case .switched(let microphone):

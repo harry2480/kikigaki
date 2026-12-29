@@ -60,7 +60,11 @@ export const api = {
 	pause: () => call('POST', '/api/record/pause'),
 	/** @returns {Promise<Live>} */
 	resume: () => call('POST', '/api/record/resume'),
-	/** @param {TalkInput} input @returns {Promise<Live>} */
+	/** 「次の講演」を押した位置を覚える。 @returns {Promise<{mark: number}>} */
+	mark: () => call('POST', '/api/record/mark'),
+	/** @param {number} mark */
+	unmark: (mark) => call('POST', '/api/record/unmark', { mark }),
+	/** @param {TalkInput & {mark: number}} input @returns {Promise<Live>} */
 	next: (input) => call('POST', '/api/record/next', input),
 	/** @returns {Promise<Live>} */
 	stop: () => call('POST', '/api/record/stop'),

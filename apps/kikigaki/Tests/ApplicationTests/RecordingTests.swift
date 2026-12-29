@@ -212,6 +212,84 @@ struct RecordingTests {
     #expect(pauses.first?.resumedAt?.timeIntervalSince(pauses[0].pausedAt) == 600)
     task.cancel()
   }
+
+  @Test("名前を入れる間に録音が進んでも、押した時刻で講演が分かれる")
+  func nextTalkAtMark() async throws {
+    let fixture = try RecordingFixture()
+    let ledger = RecordLedger(repositories: fixture.repositories)
+    let pipeline = SegmentPipeline(ledger: ledger, makeDetector: { BrokenDetector() })
+    let events = fixture.recorder.events
+    let task = Task { await pipeline.run(events) }
+    try await fixture.start("1本目")
+    await fixture.play(Sound.voice(3))
+    let position = try await fixture.recorder.mark()
+    let markedAt = fixture.clock.current
+    // 押した後に区切れた区間も、次の講演に入る
+    await fixture.play(Sound.voice(6) + Sound.silence(1) + Sound.voice(2))
+    try await fixture.recorder.next(talk: .init(name: "2本目", language: .japanese), at: position)
+    try await fixture.recorder.stop()
+
+    #expect(
+      try await eventually { try await fixture.database.sessions.all().first?.endedAt != nil })
+    let talks = try await fixture.database.talks.all()
+    #expect(talks.map(\.name) == ["2本目", "1本目"])
+    #expect(talks[0].start.seconds == 3)
+    #expect(talks[1].end?.seconds == 3)
+    #expect(abs(talks[0].startedAt.timeIntervalSince(markedAt)) < 0.01)
+    let first = try await fixture.database.segments.all(talkID: talks[1].id)
+    #expect(first.map(\.range.end.seconds) == [3])
+    let second = try await fixture.database.segments.all(talkID: talks[0].id)
+    #expect(second.count == 2)
+    #expect(second.first?.range.start.seconds == 3)
+    #expect(second.last?.range.end.seconds == 12)
+    #expect(try fixture.store.repairAll().first?.length.seconds == 12)
+    task.cancel()
+  }
+
+  @Test("区切らずに戻ると、待たせていた区間は今の講演に入る")
+  func unmark() async throws {
+    let fixture = try RecordingFixture()
+    let ledger = RecordLedger(repositories: fixture.repositories)
+    let pipeline = SegmentPipeline(ledger: ledger, makeDetector: { BrokenDetector() })
+    let events = fixture.recorder.events
+    let task = Task { await pipeline.run(events) }
+    try await fixture.start()
+    await fixture.play(Sound.voice(3))
+    let position = try await fixture.recorder.mark()
+    await fixture.play(Sound.voice(6) + Sound.silence(1))
+    await fixture.recorder.unmark(position)
+    // 取り消した位置では、もう区切れない
+    await #expect(throws: RecorderError.markNotFound) {
+      try await fixture.recorder.next(talk: .init(name: "", language: .auto), at: position)
+    }
+    let talk = try await fixture.database.talks.all().first
+    #expect(
+      try await eventually {
+        guard let talk else { return false }
+        return try await fixture.database.segments.all(talkID: talk.id).count == 2
+      })
+    #expect(try await fixture.database.talks.all().count == 1)
+    try await fixture.recorder.stop()
+    task.cancel()
+  }
+
+  @Test("名前を入れる画面を閉じ忘れても、区間は記録に回る")
+  func markExpires() async throws {
+    let fixture = try RecordingFixture()
+    try await fixture.start()
+    await fixture.play(Sound.voice(1))
+    let position = try await fixture.recorder.mark()
+    fixture.capture.send(
+      .samples(Sound.silence(Recorder.markLifetime + 1)))
+    _ = await eventually {
+      await fixture.recorder.snapshot().length.seconds > Recorder.markLifetime
+    }
+    await #expect(throws: RecorderError.markNotFound) {
+      try await fixture.recorder.next(talk: .init(name: "", language: .auto), at: position)
+    }
+    #expect(await fixture.recorder.snapshot().state == .recording)
+    try await fixture.recorder.stop()
+  }
 }
 
 /// 直るまで失敗し続けるDB。

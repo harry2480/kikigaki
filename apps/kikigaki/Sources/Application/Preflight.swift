@@ -14,7 +14,7 @@ public struct PreflightItem: Equatable, Sendable {
       case .disk: "空き容量"
       case .power: "電源"
       case .tailscale: "Tailscale"
-      case .claude: "Claude"
+      case .claude: "Claudeのログイン"
       }
     }
   }
