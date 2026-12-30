@@ -53,6 +53,7 @@ public struct WebServer: Sendable {
     addRecordRoutes(router)
     addTalkRoutes(router)
     addTermRoutes(router)
+    ExtrasRoutes(service: service).add(to: router)
     return router
   }
 
@@ -246,7 +247,7 @@ public struct WebServer: Sendable {
   }
 }
 
-private func id(_ context: AppContext) throws -> Int64 {
+func id(_ context: AppContext) throws -> Int64 {
   try context.parameters.require("id", as: Int64.self)
 }
 

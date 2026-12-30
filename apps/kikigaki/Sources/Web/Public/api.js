@@ -14,11 +14,14 @@
  * @typedef {{id: number, talkId: number, position: number, at: string, text: string | undefined,
  *   status: Status, translation: string | undefined, translationStatus: Status | undefined}} Segment
  * @typedef {{id: number, position: number, pausedAt: string, resumedAt: string | undefined}} Pause
+ * @typedef {{id: number, position: number, takenAt: string}} Photo
+ * @typedef {{id: number, text: string, answer: string | undefined, createdAt: string,
+ *   status: Status}} Question
  * @typedef {{id: number, name: string, displayName: string, language: string,
  *   languageLabel: string, startedAt: string, seconds: number | undefined, noteStatus: Status | undefined,
- *   noteStatusLabel: string, hasNote: boolean, pauses: Pause[]}} Talk
+ *   noteStatusLabel: string, hasNote: boolean, start: number, pauses: Pause[], photos: Photo[]}} Talk
  * @typedef {{talk: Talk, segments: Segment[], note: string | undefined}} TalkDetail
- * @typedef {{segments: Segment[], talks: Talk[], hasDigests: boolean}} Updates
+ * @typedef {{segments: Segment[], talks: Talk[], hasDigests: boolean, questionTalks: number[]}} Updates
  * @typedef {{id: number, heard: string, written: string, note: string}} Term
  * @typedef {{id: number, talkIds: number[], body: string | undefined, createdAt: string,
  *   status: Status, statusLabel: string}} Digest
@@ -29,12 +32,13 @@
  * @returns {Promise<any>}
  */
 async function call(method, path, body) {
+	const isFile = body instanceof Blob;
 	let response;
 	try {
 		response = await fetch(path, {
 			method,
-			headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-			body: body === undefined ? undefined : JSON.stringify(body),
+			headers: body === undefined || isFile ? {} : { 'Content-Type': 'application/json' },
+			body: body === undefined || isFile ? body : JSON.stringify(body),
 		});
 	} catch {
 		throw new Error('Macにつながりません');
@@ -80,6 +84,28 @@ export const api = {
 	retry: (id, remake) => call('POST', `/api/talks/${id}/retry`, { remake }),
 	/** @param {number} id @param {number} segmentId @returns {Promise<Talk>} */
 	split: (id, segmentId) => call('POST', `/api/talks/${id}/split`, { segmentId }),
+	/** @param {number} id @param {string} language @returns {Promise<Talk>} */
+	reprocess: (id, language) => call('POST', `/api/talks/${id}/reprocess`, { language }),
+	/** @param {File} file @param {TalkInput} input @returns {Promise<Talk>} */
+	importAudio: (file, input) =>
+		call(
+			'POST',
+			`/api/import?${new URLSearchParams({
+				...input,
+				file: file.name,
+				endedAt: String(file.lastModified),
+			})}`,
+			file,
+		),
+	/** @param {number} id @returns {Promise<Question[]>} */
+	questions: (id) => call('GET', `/api/talks/${id}/questions`),
+	/** @param {number} id @param {string} text @returns {Promise<Question>} */
+	ask: (id, text) => call('POST', `/api/talks/${id}/questions`, { text }),
+	/** @param {number} id @param {File} file @param {Date} takenAt @returns {Promise<Photo>} */
+	addPhoto: (id, file, takenAt) =>
+		call('POST', `/api/talks/${id}/photos?takenAt=${takenAt.getTime()}`, file),
+	/** @param {number} id */
+	deletePhoto: (id) => call('DELETE', `/api/photos/${id}`),
 	/** @returns {Promise<Digest[]>} */
 	digests: () => call('GET', '/api/digests'),
 	/** @param {number[]} talkIds @returns {Promise<Digest>} */

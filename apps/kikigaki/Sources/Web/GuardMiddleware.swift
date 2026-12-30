@@ -49,6 +49,10 @@ struct GuardMiddleware: RouterMiddleware {
       "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     response.headers[.xContentTypeOptions] = "nosniff"
     if let name = HTTPField.Name("Referrer-Policy") { response.headers[name] = "no-referrer" }
+    // 別のサイトのページに、写真や音声を埋め込ませない
+    if let name = HTTPField.Name("Cross-Origin-Resource-Policy") {
+      response.headers[name] = "same-origin"
+    }
     // 更新した画面がすぐ使われ、講演の文章がブラウザに残らないようにする
     response.headers[.cacheControl] =
       request.uri.path.hasPrefix("/api/") ? "no-store" : "no-cache"

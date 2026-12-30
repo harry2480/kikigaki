@@ -13,6 +13,7 @@ import { dateTime, duration, time } from '../lib/format.js';
 import { byDay, noteMessage, noteStatus } from '../lib/talks.js';
 import { markdown } from '../markdown-view.js';
 import { noteView } from '../note-view.js';
+import { openImport } from './import.js';
 import { openRename } from './rename.js';
 
 /** @typedef {import("../api.js").Talk} Talk */
@@ -271,7 +272,17 @@ export function talksView(state) {
 				'div',
 				{ className: 'page-main' },
 				element('h1', { className: 'page-head' }, '講演の一覧'),
-				element('div', { className: 'page-scroll' }, list, digests),
+				element(
+					'div',
+					{ className: 'page-scroll' },
+					actionButton(
+						'音声ファイルを取り込む',
+						async () => openImport(state, load),
+						'text import-button',
+					),
+					list,
+					digests,
+				),
 			),
 			side,
 		),

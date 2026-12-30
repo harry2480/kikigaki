@@ -22,6 +22,12 @@ public protocol TalkRepository: Sendable {
     sessionID: Session.ID, name: String, language: SpeechLanguage,
     start: AudioPosition, startedAt: Date
   ) async throws -> Talk
+  /// 音声がそろっている講演を、区間ごと一度に加え、文字起こしとノートを順番待ちにする。
+  func add(
+    sessionID: Session.ID, name: String, language: SpeechLanguage,
+    start: AudioPosition, end: AudioPosition, startedAt: Date,
+    segments: [(range: AudioRange, startedAt: Date)]
+  ) async throws -> Talk
   /// 講演を終え、ノート作成を順番待ちにする。
   func end(_ id: Talk.ID, at position: AudioPosition) async throws
   func rename(_ id: Talk.ID, name: String, language: SpeechLanguage) async throws
@@ -34,7 +40,7 @@ public protocol TalkRepository: Sendable {
 
 public protocol SegmentRepository: Sendable {
   func append(talkID: Talk.ID, range: AudioRange, startedAt: Date) async throws -> Segment
-  /// 古い順に1件取り出し、「処理中」にする。`excluding` はやり直しを待っているもの。
+  /// 1件取り出し、「処理中」にする。録音中のものを先に、その中では古い順。`excluding` はやり直しを待っているもの。
   func claimNext(excluding: Set<Segment.ID>) async throws -> Segment?
   /// 原文を保存して「完了」にする。原文がすでにあれば失敗する。
   func complete(_ id: Segment.ID, text: String) async throws
@@ -90,7 +96,7 @@ public protocol NoteRepository: Sendable {
 public protocol TranslationRepository: Sendable {
   /// 原文があって訳の記録が無い区間に、記録を作る。`isNeeded` がfalseなら訳さずに完了とする。
   func enqueueMissing(isNeeded: @escaping @Sendable (String) -> Bool) async throws
-  /// 順番待ちの原文。古い順。
+  /// 順番待ちの原文。録音中のものを先に、その中では古い順。
   func pending(excluding: Set<Segment.ID>, limit: Int) async throws -> [TranslationSource]
   func setStatus(_ status: ProcessingStatus, segmentIDs: [Segment.ID]) async throws
   func complete(_ texts: [Segment.ID: String], model: String) async throws
@@ -112,4 +118,25 @@ public protocol DigestRepository: Sendable {
   func complete(_ id: Digest.ID, body: String) async throws
   /// 新しい順。
   func all() async throws -> [Digest]
+}
+
+public protocol QuestionRepository: Sendable {
+  func create(talkID: Talk.ID, text: String, at date: Date) async throws -> Question
+  /// 順番待ちのうち、一番古いものを「処理中」にする。
+  func claimNext(excluding: Set<Question.ID>) async throws -> Question?
+  func setStatus(_ status: ProcessingStatus, id: Question.ID) async throws
+  func complete(_ id: Question.ID, answer: String) async throws
+  func retryFailed(talkID: Talk.ID) async throws
+  /// 古い順。
+  func all(talkID: Talk.ID) async throws -> [Question]
+}
+
+public protocol PhotoRepository: Sendable {
+  func create(
+    sessionID: Session.ID, position: AudioPosition, takenAt: Date, file: String
+  ) async throws -> Photo
+  func find(_ id: Photo.ID) async throws -> Photo?
+  func delete(_ id: Photo.ID) async throws
+  /// 音声の順。
+  func all(sessionID: Session.ID) async throws -> [Photo]
 }

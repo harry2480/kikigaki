@@ -72,7 +72,7 @@ export function recordingView(state) {
 	function apply(updates) {
 		view?.add(
 			updates.segments.filter((segment) => segment.talkId === talkId),
-			updates.talks.filter((talk) => talk.id === talkId).flatMap((talk) => talk.pauses),
+			updates.talks.find((talk) => talk.id === talkId),
 		);
 	}
 
@@ -86,7 +86,7 @@ export function recordingView(state) {
 			const detail = await api.talk(id);
 			if (isClosed || talkId !== id) return;
 			const loaded = new LinesView(detail.talk.language);
-			loaded.add(detail.segments, detail.talk.pauses);
+			loaded.add(detail.segments, detail.talk);
 			view = loaded;
 			waiting.forEach(apply);
 			waiting = [];

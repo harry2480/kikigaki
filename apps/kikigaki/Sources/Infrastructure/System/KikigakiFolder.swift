@@ -7,13 +7,14 @@ public struct KikigakiFolder: Sendable {
 
   public init(root: URL? = nil) throws {
     self.root = root ?? ExecutableFinder.home.appendingPathComponent("Kikigaki")
-    for folder in [audio, notes, models, logs] {
+    for folder in [audio, notes, photos, models, logs] {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
   }
 
   public var audio: URL { root.appendingPathComponent("audio") }
   public var notes: URL { root.appendingPathComponent("notes") }
+  public var photos: URL { root.appendingPathComponent("photos") }
   public var models: URL { root.appendingPathComponent("models") }
   public var logs: URL { root.appendingPathComponent("logs") }
   public var database: URL { root.appendingPathComponent("data.sqlite") }
@@ -49,6 +50,30 @@ public struct MarkdownNoteStore: NoteStore {
     // 記録された名前だけを使い、フォルダの外を読まない
     let url = directory.appendingPathComponent(URL(fileURLWithPath: name).lastPathComponent)
     return String(decoding: try Data(contentsOf: url), as: UTF8.self)
+  }
+}
+
+/// スライドの写真。
+public struct FilePhotoStore: PhotoStore {
+  private let directory: URL
+
+  public init(directory: URL) {
+    self.directory = directory
+  }
+
+  public func save(_ data: Data, format: ImageFormat) throws -> String {
+    let name = "\(UUID().uuidString).\(format.fileExtension)"
+    try data.write(to: url(name), options: .withoutOverwriting)
+    return name
+  }
+
+  public func read(_ name: String) throws -> Data { try Data(contentsOf: url(name)) }
+
+  public func delete(_ name: String) throws { try FileManager.default.removeItem(at: url(name)) }
+
+  /// 記録された名前だけを使い、フォルダの外に触れない。
+  private func url(_ name: String) -> URL {
+    directory.appendingPathComponent(URL(fileURLWithPath: name).lastPathComponent)
   }
 }
 

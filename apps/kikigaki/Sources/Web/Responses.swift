@@ -118,10 +118,14 @@ struct TalkResponse: Encodable {
   let noteStatus: ProcessingStatus?
   let noteStatusLabel: String
   let hasNote: Bool
+  /// 音声ファイルの中の、講演の始まり(秒)。
+  let start: Double
   /// 一覧では空。
   let pauses: [PauseMark]
+  /// 一覧では空。
+  let photos: [PhotoResponse]
 
-  init(_ talk: Talk, pauses: [Pause] = []) {
+  init(_ talk: Talk, pauses: [Pause] = [], photos: [Photo] = []) {
     id = talk.id
     name = talk.name
     displayName = talk.displayName
@@ -132,6 +136,7 @@ struct TalkResponse: Encodable {
     noteStatus = talk.noteStatus
     noteStatusLabel = talk.noteStatus?.label ?? "録音中"
     hasNote = talk.noteFile != nil
+    start = talk.start.seconds
     self.pauses =
       pauses
       .filter { talk.start <= $0.position && $0.position <= (talk.end ?? $0.position) }
@@ -140,6 +145,35 @@ struct TalkResponse: Encodable {
           id: $0.id, position: $0.position.seconds, pausedAt: $0.pausedAt,
           resumedAt: $0.resumedAt)
       }
+    self.photos = photos.filter { talk.contains($0.position) }.map(PhotoResponse.init)
+  }
+}
+
+struct PhotoResponse: Encodable {
+  let id: Int64
+  let position: Double
+  let takenAt: Date
+
+  init(_ photo: Photo) {
+    id = photo.id
+    position = photo.position.seconds
+    takenAt = photo.takenAt
+  }
+}
+
+struct QuestionResponse: Encodable {
+  let id: Int64
+  let text: String
+  let answer: String?
+  let createdAt: Date
+  let status: ProcessingStatus
+
+  init(_ question: Question) {
+    id = question.id
+    text = question.text
+    answer = question.answer
+    createdAt = question.createdAt
+    status = question.status
   }
 }
 
@@ -150,7 +184,7 @@ struct TalkDetailResponse: Encodable {
   let note: String?
 
   init(_ detail: TalkDetail) {
-    talk = TalkResponse(detail.talk, pauses: detail.pauses)
+    talk = TalkResponse(detail.talk, pauses: detail.pauses, photos: detail.photos)
     segments = detail.segments.map { SegmentResponse($0, detail.translations[$0.id]) }
     note = detail.note
   }
@@ -160,14 +194,19 @@ struct UpdatesResponse: Encodable {
   let segments: [SegmentResponse]
   let talks: [TalkResponse]
   let hasDigests: Bool
+  let questionTalks: [Int64]
 
   init(_ updates: ServiceUpdates) {
     segments = updates.segments.map { SegmentResponse($0, updates.translations[$0.id]) }
-    talks = updates.talks.map { TalkResponse($0, pauses: updates.pauses[$0.sessionID] ?? []) }
+    talks = updates.talks.map {
+      TalkResponse(
+        $0, pauses: updates.pauses[$0.sessionID] ?? [], photos: updates.photos[$0.sessionID] ?? [])
+    }
+    questionTalks = updates.questionTalks
     hasDigests = updates.hasDigests
   }
 
-  var isEmpty: Bool { segments.isEmpty && talks.isEmpty && !hasDigests }
+  var isEmpty: Bool { segments.isEmpty && talks.isEmpty && !hasDigests && questionTalks.isEmpty }
 }
 
 struct TermResponse: Encodable {

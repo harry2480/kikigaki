@@ -134,6 +134,21 @@ struct PersistenceTests {
     #expect(try await database.segments.all(talkID: talk.id).first?.text == "最初の原文")
   }
 
+  @Test("取り込んだ講演の待ちが残っていても、録音中の区間を先に処理する")
+  func recordingComesFirst() async throws {
+    let imported = try await makeTalk()
+    _ = try await database.segments.append(
+      talkID: imported.id, range: range(0, 5), startedAt: start)
+    try await database.sessions.end(imported.sessionID, at: start)
+    let session = try await database.sessions.create(
+      startedAt: start, microphone: "m", audioFile: "live.wav")
+    let live = try await database.talks.create(
+      sessionID: session.id, name: "", language: .auto, start: .zero, startedAt: start)
+    _ = try await database.segments.append(talkID: live.id, range: range(0, 5), startedAt: start)
+    #expect(try await database.segments.claimNext()?.talkID == live.id)
+    #expect(try await database.segments.claimNext()?.talkID == imported.id)
+  }
+
   @Test("無い番号への操作は失敗する")
   func missing() async throws {
     await #expect(throws: RepositoryError.notFound) {

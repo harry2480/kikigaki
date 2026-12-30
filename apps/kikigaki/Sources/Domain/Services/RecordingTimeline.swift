@@ -22,4 +22,29 @@ public struct RecordingTimeline: Sendable {
     }
     return anchor.date.addingTimeInterval(position.seconds - anchor.position.seconds)
   }
+
+  /// 実際の時刻から音声の位置を求める。音の無い時間(一時停止の間)は、止めた位置にする。
+  public func position(at date: Date) -> AudioPosition? {
+    guard let index = anchors.lastIndex(where: { $0.date <= date }) else {
+      return anchors.first?.position
+    }
+    let anchor = anchors[index]
+    let seconds = anchor.position.seconds + date.timeIntervalSince(anchor.date)
+    let position = AudioPosition(seconds: seconds)
+    return index + 1 < anchors.count ? min(position, anchors[index + 1].position) : position
+  }
+
+  /// 保存した記録から組み立て直す。
+  public init(talk: Talk, segments: [Segment], pauses: [Pause]) {
+    let resumes = pauses.compactMap { pause in
+      pause.resumedAt.map { (position: pause.position, date: $0) }
+    }
+    let known =
+      [(position: talk.start, date: talk.startedAt)]
+      + segments.map { (position: $0.range.start, date: $0.startedAt) }
+      + resumes.filter { talk.contains($0.position) }
+    for (position, date) in known.sorted(by: { ($0.position, $0.date) < ($1.position, $1.date) }) {
+      observe(position, at: date)
+    }
+  }
 }

@@ -146,8 +146,10 @@ struct GRDBTranslationRepository: TranslationRepository {
         db,
         sql: """
           SELECT segments.* FROM translations JOIN segments ON segments.id = translations.segmentId
+          JOIN talks ON talks.id = segments.talkId
+          JOIN sessions ON sessions.id = talks.sessionId
           WHERE translations.status = 'pending' AND segments.id NOT IN (\(marks))
-          ORDER BY segments.id LIMIT ?
+          ORDER BY sessions.endedAt IS NOT NULL, segments.id LIMIT ?
           """,
         arguments: StatementArguments(excluding) + [limit]
       ).map { row in

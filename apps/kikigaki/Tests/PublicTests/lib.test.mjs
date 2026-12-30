@@ -1,6 +1,7 @@
 // 画面の、DOMに触れない規則のテスト。pnpm test:web で動かす。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { takenAt } from '../../Sources/Web/Public/lib/exif.js';
 import {
 	clock,
 	dateTime,
@@ -97,4 +98,54 @@ test('かなを含む文だけを日本語とみなす', () => {
 	assert.equal(isJapanese('質問です'), true);
 	assert.equal(isJapanese('人工知能'), false);
 	assert.equal(isJapanese('Hello'), false);
+});
+
+/** 撮影時刻と時差だけを持つ、小さなJPEG。 */
+function jpeg(date, zone, isLittle) {
+	const tiff = new DataView(new ArrayBuffer(100));
+	const text = (offset, value) => {
+		for (const [index, letter] of [...value].entries()) {
+			tiff.setUint8(offset + index, letter.charCodeAt(0));
+		}
+	};
+	const entry = (offset, tag, count, value) => {
+		tiff.setUint16(offset, tag, isLittle);
+		tiff.setUint16(offset + 2, 2, isLittle);
+		tiff.setUint32(offset + 4, count, isLittle);
+		tiff.setUint32(offset + 8, value, isLittle);
+	};
+	text(0, isLittle ? 'II' : 'MM');
+	tiff.setUint16(2, 42, isLittle);
+	tiff.setUint32(4, 8, isLittle);
+	tiff.setUint16(8, 1, isLittle);
+	entry(10, 0x8769, 1, 26);
+	tiff.setUint16(26, zone ? 2 : 1, isLittle);
+	entry(28, 0x9003, 20, 60);
+	if (zone) entry(40, 0x9011, 7, 80);
+	text(60, date);
+	text(80, zone);
+	const head = [0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xe1, 0, 108];
+	return new Uint8Array([
+		...head,
+		...[...'Exif\0\0'].map((letter) => letter.charCodeAt(0)),
+		...new Uint8Array(tiff.buffer),
+		...[0xff, 0xda],
+	]).buffer;
+}
+
+test('写真の撮影時刻を読み、読めなければnullにする', () => {
+	for (const isLittle of [true, false]) {
+		assert.deepEqual(
+			takenAt(jpeg('2027:01:15 10:20:30', '+09:00', isLittle)),
+			new Date('2027-01-15T10:20:30+09:00'),
+		);
+	}
+	assert.deepEqual(
+		takenAt(jpeg('2027:01:15 10:20:30', '', true)),
+		new Date(2027, 0, 15, 10, 20, 30),
+	);
+	assert.equal(takenAt(jpeg('0000:00:00 00:00:00', '', true)), null);
+	assert.equal(takenAt(jpeg('2027:01:15 10:20:30', '', true).slice(0, 40)), null);
+	assert.equal(takenAt(new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer), null);
+	assert.equal(takenAt(new ArrayBuffer(0)), null);
 });

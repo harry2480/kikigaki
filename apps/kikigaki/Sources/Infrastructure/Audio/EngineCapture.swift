@@ -133,7 +133,7 @@
     }
 
     /// すべてのチャンネルを1つに混ぜる。
-    private static func mixDown(_ buffer: AVAudioPCMBuffer) -> [Float] {
+    static func mixDown(_ buffer: AVAudioPCMBuffer) -> [Float] {
       guard let channels = buffer.floatChannelData else { return [] }
       let count = Int(buffer.format.channelCount)
       let stride = buffer.stride

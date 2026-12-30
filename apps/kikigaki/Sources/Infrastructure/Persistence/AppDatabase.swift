@@ -18,6 +18,8 @@ public struct AppDatabase: Sendable {
   public var terms: some TermRepository { GRDBTermRepository(writer: writer) }
   public var notes: some NoteRepository { GRDBNoteRepository(writer: writer) }
   public var digests: some DigestRepository { GRDBDigestRepository(writer: writer) }
+  public var questions: some QuestionRepository { GRDBQuestionRepository(writer: writer) }
+  public var photos: some PhotoRepository { GRDBPhotoRepository(writer: writer) }
   public var translations: some TranslationRepository {
     GRDBTranslationRepository(writer: writer)
   }
@@ -107,6 +109,24 @@ public struct AppDatabase: Sendable {
           .check(sql: "status IN ('pending', 'processing', 'done', 'failed')")
       }
       try db.create(index: "translations_status", on: "translations", columns: ["status"])
+    }
+    migrator.registerMigration("v3") { db in
+      try db.create(table: "questions") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.belongsTo("talk", inTable: "talks").notNull()
+        t.column("text", .text).notNull()
+        t.column("answer", .text)
+        t.column("createdAt", .datetime).notNull()
+        t.column("status", .text).notNull()
+          .check(sql: "status IN ('pending', 'processing', 'done', 'failed')")
+      }
+      try db.create(table: "photos") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.belongsTo("session", inTable: "sessions").notNull()
+        t.column("positionFrame", .integer).notNull()
+        t.column("takenAt", .datetime).notNull()
+        t.column("file", .text).notNull().unique()
+      }
     }
     return migrator
   }

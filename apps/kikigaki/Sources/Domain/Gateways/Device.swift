@@ -1,3 +1,5 @@
+import Foundation
+
 /// 点検の結果。
 public struct CheckResult: Equatable, Sendable {
   public let isOK: Bool
@@ -43,4 +45,12 @@ public protocol NoteStore: Sendable {
 
 public protocol NetworkStatus: Sendable {
   func isOnline() -> Bool
+}
+
+/// スライドの写真のファイル。
+public protocol PhotoStore: Sendable {
+  /// 保存したファイル名を返す。
+  func save(_ data: Data, format: ImageFormat) throws -> String
+  func read(_ name: String) throws -> Data
+  func delete(_ name: String) throws
 }

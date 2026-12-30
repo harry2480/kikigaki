@@ -70,18 +70,10 @@ public struct RecordingRecovery: Sendable {
   /// 最後の区間より後ろの、まだ区切っていない音を区切り直す。
   private func queueRest(of talk: Talk, in file: StoredAudioFile) async throws {
     let last = try await repositories.segments.all(talkID: talk.id).map(\.range.end).max()
-    var position = last ?? talk.start
-    var cutter = SpeechCutter(detector: try? await makeDetector())
-    while position < file.length {
-      let end = min(file.length, AudioPosition(seconds: position.seconds + 10))
-      guard let range = AudioRange(start: position, end: end) else { break }
-      let samples = try store.read(file.name, range: range)
-      for cut in await cutter.add(samples, at: position).ranges {
-        try await append(cut, talk: talk, file: file)
-      }
-      position = end
-    }
-    if let cut = cutter.finish(at: file.length) {
+    try await SpeechCutter.cutFile(
+      file.name, from: last ?? talk.start, to: file.length, in: store,
+      detector: try? await makeDetector()
+    ) { cut in
       try await append(cut, talk: talk, file: file)
     }
   }
