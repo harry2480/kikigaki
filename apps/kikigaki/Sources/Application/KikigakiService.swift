@@ -6,6 +6,8 @@ public enum ServiceError: Error, Equatable {
   case microphoneNotFound
   case invalid(String)
   case tailscaleUserUnknown
+  /// 録音中か、ほかの準備の途中。
+  case busy(String)
 }
 
 /// 録音中の画面に出す警告。
@@ -32,6 +34,7 @@ public struct TalkDetail: Sendable {
   public let segments: [Segment]
   public let translations: [Segment.ID: Translation]
   public let pauses: [Pause]
+  public let photos: [Photo]
   public let note: String?
 }
 
@@ -42,6 +45,9 @@ public struct ServiceUpdates: Sendable {
   public var translations: [Segment.ID: Translation] = [:]
   public var talks: [Talk] = []
   public var pauses: [Session.ID: [Pause]] = [:]
+  public var photos: [Session.ID: [Photo]] = [:]
+  /// 質問か答えが変わった講演。
+  public var questionTalks: [Talk.ID] = []
   public var hasDigests = false
 }
 
@@ -52,6 +58,7 @@ public actor KikigakiService {
     /// 点検で音量を見るための取り込み。録音用とは別にする。
     public var monitorCapture: any AudioCapture
     public var audio: any AudioFileStore
+    public var importer: any AudioImporter
     public var sleepPreventer: any SleepPreventer
     public var makeDetector: @Sendable () async throws -> any SpeechDetector
     public var transcriber: any Transcriber
@@ -70,11 +77,15 @@ public actor KikigakiService {
     public var notes: any NoteRepository
     public var translations: any TranslationRepository
     public var digests: any DigestRepository
+    public var questions: any QuestionRepository
+    public var photos: any PhotoRepository
+    public var photoStore: any PhotoStore
     public var interruptedWork: any InterruptedWorkRepository
     public var now: @Sendable () -> Date
 
     public init(
       capture: any AudioCapture, monitorCapture: any AudioCapture, audio: any AudioFileStore,
+      importer: any AudioImporter,
       sleepPreventer: any SleepPreventer,
       makeDetector: @escaping @Sendable () async throws -> any SpeechDetector,
       transcriber: any Transcriber, languageModel: any LanguageModel,
@@ -84,12 +95,15 @@ public actor KikigakiService {
       segments: any SegmentRepository, pauses: any PauseRepository,
       terms: any TermRepository, notes: any NoteRepository,
       translations: any TranslationRepository, digests: any DigestRepository,
+      questions: any QuestionRepository, photos: any PhotoRepository,
+      photoStore: any PhotoStore,
       interruptedWork: any InterruptedWorkRepository,
       now: @escaping @Sendable () -> Date = { Date() }
     ) {
       self.capture = capture
       self.monitorCapture = monitorCapture
       self.audio = audio
+      self.importer = importer
       self.sleepPreventer = sleepPreventer
       self.makeDetector = makeDetector
       self.transcriber = transcriber
@@ -108,23 +122,30 @@ public actor KikigakiService {
       self.notes = notes
       self.translations = translations
       self.digests = digests
+      self.questions = questions
+      self.photos = photos
+      self.photoStore = photoStore
       self.interruptedWork = interruptedWork
       self.now = now
     }
   }
 
-  private let parts: Dependencies
-  private let board = ActivityBoard()
-  private let recorder: Recorder
+  let parts: Dependencies
+  let board = ActivityBoard()
+  let recorder: Recorder
   private let ledger: RecordLedger
   private let pipeline: SegmentPipeline
   private let monitor: MicrophoneMonitor
   private let gate: LanguageModelGate
-  private let transcription: TranscriptionWorker
+  let transcription: TranscriptionWorker
   private let translation: TranslationWorker
   private let note: NoteWorker
   private let digest: DigestWorker
+  let question: QuestionWorker
   private let preflight: Preflight
+
+  /// 音声の取り込みか、文字起こしし直しの準備をしている。
+  var isPreparing = false
 
   private var tasks: [Task<Void, Never>] = []
   private var isSuspended = false
@@ -167,6 +188,10 @@ public actor KikigakiService {
       digests: parts.digests, talks: parts.talks, terms: parts.terms, store: parts.noteStore,
       gate: gate, log: parts.log, now: parts.now
     ) { board.add(.digests) }
+    question = QuestionWorker(
+      questions: parts.questions, segments: parts.segments,
+      terms: parts.terms, gate: gate, log: parts.log, now: parts.now
+    ) { board.add(.questions($0)) }
     ledger = RecordLedger(
       repositories: .init(
         sessions: parts.sessions, talks: parts.talks, segments: parts.segments,
@@ -227,6 +252,7 @@ public actor KikigakiService {
       Task(priority: .utility) { [translation] in await translation.run() },
       Task(priority: .utility) { [note] in await note.run() },
       Task(priority: .utility) { [digest] in await digest.run() },
+      Task(priority: .utility) { [question] in await question.run() },
     ]
     parts.log.record("起動")
   }
@@ -359,6 +385,7 @@ public actor KikigakiService {
     await translation.setSuspended(suspended)
     await note.setSuspended(suspended)
     await digest.setSuspended(suspended)
+    await question.setSuspended(suspended)
   }
 
   private func microphone(_ id: Microphone.ID) throws -> Microphone {
@@ -388,6 +415,10 @@ public actor KikigakiService {
       guard let talk = try await parts.talks.find(id) else { continue }
       updates.talks.append(talk)
       updates.pauses[talk.sessionID] = try await parts.pauses.all(sessionID: talk.sessionID)
+      updates.photos[talk.sessionID] = try await parts.photos.all(sessionID: talk.sessionID)
+    }
+    updates.questionTalks = unique.compactMap {
+      if case .questions(let id) = $0 { id } else { nil }
     }
     return updates
   }
@@ -400,6 +431,7 @@ public actor KikigakiService {
       talk: talk, segments: try await parts.segments.all(talkID: id),
       translations: Self.bySegment(try await parts.translations.all(talkID: id)),
       pauses: try await parts.pauses.all(sessionID: talk.sessionID),
+      photos: try await parts.photos.all(sessionID: talk.sessionID),
       note: talk.noteFile.flatMap { try? parts.noteStore.read($0) })
   }
 
@@ -420,6 +452,9 @@ public actor KikigakiService {
     }
     try await translation.retry(id)
     try await note.retry(id)
+    try await parts.questions.retryFailed(talkID: id)
+    question.wake()
+    board.add(.questions(id))
     for segment in segments { board.add(.segment(segment.id)) }
   }
 

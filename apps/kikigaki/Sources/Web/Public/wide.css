@@ -407,7 +407,12 @@
 		grid-column: 2 / -1;
 	}
 
-	.lines button {
+	.lines time button {
+		min-height: 36px;
+		margin: -6px 0;
+	}
+
+	.lines > li > button {
 		grid-column: 2 / -1;
 		justify-self: start;
 	}
@@ -541,7 +546,7 @@
 		min-height: 0;
 	}
 
-	.talk-note {
+	.talk-aside {
 		padding: 0 24px 20px;
 		overflow: auto;
 		background: var(--color-card);

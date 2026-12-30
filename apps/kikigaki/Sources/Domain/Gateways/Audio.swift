@@ -72,6 +72,22 @@ public protocol AudioFileStore: Sendable {
   func repairAll() throws -> [StoredAudioFile]
 }
 
+public enum AudioImportError: Error, Equatable {
+  /// 音声として読めない。
+  case unreadable
+  /// 1つのWAVファイルに収まらない。
+  case tooLong
+}
+
+/// ほかの機器で録った音声の取り込み。
+public protocol AudioImporter: Sendable {
+  /// 受け取ったファイルを一時的に置く場所。`fileName` は形式を知るためだけに使う。
+  func makeUpload(fileName: String) throws -> URL
+  func discard(_ upload: URL)
+  /// 録音と同じ形に変え、音声ファイルの置き場所に加える。途中で失敗したら何も加えない。
+  func adopt(_ upload: URL, endedAt: Date) throws -> StoredAudioFile
+}
+
 /// 声があるかを調べる。1つの録音の間、順番に音を渡す。
 public protocol SpeechDetector: Sendable {
   /// `speechFrameLength` 個ずつ渡す。

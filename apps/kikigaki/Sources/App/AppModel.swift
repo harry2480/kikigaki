@@ -50,9 +50,10 @@
       let folder = try KikigakiFolder()
       let database = try AppDatabase(path: folder.database.path)
       let speechModel = folder.speechModel.path
+      let audio = try WAVFileStore(directory: folder.audio)
       return .init(
         capture: EngineCapture(), monitorCapture: EngineCapture(),
-        audio: try WAVFileStore(directory: folder.audio),
+        audio: audio, importer: audio,
         sleepPreventer: ActivitySleepPreventer(),
         makeDetector: { try SileroSpeechDetector(modelPath: speechModel) },
         transcriber: CohereTranscriber(modelPath: folder.transcriptionModel.path),
@@ -65,6 +66,8 @@
         sessions: database.sessions, talks: database.talks, segments: database.segments,
         pauses: database.pauses, terms: database.terms, notes: database.notes,
         translations: database.translations, digests: database.digests,
+        questions: database.questions, photos: database.photos,
+        photoStore: FilePhotoStore(directory: folder.photos),
         interruptedWork: database.interruptedWork)
     }
   }

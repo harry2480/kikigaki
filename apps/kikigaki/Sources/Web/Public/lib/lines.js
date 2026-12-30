@@ -1,14 +1,17 @@
 /**
- * 1つの講演の、原文と一時停止の並び。
+ * 1つの講演の、原文、一時停止、写真の並び。
  *
  * 同じ番号を2回受け取っても1つにし、音声の位置の順に並べる。
- * @typedef {{key: string, kind: "segment" | "pause", position: number, id: number, value: any}} Line
+ * @typedef {"pause" | "photo" | "segment"} Kind
+ * @typedef {{key: string, kind: Kind, position: number, id: number, value: any}} Line
  */
 
-/** 位置が同じなら、一時停止を先にする。 @param {Line} a @param {Line} b */
+const ORDER = ['pause', 'photo', 'segment'];
+
+/** 位置が同じなら、一時停止、写真、文の順にする。 @param {Line} a @param {Line} b */
 export function compare(a, b) {
 	if (a.position !== b.position) return a.position - b.position;
-	if (a.kind !== b.kind) return a.kind === 'pause' ? -1 : 1;
+	if (a.kind !== b.kind) return ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind);
 	return a.id - b.id;
 }
 
@@ -20,7 +23,7 @@ export class Lines {
 
 	/**
 	 * 入れるか置き換える。
-	 * @param {"segment" | "pause"} kind @param {any} value
+	 * @param {Kind} kind @param {any} value
 	 * @returns {{line: Line, index: number, isNew: boolean}}
 	 */
 	put(kind, value) {

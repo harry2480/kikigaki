@@ -57,6 +57,35 @@ struct GRDBTalkRepository: TalkRepository {
     }
   }
 
+  func add(
+    sessionID: Session.ID, name: String, language: SpeechLanguage,
+    start: AudioPosition, end: AudioPosition, startedAt: Date,
+    segments: [(range: AudioRange, startedAt: Date)]
+  ) async throws -> Talk {
+    try await writer.write { db in
+      try db.execute(
+        sql: """
+          INSERT INTO talks (sessionId, name, language, startFrame, endFrame, startedAt, noteStatus)
+          VALUES (?, ?, ?, ?, ?, ?, 'pending')
+          """,
+        arguments: [sessionID, name, language.rawValue, start.frames, end.frames, startedAt])
+      let id = db.lastInsertedRowID
+      for segment in segments {
+        try db.execute(
+          sql: """
+            INSERT INTO segments (talkId, startFrame, endFrame, startedAt, status)
+            VALUES (?, ?, ?, ?, 'pending')
+            """,
+          arguments: [
+            id, segment.range.start.frames, segment.range.end.frames, segment.startedAt,
+          ])
+      }
+      return Talk(
+        id: id, sessionID: sessionID, name: name, language: language, start: start, end: end,
+        startedAt: startedAt, noteStatus: .pending, noteFile: nil)
+    }
+  }
+
   func end(_ id: Talk.ID, at position: AudioPosition) async throws {
     try await writer.write { db in
       try db.executeExpectingChange(
@@ -166,8 +195,11 @@ struct GRDBSegmentRepository: SegmentRepository {
         db,
         sql: """
           UPDATE segments SET status = 'processing' WHERE id = (
-            SELECT id FROM segments WHERE status = 'pending' AND id NOT IN (\(ids))
-            ORDER BY id LIMIT 1)
+            SELECT segments.id FROM segments
+            JOIN talks ON talks.id = segments.talkId
+            JOIN sessions ON sessions.id = talks.sessionId
+            WHERE segments.status = 'pending' AND segments.id NOT IN (\(ids))
+            ORDER BY sessions.endedAt IS NOT NULL, segments.id LIMIT 1)
           RETURNING *
           """,
         arguments: StatementArguments(excluding)
@@ -246,6 +278,7 @@ struct GRDBInterruptedWorkRepository: InterruptedWorkRepository {
           UPDATE talks SET noteStatus = 'pending' WHERE noteStatus = 'processing';
           UPDATE translations SET status = 'pending' WHERE status = 'processing';
           UPDATE digests SET status = 'pending' WHERE status = 'processing';
+          UPDATE questions SET status = 'pending' WHERE status = 'processing';
           """)
     }
   }

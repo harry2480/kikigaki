@@ -61,11 +61,8 @@ public actor TranslationWorker {
     let resting = retries.resting(at: date)
     guard
       let sources = try? await translations.pending(excluding: resting, limit: 100),
-      let first = sources.first
+      let batch = await nextBatch(sources, now: date), let first = batch.first
     else { return false }
-    let isTalkEnded = (try? await talks.find(first.talkID))?.end != nil
-    let batch = TranslationRules.batch(sources, isTalkEnded: isTalkEnded, now: date)
-    guard !batch.isEmpty else { return false }
     let ids = batch.map(\.segmentID)
 
     do {
@@ -90,6 +87,20 @@ public actor TranslationWorker {
       onChange(ids, first.talkID)
       return true
     }
+  }
+
+  /// 録音中の講演がまだ1分ぶんたまっていなければ、その間に終わった講演の残りを進める。
+  private func nextBatch(
+    _ sources: [TranslationSource], now date: Date
+  ) async -> [TranslationSource]? {
+    var tried: Set<Talk.ID> = []
+    for source in sources where tried.insert(source.talkID).inserted {
+      let batch = TranslationRules.batch(
+        sources.filter { $0.talkID == source.talkID },
+        isTalkEnded: (try? await talks.find(source.talkID))?.end != nil, now: date)
+      if !batch.isEmpty { return batch }
+    }
+    return nil
   }
 
   private func request(

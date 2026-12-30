@@ -9,6 +9,7 @@ final class ActivityBoard: @unchecked Sendable {
     case segment(Segment.ID)
     case talk(Talk.ID)
     case digests
+    case questions(Talk.ID)
   }
 
   private static let capacity = 5_000

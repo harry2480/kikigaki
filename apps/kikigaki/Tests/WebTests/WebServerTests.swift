@@ -25,7 +25,7 @@ private struct HostResponder<Base: HTTPResponder>: HTTPResponder {
   }
 }
 
-private struct WebFixture {
+struct WebFixture {
   static let host = "127.0.0.1:8787"
 
   let directory: TemporaryDirectory
@@ -43,10 +43,11 @@ private struct WebFixture {
     directory = try TemporaryDirectory()
     database = try AppDatabase(path: directory.path("data.sqlite"))
     let elapsed = elapsed
+    let audio = try WAVFileStore(directory: directory.url.appendingPathComponent("audio"))
     service = KikigakiService(
       .init(
         capture: capture, monitorCapture: FakeCapture(),
-        audio: try WAVFileStore(directory: directory.url.appendingPathComponent("audio")),
+        audio: audio, importer: audio,
         sleepPreventer: FakeSleepPreventer(), makeDetector: { BrokenDetector() },
         transcriber: transcriber, languageModel: model, network: FakeNetwork(), device: device,
         external: FakeExternalServices(), owner: owner,
@@ -54,6 +55,8 @@ private struct WebFixture {
         sessions: database.sessions, talks: database.talks, segments: database.segments,
         pauses: database.pauses, terms: database.terms, notes: database.notes,
         translations: database.translations, digests: database.digests,
+        questions: database.questions, photos: database.photos,
+        photoStore: FilePhotoStore(directory: directory.url),
         interruptedWork: database.interruptedWork,
         now: { Date().addingTimeInterval(elapsed.current) }))
   }
@@ -74,7 +77,7 @@ private struct WebFixture {
   }
 }
 
-private struct Client: Sendable {
+struct Client: Sendable {
   let base: any TestClientProtocol
 
   /// Mac自身のブラウザからの要求。
@@ -88,6 +91,20 @@ private struct Client: Sendable {
     for field in extra { headers[field.name] = field.value }
     let response = try await base.executeRequest(
       uri: path, method: method, headers: headers, body: body.map { ByteBuffer(string: $0) })
+    return (
+      response.status, try? JSONSerialization.jsonObject(with: Data(buffer: response.body))
+    )
+  }
+
+  /// ファイルをそのまま送る。
+  func upload(
+    _ path: String, _ data: Data
+  ) async throws -> (status: HTTPResponse.Status, json: Any?) {
+    let response = try await base.executeRequest(
+      uri: path, method: .post,
+      headers: [
+        .origin: "http://\(WebFixture.host)", .contentLength: String(data.count),
+      ], body: ByteBuffer(bytes: data))
     return (
       response.status, try? JSONSerialization.jsonObject(with: Data(buffer: response.body))
     )

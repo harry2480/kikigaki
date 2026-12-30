@@ -46,10 +46,11 @@ final class LoopingCapture: AudioCapture {
   }
 }
 
+let audio = try WAVFileStore(directory: folder.audio)
 let service = KikigakiService(
   .init(
     capture: LoopingCapture(), monitorCapture: LoopingCapture(),
-    audio: try WAVFileStore(directory: folder.audio), sleepPreventer: FakeSleepPreventer(),
+    audio: audio, importer: audio, sleepPreventer: FakeSleepPreventer(),
     makeDetector: { BrokenDetector() },
     transcriber: FakeTranscriber(sentences: [
       "Thank you all for coming. Today I want to talk about building reliable agents.",
@@ -63,6 +64,8 @@ let service = KikigakiService(
     sessions: database.sessions, talks: database.talks, segments: database.segments,
     pauses: database.pauses, terms: database.terms, notes: database.notes,
     translations: database.translations, digests: database.digests,
+    questions: database.questions, photos: database.photos,
+    photoStore: FilePhotoStore(directory: folder.photos),
     interruptedWork: database.interruptedWork))
 await service.launch()
 try await WebServer(service: service, port: port).run {

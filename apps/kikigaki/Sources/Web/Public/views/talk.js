@@ -1,21 +1,27 @@
 import { api } from '../api.js';
-import { actionButton, confirmSheet, element, showError, wide } from '../dom.js';
+import { actionButton, confirmSheet, element, run, showError, wide } from '../dom.js';
+import { takenAt } from '../lib/exif.js';
 import { dateTime, duration } from '../lib/format.js';
 import { noteMessage } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
 import { noteView } from '../note-view.js';
+import { openReprocess } from './import.js';
+import { questionsView } from './questions.js';
 
 const TABS = [
 	{ id: 'note', label: 'ノート' },
 	{ id: 'translation', label: '日本語訳' },
 	{ id: 'original', label: '原文' },
+	{ id: 'question', label: '質問' },
 ];
 
-/** 1つの講演。 @param {import("../api.js").State} _state @param {number} id @returns {import("../main.js").View} */
-export function talkView(_state, id) {
+/** 1つの講演。 @param {import("../api.js").State} state @param {number} id @returns {import("../main.js").View} */
+export function talkView(state, id) {
 	const title = element('h1');
 	const facts = element('p', { className: 'hint' });
-	const note = element('aside', { className: 'talk-note', 'aria-label': '講演ノート' });
+	const note = element('section', { className: 'talk-note', 'aria-label': '講演ノート' });
+	const questions = questionsView(id);
+	const player = element('audio', { controls: true, preload: 'none', hidden: true });
 	const actions = element('div', { className: 'talk-actions' });
 	const transcript = element('div');
 
@@ -26,7 +32,7 @@ export function talkView(_state, id) {
 	let isSplitting = false;
 	let isClosed = false;
 
-	// 狭い画面では、3つのうち1つだけを出す
+	// 狭い画面では、4つのうち1つだけを出す
 	const tabs = TABS.map((tab) => {
 		const button = element('button', { type: 'button' }, tab.label);
 		button.addEventListener('click', () => pick(tab.id));
@@ -59,14 +65,69 @@ export function talkView(_state, id) {
 
 	function showLines() {
 		if (!detail) return;
-		view = new LinesView(detail.talk.language, splitButton);
-		view.add(detail.segments, detail.talk.pauses);
+		const { talk } = detail;
+		view = new LinesView(talk.language, {
+			extra: splitButton,
+			// 音声はMacの外に出さないので、Macのブラウザでだけ再生できる
+			play: state.isLocal && talk.seconds !== undefined ? play : undefined,
+			deletePhoto,
+		});
+		view.add(detail.segments, talk);
 		transcript.replaceChildren(
-			detail.segments.length > 0
+			detail.segments.length + talk.photos.length > 0
 				? view.node
 				: element('p', { className: 'empty' }, '文字にした文はまだありません'),
 		);
 	}
+
+	/** @param {number} position 録音の中の位置(秒) */
+	function play(position) {
+		if (!detail) return;
+		if (!player.src) player.src = `/api/talks/${id}/audio`;
+		player.hidden = false;
+		player.currentTime = Math.max(0, position - detail.talk.start);
+		player.play().catch((error) => {
+			// 続けて別の時刻を押したときの中断は、失敗ではない
+			if (!isClosed && error.name !== 'AbortError') showError('音声を再生できません');
+		});
+	}
+
+	/** @param {import("../api.js").Photo} photo */
+	function deletePhoto(photo) {
+		confirmSheet(
+			'写真を消しますか',
+			'Kikigakiに保存した写真を消します。元の写真は、撮った端末に残ります。',
+			{ yes: '消す', no: '残す', className: 'bad' },
+			async () => {
+				await api.deletePhoto(photo.id);
+				await load();
+			},
+		);
+	}
+
+	const photoInput = element('input', {
+		type: 'file',
+		accept: 'image/jpeg,image/png,image/webp',
+		multiple: true,
+		hidden: true,
+	});
+	photoInput.addEventListener('change', () => {
+		const files = [...(photoInput.files ?? [])];
+		photoInput.value = '';
+		run(photo, async () => {
+			try {
+				for (const [index, file] of files.entries()) {
+					photo.textContent = `${files.length}枚中${index + 1}枚目を追加中`;
+					const date = takenAt(await file.slice(0, 262_144).arrayBuffer());
+					await api.addPhoto(id, file, date ?? new Date(file.lastModified));
+				}
+			} finally {
+				photo.textContent = 'スライド写真を追加';
+				await load();
+			}
+		});
+	});
+	const photo = actionButton('スライド写真を追加', async () => photoInput.click());
 
 	/** 今読んでいる文章。広い画面では、訳と原文も入ったノート全体。 */
 	function shownText() {
@@ -100,7 +161,10 @@ export function talkView(_state, id) {
 		if (isSplitting) pick('original');
 		showLines();
 	});
-	actions.append(copy, remake, retry, split);
+	const reprocess = actionButton('文字起こしし直す', async () => {
+		if (detail) openReprocess(detail.talk, state);
+	});
+	actions.append(copy, photo, remake, retry, split, reprocess, photoInput);
 
 	/** @type {Map<HTMLButtonElement, number>} */
 	const timers = new Map();
@@ -125,8 +189,10 @@ export function talkView(_state, id) {
 		);
 		const isEnded = talk.seconds !== undefined;
 		remake.hidden = !isEnded;
+		reprocess.hidden = !isEnded;
 		split.hidden = !isEnded || segments.length < 2;
 		retry.hidden =
+			!questions.hasFailed &&
 			talk.noteStatus !== 'failed' &&
 			!segments.some(
 				(segment) => segment.status === 'failed' || segment.translationStatus === 'failed',
@@ -178,7 +244,7 @@ export function talkView(_state, id) {
 			element(
 				'div',
 				{ className: 'talk-body' },
-				note,
+				element('aside', { className: 'talk-aside' }, note, questions.node),
 				element(
 					'section',
 					{ className: 'talk-lines', 'aria-label': '原文と日本語訳' },
@@ -194,18 +260,24 @@ export function talkView(_state, id) {
 			),
 		),
 	);
+	node.append(player);
 	pick('note');
 	reload();
+	questions.reload().then(showTalk);
 
 	return {
 		node,
 		updates: (updates) => {
+			if (updates.questionTalks.includes(id)) questions.reload().then(showTalk);
 			if (!detail) return;
 			const talk = updates.talks.find((item) => item.id === id);
 			const added = updates.segments.filter((segment) => segment.talkId === id);
 			// ノートができたときと、初めの文が届いたときは、全体を読み直す
 			const isNoteReady = talk?.noteStatus === 'done' && detail.talk.noteStatus !== 'done';
-			if (isNoteReady || (detail.segments.length === 0 && added.length > 0)) {
+			const photos = (/** @type {import("../api.js").Talk} */ item) =>
+				item.photos.map((photo) => photo.id).join();
+			const hasNewPhotos = talk !== undefined && photos(talk) !== photos(detail.talk);
+			if (isNoteReady || hasNewPhotos || (detail.segments.length === 0 && added.length > 0)) {
 				reload();
 				return;
 			}
@@ -218,10 +290,12 @@ export function talkView(_state, id) {
 				showNote();
 			}
 			showTalk();
-			view?.add(added, talk?.pauses ?? []);
+			view?.add(added, talk);
 		},
 		close: () => {
 			isClosed = true;
+			questions.close();
+			player.pause();
 			for (const timer of timers.values()) clearTimeout(timer);
 		},
 	};

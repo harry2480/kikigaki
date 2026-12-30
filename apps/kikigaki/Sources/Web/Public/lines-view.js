@@ -7,18 +7,25 @@ import { Lines } from './lib/lines.js';
 export class LinesView {
 	/**
 	 * @param {string} language 講演の言語
-	 * @param {(segment: import("./api.js").Segment) => Node | null} [extra] 各行に足すもの
+	 * @param {{extra?: (segment: import("./api.js").Segment) => Node | null,
+	 *   play?: (position: number) => void,
+	 *   deletePhoto?: (photo: import("./api.js").Photo) => void}} [options]
+	 *   `extra` は各行に足すもの。`play` があれば、時刻を押すとその位置を渡す
 	 */
-	constructor(language, extra = () => null) {
+	constructor(language, options = {}) {
 		this.node = element('ol', { className: 'lines' });
 		this.lines = new Lines();
 		this.language = language === 'auto' ? '' : language;
-		this.extra = extra;
+		this.options = options;
 	}
 
-	/** @param {import("./api.js").Segment[]} segments @param {import("./api.js").Pause[]} pauses */
-	add(segments, pauses) {
-		for (const pause of pauses) this.#put('pause', pause);
+	/**
+	 * @param {import("./api.js").Segment[]} segments
+	 * @param {import("./api.js").Talk | undefined} talk 一時停止と写真を持つ講演
+	 */
+	add(segments, talk) {
+		for (const pause of talk?.pauses ?? []) this.#put('pause', pause);
+		for (const photo of talk?.photos ?? []) this.#put('photo', photo);
 		for (const segment of segments) this.#put('segment', segment);
 	}
 
@@ -35,13 +42,58 @@ export class LinesView {
 			.join('\n');
 	}
 
-	/** @param {"segment" | "pause"} kind @param {any} value */
+	/** @param {import("./lib/lines.js").Kind} kind @param {any} value */
 	#put(kind, value) {
 		const { index, isNew } = this.lines.put(kind, value);
-		const row = kind === 'pause' ? pauseRow(value) : this.#segmentRow(value);
+		const row =
+			kind === 'pause'
+				? pauseRow(value)
+				: kind === 'photo'
+					? this.#photoRow(value)
+					: this.#segmentRow(value);
 		const current = this.node.children[index];
 		if (isNew) this.node.insertBefore(row, current ?? null);
 		else current.replaceWith(row);
+	}
+
+	/** @param {import("./api.js").Segment} segment */
+	#time(segment) {
+		const label = time(segment.at);
+		const node = element('time', { dateTime: segment.at }, label);
+		const { play } = this.options;
+		if (!play) return node;
+		const button = element('button', { type: 'button', 'aria-label': `${label}から再生` }, label);
+		button.addEventListener('click', () => play(segment.position));
+		node.replaceChildren(button);
+		return node;
+	}
+
+	/** @param {import("./api.js").Photo} photo */
+	#photoRow(photo) {
+		const label = time(photo.takenAt);
+		const { deletePhoto } = this.options;
+		const url = `/api/photos/${photo.id}`;
+		const remove = element(
+			'button',
+			{ type: 'button', className: 'text', hidden: !deletePhoto },
+			'写真を消す',
+		);
+		remove.addEventListener('click', () => deletePhoto?.(photo));
+		return element(
+			'li',
+			{ className: 'photo' },
+			element('time', { dateTime: photo.takenAt }, label),
+			element(
+				'div',
+				{},
+				element(
+					'a',
+					{ href: url, target: '_blank', rel: 'noopener' },
+					element('img', { src: url, alt: `${label}に撮ったスライド`, loading: 'lazy' }),
+				),
+				remove,
+			),
+		);
 	}
 
 	/** @param {import("./api.js").Segment} segment */
@@ -62,10 +114,10 @@ export class LinesView {
 		return element(
 			'li',
 			{ hidden: text === '', className: isOnly ? 'only' : '' },
-			element('time', { dateTime: segment.at }, time(segment.at)),
+			this.#time(segment),
 			original,
 			text === undefined || isOnly ? null : translation(segment),
-			this.extra(segment),
+			this.options.extra?.(segment),
 		);
 	}
 }

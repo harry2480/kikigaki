@@ -22,6 +22,12 @@ struct ErrorMiddleware: RouterMiddleware {
       return try Self.response(error)
     } catch let error as CaptureError {
       return try errorResponse(.serviceUnavailable, Self.message(error))
+    } catch let error as AudioImportError {
+      switch error {
+      case .unreadable:
+        return try errorResponse(.unprocessableContent, "音声として読めないファイルです")
+      case .tooLong: return try errorResponse(.unprocessableContent, "音声が長すぎます。分けてから取り込んでください")
+      }
     } catch let error as RepositoryError {
       switch error {
       case .notFound: return try errorResponse(.notFound, "見つかりません")
@@ -43,6 +49,7 @@ struct ErrorMiddleware: RouterMiddleware {
       try errorResponse(.conflict, "空き容量が5GB未満なので録音を始められません")
     case .microphoneNotFound: try errorResponse(.conflict, "選んだマイクが見つかりません")
     case .invalid(let message): try errorResponse(.badRequest, message)
+    case .busy(let message): try errorResponse(.conflict, message)
     case .tailscaleUserUnknown:
       try errorResponse(.serviceUnavailable, "Tailscaleの利用者を確かめられません。ログインしてください")
     }
