@@ -54,10 +54,11 @@ export function talkView(state, id, onDeleted) {
 	const review = new Review(id, toast, {
 		play: state.isLocal ? play : undefined,
 		showOriginal: () => pick('original'),
+		replace,
 	});
 	const selection = new SelectionBar((range) => view?.locate(range) ?? null, {
 		play: state.isLocal ? play : undefined,
-		replace,
+		replace: (phrase) => replace(phrase),
 	});
 	const speakerState = element('p', { className: 'hint', role: 'status', hidden: true });
 
@@ -149,19 +150,23 @@ export function talkView(state, id, onDeleted) {
 		review.draw();
 	}
 
-	/** 語句をまとめて、または選んだ所だけ置き換える。 @param {string} phrase */
-	function replace(phrase) {
-		openReplace(id, phrase, {
-			segments: () => view?.segments() ?? [],
-			put: (segments) => {
-				for (const segment of segments) view?.put(segment);
-				showReview();
+	/** 語句をまとめて、または選んだ所だけ置き換える。 @param {string} phrase @param {string} [value] */
+	function replace(phrase, value) {
+		openReplace(
+			id,
+			{ phrase, value },
+			{
+				segments: () => view?.segments() ?? [],
+				put: (segments) => {
+					for (const segment of segments) view?.put(segment);
+					showReview();
+				},
+				reload: load,
+				toast,
+				play: state.isLocal && detail?.talk.seconds !== undefined ? play : undefined,
+				player,
 			},
-			reload: load,
-			toast,
-			play: state.isLocal && detail?.talk.seconds !== undefined ? play : undefined,
-			player,
-		});
+		);
 	}
 
 	/** @param {number} position 録音の中の位置(秒) */

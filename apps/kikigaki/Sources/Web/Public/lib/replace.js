@@ -1,4 +1,4 @@
-import { normalize, occurrences } from './doubts.js';
+import { normalize, occurrences, phrases, places } from './doubts.js';
 
 /** @typedef {import("../api.js").Segment} Segment */
 /** 語句が出てくる1か所。`at` は文の何文字目か。 @typedef {{key: string, segment: Segment, at: number}} Match */
@@ -12,6 +12,19 @@ export function matches(segments, phrase) {
 			at,
 		})),
 	);
+}
+
+/**
+ * 聞き取りが怪しい語句と、出てくる数。読む順に並べる。
+ * @param {Segment[]} segments
+ */
+export function wrongs(segments) {
+	return phrases(places(segments)).map(({ doubt }) => ({
+		phrase: doubt.phrase,
+		candidates: doubt.candidates,
+		reason: doubt.reason,
+		count: matches(segments, doubt.phrase).length,
+	}));
 }
 
 /**
