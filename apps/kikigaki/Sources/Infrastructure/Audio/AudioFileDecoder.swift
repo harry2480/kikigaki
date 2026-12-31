@@ -182,6 +182,7 @@ extension WAVFileStore: AudioImporter {
     _ uploads: [URL], firstEndedAt: Date, now: Date, ffmpeg: URL?,
     onProgress: (Double?) -> Void = { _ in }
   ) throws -> StoredAudioFile {
+    try FileManager.default.createDirectory(at: importing, withIntermediateDirectories: true)
     let converted = importing.appendingPathComponent("\(UUID().uuidString).converted")
     try WAVHeader.make(dataBytes: 0).write(to: converted, options: .withoutOverwriting)
     defer { try? FileManager.default.removeItem(at: converted) }

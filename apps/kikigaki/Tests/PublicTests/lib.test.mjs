@@ -564,5 +564,6 @@ test('音声の準備の割合は、3つの段階を通して増える', () => {
 		done: 100,
 		total: 300,
 	});
+	assert.equal(preparationProgress('downloading', 45).done, 45);
 	assert.equal(preparationProgress('cutting', 100).done, 300);
 });

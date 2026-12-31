@@ -6,29 +6,36 @@ struct ProcessResult: Sendable {
   let isTimedOut: Bool
 }
 
-/// ほかのプログラムを動かし、時間切れになったら必ず終わらせる。
+/// ほかのプログラムを動かし、時間切れになるか、呼び出した処理が取り消されたら、必ず終わらせる。
 enum ProcessRunner {
   static func run(
     _ executable: URL, arguments: [String], input: Data = Data(),
     environment: [String: String], directory: URL, timeout: TimeInterval,
+    silenceTimeout: TimeInterval? = nil, keepsOutput: Bool = true,
     onOutput: (@Sendable (Data) -> Void)? = nil
   ) async throws -> ProcessResult {
-    try await withCheckedThrowingContinuation { continuation in
-      // 終わるのを待つ間、Swiftの並行処理の限られたスレッドをふさがない
-      Thread.detachNewThread {
-        continuation.resume(
-          with: Result {
-            try runBlocking(
-              executable, arguments: arguments, input: input, environment: environment,
-              directory: directory, timeout: timeout, onOutput: onOutput)
-          })
+    let watch = ProcessWatch(timeout: timeout, silenceTimeout: silenceTimeout)
+    return try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { continuation in
+        // 終わるのを待つ間、Swiftの並行処理の限られたスレッドをふさがない
+        Thread.detachNewThread {
+          continuation.resume(
+            with: Result {
+              try runBlocking(
+                executable, arguments: arguments, input: input, environment: environment,
+                directory: directory, watch: watch, keepsOutput: keepsOutput, onOutput: onOutput)
+            })
+        }
       }
+    } onCancel: {
+      watch.cancel()
     }
   }
 
   private static func runBlocking(
     _ executable: URL, arguments: [String], input: Data, environment: [String: String],
-    directory: URL, timeout: TimeInterval, onOutput: (@Sendable (Data) -> Void)?
+    directory: URL, watch: ProcessWatch, keepsOutput: Bool,
+    onOutput: (@Sendable (Data) -> Void)?
   ) throws -> ProcessResult {
     #if os(Windows)
       // Foundationは、空の引数を渡さずに捨てる。指定の意味が変わったまま動かさない
@@ -49,8 +56,7 @@ enum ProcessRunner {
     // 文章が含まれうるので、読みも残しもしない
     process.standardError = FileHandle.nullDevice
 
-    let exited = DispatchSemaphore(value: 0)
-    process.terminationHandler = { _ in exited.signal() }
+    process.terminationHandler = { _ in watch.exit() }
     try process.run()
 
     Thread.detachNewThread {
@@ -64,7 +70,8 @@ enum ProcessRunner {
       if let onOutput {
         // `read(upToCount:)` は、たまるまで返らない
         while case let data = output.availableData, !data.isEmpty {
-          collected.append(data)
+          watch.hear()
+          if keepsOutput { collected.append(data) }
           onOutput(data)
         }
       } else {
@@ -75,20 +82,74 @@ enum ProcessRunner {
       finishedReading.signal()
     }
 
-    let isTimedOut = exited.wait(timeout: .now() + timeout) == .timedOut
-    if isTimedOut {
+    let reason = watch.wait()
+    if reason != .exited {
       process.terminate()
-      if exited.wait(timeout: .now() + 2) == .timedOut {
+      if !watch.waitForExit(seconds: 2) {
         #if !os(Windows)
           kill(process.processIdentifier, SIGKILL)
         #endif
-        exited.wait()
+        watch.waitForExit()
       }
     }
     // 孫のプログラムが出力を開いたままでも、待ち続けない
     _ = finishedReading.wait(timeout: .now() + 2)
     return ProcessResult(
-      exitCode: process.terminationStatus, output: collected.data, isTimedOut: isTimedOut)
+      exitCode: process.terminationStatus, output: collected.data,
+      isTimedOut: reason == .timedOut)
+  }
+}
+
+/// 動かしたプログラムを、いつ終わらせるかを決める。
+private final class ProcessWatch: @unchecked Sendable {
+  enum Reason { case exited, timedOut, cancelled }
+
+  private let deadline: Date
+  private let silenceTimeout: TimeInterval?
+  // 下の変数には必ずconditionを通して触れる
+  private let condition = NSCondition()
+  private var heardAt = Date()
+  private var isExited = false
+  private var isCancelled = false
+
+  /// - Parameter silenceTimeout: 出力がこれだけ途切れたら、時間切れとみなす。
+  init(timeout: TimeInterval, silenceTimeout: TimeInterval?) {
+    deadline = Date().addingTimeInterval(timeout)
+    self.silenceTimeout = silenceTimeout
+  }
+
+  func hear() { condition.withLock { heardAt = Date() } }
+
+  func exit() { change { isExited = true } }
+
+  func cancel() { change { isCancelled = true } }
+
+  private func change(_ body: () -> Void) {
+    condition.withLock {
+      body()
+      condition.broadcast()
+    }
+  }
+
+  func wait() -> Reason {
+    condition.withLock {
+      while true {
+        if isExited { return .exited }
+        if isCancelled { return .cancelled }
+        let limit = silenceTimeout.map { min(deadline, heardAt.addingTimeInterval($0)) } ?? deadline
+        if limit <= Date() { return .timedOut }
+        _ = condition.wait(until: limit)
+      }
+    }
+  }
+
+  @discardableResult
+  func waitForExit(seconds: TimeInterval = .infinity) -> Bool {
+    let limit = seconds.isInfinite ? Date.distantFuture : Date().addingTimeInterval(seconds)
+    return condition.withLock {
+      while !isExited, limit > Date() { _ = condition.wait(until: limit) }
+      return isExited
+    }
   }
 }
 
@@ -117,6 +178,7 @@ enum ExecutableFinder {
   #if os(Windows)
     static let claudeCandidates = ["~/.local/bin/claude.exe"]
     static let ffmpegCandidates = ["~/AppData/Local/Microsoft/WinGet/Links/ffmpeg.exe"]
+    static let ytDlpCandidates = ["~/AppData/Local/Microsoft/WinGet/Links/yt-dlp.exe"]
     static let tailscaleCandidates = ["C:/Program Files/Tailscale/tailscale.exe"]
 
     /// Windowsでは、どこから起動しても利用者のPATHが渡る。導入の方法で場所が変わるので、ここも探す。
@@ -133,6 +195,10 @@ enum ExecutableFinder {
     ]
 
     static let ffmpegCandidates = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
+
+    static let ytDlpCandidates = [
+      "/opt/homebrew/bin/yt-dlp", "/usr/local/bin/yt-dlp", "~/.local/bin/yt-dlp",
+    ]
 
     static let tailscaleCandidates = [
       "/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale",

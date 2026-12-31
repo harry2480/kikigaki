@@ -24,6 +24,8 @@ struct ErrorMiddleware: RouterMiddleware {
       return try errorResponse(.serviceUnavailable, Self.message(error))
     } catch let error as AudioImportError {
       return try errorResponse(.unprocessableContent, Self.message(error))
+    } catch let error as VideoSiteError {
+      return try errorResponse(.serviceUnavailable, Self.message(error))
     } catch let error as RepositoryError {
       switch error {
       case .notFound: return try errorResponse(.notFound, "見つかりません")
@@ -50,6 +52,14 @@ struct ErrorMiddleware: RouterMiddleware {
     case .busy(let message): try errorResponse(.conflict, message)
     case .tailscaleUserUnknown:
       try errorResponse(.serviceUnavailable, "Tailscaleの利用者を確かめられません。ログインしてください")
+    }
+  }
+
+  private static func message(_ error: VideoSiteError) -> String {
+    switch error {
+    case .notInstalled(let program): "\(HostComputer.name)に\(program)を入れると使えます"
+    case .unavailable:
+      "動画を開けません。URLと、公開されているかを確かめてください。開けるはずの動画なら、yt-dlpを新しくしてください"
     }
   }
 

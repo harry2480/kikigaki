@@ -36,6 +36,7 @@ struct WebFixture {
   let diarizer = FakeDiarizer()
   let model = FakeLanguageModel()
   let owner = FakeOwnerStore()
+  let videoSite = FakeVideoSite()
   /// 時計を進める秒数。
   let elapsed = Locked(0.0)
   /// 入れておくと時計が止まり、`elapsed` の分だけ進む。
@@ -57,7 +58,7 @@ struct WebFixture {
     service = KikigakiService(
       .init(
         capture: capture, monitorCapture: FakeCapture(),
-        audio: audio, importer: audio,
+        audio: audio, importer: audio, videoSite: videoSite,
         sleepPreventer: FakeSleepPreventer(), makeDetector: { BrokenDetector() },
         transcriber: transcriber, diarizer: diarizer, languageModel: model, network: FakeNetwork(),
         device: device,

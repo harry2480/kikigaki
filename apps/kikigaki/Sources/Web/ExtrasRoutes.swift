@@ -127,6 +127,24 @@ struct ExtrasRoutes {
         TalkResponse(try await service.reprocess(try id(context), language: body.language)))
     }
     router.post("/api/import") { [service] request, _ in try await importAudio(request, service) }
+    router.post("/api/videos") { [service] request, context in
+      struct Body: Decodable {
+        let url: String
+        let name: String
+        let language: SpeechLanguage
+      }
+      struct Answer: Encodable { let started: VideoStart }
+      let body = try await request.decode(as: Body.self, context: context)
+      guard body.name.count <= 200 else { throw ServiceError.invalid("講演名が長すぎます") }
+      return try json(
+        Answer(
+          started: try await service.openVideo(
+            body.url, .init(name: body.name, language: body.language))))
+    }
+    router.delete("/api/videos") { [service] _, _ in
+      await service.cancelVideo()
+      return Response(status: .noContent)
+    }
     router.post("/api/talks/:id/photos") { [service] request, context in
       let takenAt = try Self.date(request, "takenAt")
       var data = Data()

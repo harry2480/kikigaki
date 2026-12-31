@@ -229,6 +229,16 @@ public actor Recorder {
     case .unavailable:
       current.isSourceUnavailable = true
       current.level = SoundLevel.floor
+    case .ended:
+      let startedAt = current.startedAt
+      // 停止は、この流れが終わるのを待つ。ここで待つと、互いに待ち合って止まる
+      Task { await self.finish(startedAt) }
     }
+  }
+
+  /// 配信の終わりで止める。待つ間に始まった別の録音は止めない。
+  private func finish(_ startedAt: Date?) async {
+    guard current.startedAt == startedAt, current.state != .stopped else { return }
+    try? await stop()
   }
 }

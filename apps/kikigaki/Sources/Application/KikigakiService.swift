@@ -31,6 +31,8 @@ public struct LiveState: Equatable, Sendable {
   public let works: [WorkProgress]
   /// 取り込みや文字起こしのし直しの準備。していなければnil。
   public let preparation: PreparationProgress?
+  /// 一番新しい、動画の取り込み。
+  public let video: VideoImport?
   /// 録音だけを続け、ほかの処理を後回しにしている。
   public let isSuspended: Bool
 }
@@ -38,6 +40,8 @@ public struct LiveState: Equatable, Sendable {
 /// 音声を、文字起こしできる形に整えている間の進み具合。
 public struct PreparationProgress: Equatable, Sendable {
   public enum Step: String, Sendable, Codable {
+    /// YouTubeから音を受け取っている。
+    case downloading
     /// 録音と同じ形の音に変えている。
     case converting
     /// 話している所を探して、区切っている。
@@ -84,6 +88,7 @@ public actor KikigakiService {
     public var monitorCapture: any AudioCapture
     public var audio: any AudioFileStore
     public var importer: any AudioImporter
+    public var videoSite: any VideoSite
     public var sleepPreventer: any SleepPreventer
     public var makeDetector: @Sendable () async throws -> any SpeechDetector
     public var transcriber: any Transcriber
@@ -114,7 +119,7 @@ public actor KikigakiService {
 
     public init(
       capture: any AudioCapture, monitorCapture: any AudioCapture, audio: any AudioFileStore,
-      importer: any AudioImporter,
+      importer: any AudioImporter, videoSite: any VideoSite,
       sleepPreventer: any SleepPreventer,
       makeDetector: @escaping @Sendable () async throws -> any SpeechDetector,
       transcriber: any Transcriber, diarizer: any SpeakerDiarizer,
@@ -135,6 +140,7 @@ public actor KikigakiService {
       self.monitorCapture = monitorCapture
       self.audio = audio
       self.importer = importer
+      self.videoSite = videoSite
       self.sleepPreventer = sleepPreventer
       self.makeDetector = makeDetector
       self.transcriber = transcriber
@@ -187,6 +193,8 @@ public actor KikigakiService {
 
   /// 音声の取り込みか、文字起こしし直しの準備をしている。
   var isPreparing = false
+  /// 裏で動画を取り込む処理。
+  var videoTask: Task<Void, Never>?
 
   private var tasks: [Task<Void, Never>] = []
   private var transcriptionTask: Task<Void, Never>?
@@ -338,6 +346,7 @@ public actor KikigakiService {
 
   /// 録音中なら止め、記録を書き終える。長くは待たない。書き残しは次の起動で直す。
   public func shutdown(timeout: Duration = .seconds(5)) async {
+    videoTask?.cancel()
     await monitor.stop()
     if await recorder.snapshot().state != .stopped {
       do { try await recorder.stop() } catch { parts.log.record("終了時に録音を閉じられない") }
@@ -410,7 +419,7 @@ public actor KikigakiService {
       unfinishedTranslations: translations.reduce(0) { $0 + $1.unfinished },
       unfinishedNotes: (try? await parts.notes.countUnfinished()) ?? 0,
       works: segments + translations + others,
-      preparation: board.preparation,
+      preparation: board.preparation, video: board.video,
       isSuspended: isSuspended)
   }
 
@@ -422,12 +431,15 @@ public actor KikigakiService {
       if snapshot.isFileFailing { warn("file", "音声をファイルに書けません。空き容量を確かめてください") }
       let source = snapshot.source
       if snapshot.isSourceUnavailable {
-        warn(
-          "source",
-          source?.isMicrophone == false
-            ? "「\(source?.name ?? "")」の音を待っています。鳴り始めると録音に戻ります"
-            : "使えるマイクがありません。つなぐと録音に戻ります")
-      } else if let heardAt = snapshot.heardAt,
+        let message =
+          switch source?.kind {
+          case .broadcast: "配信につないでいます。つながると録音に戻ります"
+          case .app, .system: "「\(source?.name ?? "")」の音を待っています。鳴り始めると録音に戻ります"
+          default: "使えるマイクがありません。つなぐと録音に戻ります"
+          }
+        warn("source", message)
+      } else if source?.kind != .broadcast, let heardAt = snapshot.heardAt,
+        // 配信の音は数秒ぶんずつ届く。途切れは取り込みの側で見分ける
         parts.now().timeIntervalSince(heardAt) >= Self.noSoundSeconds
       {
         warn("noSound", "「\(source?.name ?? "")」から音が届かず、録音できていません。停止して、始め直してください")
@@ -472,12 +484,15 @@ public actor KikigakiService {
   // MARK: 録音の操作
 
   public func start(_ talk: TalkInfo, sourceID: AudioSource.ID) async throws {
+    try await start(talk, from: try source(sourceID))
+  }
+
+  func start(_ talk: TalkInfo, from source: AudioSource) async throws {
     let state = await recorder.snapshot().state
     guard state == .stopped else { throw RecorderError.notAllowed(.start, state) }
     guard let bytes = try? parts.device.freeBytes(), DeviceRules.canStart(freeBytes: bytes) else {
       throw ServiceError.notEnoughSpace
     }
-    let source = try source(sourceID)
     await monitor.stop()
     deviceCheckedAt = .distantPast
     try await recorder.start(talk: talk, source: source)

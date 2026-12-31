@@ -25,8 +25,8 @@
       let diarizer = FluidSpeakerDiarizer(model: folder.speakerModel)
     #endif
     return .init(
-      capture: capture, monitorCapture: monitorCapture,
-      audio: audio, importer: audio,
+      capture: BroadcastCapture(base: capture), monitorCapture: monitorCapture,
+      audio: audio, importer: audio, videoSite: YouTube(),
       sleepPreventer: sleepPreventer,
       makeDetector: { try SileroSpeechDetector(modelPath: speechModel) },
       transcriber: CohereTranscriber(modelPath: folder.transcriptionModel.path),

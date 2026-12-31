@@ -177,6 +177,7 @@
 	.check label,
 	.check .pair,
 	.check .source-note,
+	.check .other,
 	.check .cautions,
 	.check .start {
 		margin: 0;
@@ -604,6 +605,7 @@
 	}
 
 	.list-tools,
+	.list-status,
 	.digests {
 		margin-inline: 20px;
 	}

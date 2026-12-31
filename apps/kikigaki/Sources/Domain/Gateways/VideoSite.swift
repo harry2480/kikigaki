@@ -1,0 +1,42 @@
+import Foundation
+
+public struct Video: Equatable, Sendable {
+  public enum State: Equatable, Sendable {
+    /// まだ始まっていない配信。
+    case upcoming
+    /// 配信中。
+    case live
+    /// 動画か、終わった配信。
+    case finished
+  }
+
+  public let title: String
+  public let state: State
+  /// 配信の始まりか、公開した時刻。分からなければnil。
+  public let startedAt: Date?
+  public let seconds: Double?
+
+  public init(title: String, state: State, startedAt: Date?, seconds: Double?) {
+    self.title = title
+    self.state = state
+    self.startedAt = startedAt
+    self.seconds = seconds
+  }
+}
+
+public enum VideoSiteError: Error, Equatable {
+  /// 要るプログラムが入っていない。
+  case notInstalled(String)
+  /// 見つからないか、見る権利が無いか、つながらない。
+  case unavailable
+}
+
+/// YouTube。
+public protocol VideoSite: Sendable {
+  func find(_ link: VideoLink) async throws -> Video
+  /// 音だけを一時的なファイルに受け取る。使い終わったら `discard` を呼ぶ。
+  /// 呼び出した処理が取り消されたら、すぐにやめる。
+  func download(_ link: VideoLink, onProgress: @escaping @Sendable (Double?) -> Void) async throws
+    -> URL
+  func discard(_ file: URL)
+}

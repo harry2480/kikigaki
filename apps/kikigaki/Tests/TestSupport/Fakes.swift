@@ -57,6 +57,40 @@ public final class FakeCapture: AudioCapture {
   }
 }
 
+/// 決めた動画を返す。
+public final class FakeVideoSite: VideoSite {
+  public let video = Locked(
+    Video(
+      title: "公開の講演", state: .finished, startedAt: Date(timeIntervalSince1970: 1_700_000_000),
+      seconds: 10))
+  public let findError = Locked<VideoSiteError?>(nil)
+  /// 受け取れたファイル。nilなら失敗する。
+  public let file = Locked<URL?>(nil)
+  /// 受け取っている途中で待たせる。
+  public let isHeld = Locked(false)
+  public let links = Locked<[VideoLink]>([])
+  public let discarded = Locked<[URL]>([])
+
+  public init() {}
+
+  public func find(_ link: VideoLink) async throws -> Video {
+    links.withLock { $0.append(link) }
+    if let error = findError.current { throw error }
+    return video.current
+  }
+
+  public func download(
+    _ link: VideoLink, onProgress: @escaping @Sendable (Double?) -> Void
+  ) async throws -> URL {
+    onProgress(0.4)
+    while isHeld.current { try await Task.sleep(for: .milliseconds(10)) }
+    guard let file = file.current else { throw VideoSiteError.unavailable }
+    return file
+  }
+
+  public func discard(_ file: URL) { discarded.withLock { $0.append(file) } }
+}
+
 public final class FakeSleepPreventer: SleepPreventer {
   public let isActive = Locked(false)
 

@@ -33,21 +33,25 @@ export function workText({ isWaiting, done, total }) {
 	return total === undefined ? '処理中' : `${total}件中${done}件`;
 }
 
-const STEPS = ['sending', 'converting', 'cutting'];
+/** 段階ごとの言葉と、何番目か。 */
+const STEPS = {
+	sending: { label: '音声を送っています', index: 0 },
+	downloading: { label: 'YouTubeから音を受け取っています', index: 0 },
+	converting: { label: '音声の形式を変えています', index: 1 },
+	cutting: { label: '話している所を探しています', index: 2 },
+};
+const STEP_COUNT = 3;
 
 /**
- * 音声を整えている間の言葉と割合。割合は、送る、変える、区切るの3つを通したもの。
- * @param {"sending" | "converting" | "cutting"} step @param {number} [percent] 分からなければ省く
+ * 音声を整えている間の言葉と割合。割合は、送るか受け取る、変える、区切るの3つを通したもの。
+ * @param {keyof typeof STEPS} step @param {number} [percent] 分からなければ省く
  * @returns {{text: string, done: number, total: number}}
  */
 export function preparationProgress(step, percent) {
-	const index = STEPS.indexOf(step);
-	const label = ['音声を送っています', '音声の形式を変えています', '話している所を探しています'][
-		index
-	];
+	const { label, index } = STEPS[step];
 	return {
 		text: percent === undefined ? label : `${label} ${percent}%`,
 		done: index * 100 + (percent ?? 0),
-		total: STEPS.length * 100,
+		total: STEP_COUNT * 100,
 	};
 }

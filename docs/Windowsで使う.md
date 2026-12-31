@@ -25,6 +25,7 @@ Mac版とデータは共有しない。それぞれのPCの中に、別の記録
 - モデル2つ。Mac版と同じもので、取得の方法は [段階0測定手順.md](段階0測定手順.md) を見る
 - 誰の発言かを付けるときは、話者の判定のモデル（約109MB）。取得の方法は下にある
 - ファイルを取り込むときは ffmpeg（`winget install Gyan.FFmpeg`）
+- YouTubeから文字起こしするときは、ffmpegと yt-dlp（`winget install yt-dlp.yt-dlp`）
 
 ## 導入
 

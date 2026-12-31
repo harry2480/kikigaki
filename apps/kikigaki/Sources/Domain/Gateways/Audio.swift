@@ -8,6 +8,8 @@ public struct AudioSource: Identifiable, Hashable, Sendable, Codable {
     case app
     /// Macの中で鳴るすべての音。
     case system
+    /// YouTubeのライブ配信。`id` は動画の番号。録る音の一覧には出ない。
+    case broadcast
   }
 
   public let id: String
@@ -30,6 +32,8 @@ public enum CaptureEvent: Sendable {
   case switched(to: AudioSource)
   /// 使えるマイクが無いか、選んだアプリが動いていない。見つかり次第、録音に戻る。
   case unavailable
+  /// 配信が終わった。録音を止める。ほかの録音元では起きない。
+  case ended
 }
 
 public enum CaptureError: Error, Equatable {
