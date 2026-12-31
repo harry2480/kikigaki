@@ -115,6 +115,9 @@ enum ExecutableFinder {
     from base: [String: String] = ProcessInfo.processInfo.environment
   ) -> [String: String] {
     var environment = base.filter { !$0.key.hasPrefix("ANTHROPIC") && !$0.key.hasPrefix("CLAUDE") }
+    // Finderから開いたアプリにはターミナルの変数が無い。Tailscaleは、これが無いと
+    // コマンドではなくアプリとして動こうとして失敗する
+    environment["TAILSCALE_BE_CLI"] = "1"
     let paths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
     let current = (base["PATH"] ?? "").split(separator: ":").map(String.init)
     environment["PATH"] = (current + paths.filter { !current.contains($0) })
