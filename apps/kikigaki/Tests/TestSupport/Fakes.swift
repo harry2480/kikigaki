@@ -95,6 +95,7 @@ public final class FakeTranscriber: Transcriber {
   /// trueの間は、文字起こしが終わらない。
   public let isBlocked = Locked(false)
   public let unloadCount = Locked(0)
+  public let prepareCount = Locked(0)
   /// 書きかけの文として渡された音声の長さ(標本の数)。
   public let draftLengths = Locked<[Int]>([])
   private let sentences: [String]
@@ -110,6 +111,8 @@ public final class FakeTranscriber: Transcriber {
     while isBlocked.current { await Task.yield() }
     return sentences[index % sentences.count]
   }
+
+  public func prepare() async throws { prepareCount.withLock { $0 += 1 } }
 
   /// 渡された音声が長いほど、長い文を返す。
   public func draft(_ samples: [Int16], language: SpeechLanguage) async throws -> String {

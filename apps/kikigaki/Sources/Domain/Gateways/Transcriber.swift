@@ -7,6 +7,8 @@ public enum TranscriberError: Error, Equatable {
 
 /// 文字起こしの部品。部品に固有の型は外へ出さない。
 public protocol Transcriber: Sendable {
+  /// モデルを先に読み込む。読み込み済みなら何もしない。
+  func prepare() async throws
   /// 1区間ずつ処理する。必要ならモデルを読み込む。
   func transcribe(_ samples: [Int16], language: SpeechLanguage) async throws -> String
   /// 話している途中の音声を、急いで文字にする。時間がかかり過ぎたら諦める。

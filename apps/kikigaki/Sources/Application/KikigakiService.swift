@@ -354,6 +354,9 @@ public actor KikigakiService {
     return try await monitor.check(try source(id))
   }
 
+  /// 書きかけの文だけを、ほかの処理を待たずに読む。変わったかを調べるために使う。
+  public nonisolated var latestDraft: TranscriptDraft? { board.draft }
+
   public func live() async -> LiveState {
     let snapshot = await recorder.snapshot()
     return LiveState(

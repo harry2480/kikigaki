@@ -19,6 +19,20 @@
       self.modelPath = modelPath
     }
 
+    public func prepare() async throws {
+      try await withCheckedThrowingContinuation { continuation in
+        queue.async { continuation.resume(with: Result { _ = try self.session() }) }
+      }
+    }
+
+    /// 読み込んだモデル。まだなら読み込む。queueの上で呼ぶ。
+    private func session() throws -> NativeSession {
+      if let loaded { return loaded }
+      let session = try NativeSession(modelPath: modelPath)
+      loaded = session
+      return session
+    }
+
     public func transcribe(_ samples: [Int16], language: SpeechLanguage) async throws -> String {
       try await run(samples, language: language, timeout: Self.timeout)
     }
@@ -34,9 +48,7 @@
         queue.async {
           continuation.resume(
             with: Result {
-              let session = try self.loaded ?? NativeSession(modelPath: self.modelPath)
-              self.loaded = session
-              return try session.run(samples, language: language, timeout: timeout)
+              return try self.session().run(samples, language: language, timeout: timeout)
             })
         }
       }

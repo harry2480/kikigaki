@@ -113,10 +113,22 @@ struct DraftTests {
     #expect(fixture.transcriber.draftLengths.current.isEmpty)
   }
 
+  @Test("話し始める前に、講演ごとに1回だけモデルを読み込んでおく")
+  func prepare() async throws {
+    let fixture = try Fixture()
+    try await fixture.worker.update()
+    #expect(fixture.transcriber.prepareCount.current == 0)
+    await fixture.start()
+    try await fixture.worker.update()
+    try await fixture.worker.update()
+    #expect(fixture.transcriber.prepareCount.current == 1)
+    #expect(fixture.transcriber.draftLengths.current.isEmpty)
+  }
+
   @Test("時間がかかるほど間を空ける")
   func rest() {
-    #expect(DraftWorker.rest(after: 0.1) == 1)
-    #expect(DraftWorker.rest(after: 0.5) == 2)
+    #expect(DraftWorker.rest(after: 0.1) == 0.3)
+    #expect(DraftWorker.rest(after: 0.5) == 0.5)
     #expect(DraftWorker.rest(after: 5) == 3)
   }
 }
