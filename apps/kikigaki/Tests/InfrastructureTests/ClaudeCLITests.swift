@@ -28,7 +28,7 @@ struct ClaudeCLITests {
     .init(model: .haiku, instructions: "指示", input: input, schema: schema, timeout: timeout)
   }
 
-  @Test("頼んだ側がやめたら、プログラムを止め、サブスクで呼び直さない")
+  @Test("頼んだ側がやめたら、プログラムを止め、サブスクで呼び直さない", .enabled(if: canRunShellScripts))
   func cancels() async throws {
     let cli = try cli("echo x >> \"$0.count\"; exec sleep 20")
     let count = directory.url.appendingPathComponent("claude.count")
