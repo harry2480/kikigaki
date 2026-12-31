@@ -148,6 +148,7 @@ public actor KikigakiService {
   var isPreparing = false
 
   private var tasks: [Task<Void, Never>] = []
+  private var transcriptionTask: Task<Void, Never>?
   private var isSuspended = false
   private var deviceWarnings: [ServiceWarning] = []
   private var deviceCheckedAt = Date.distantPast
@@ -246,9 +247,13 @@ public actor KikigakiService {
       parts.log.record("前の録音を直せない: \(describeWithoutContent(error))")
     }
     let recorder = recorder
+    let transcriptionTask = Task(priority: .utility) { [transcription] in
+      await transcription.run()
+    }
+    self.transcriptionTask = transcriptionTask
     tasks = [
       Task { [pipeline] in await pipeline.run(recorder.events) },
-      Task(priority: .utility) { [transcription] in await transcription.run() },
+      transcriptionTask,
       Task(priority: .utility) { [translation] in await translation.run() },
       Task(priority: .utility) { [note] in await note.run() },
       Task(priority: .utility) { [digest] in await digest.run() },
@@ -268,8 +273,29 @@ public actor KikigakiService {
     while board.currentTalkID != nil, ContinuousClock.now < deadline {
       try? await Task.sleep(for: .milliseconds(20))
     }
+    await releaseTranscriber(timeout: timeout)
     for task in tasks { task.cancel() }
     parts.log.record("終了")
+  }
+
+  /// 処理中の区間を待ってからモデルを手放す。残したまま終わると、部品がアプリを異常終了させる。
+  private func releaseTranscriber(timeout: Duration) async {
+    let (released, signal) = AsyncStream<Void>.makeStream()
+    let transcriber = parts.transcriber
+    Task { [transcription, transcriptionTask] in
+      await transcription.finish()
+      await transcriptionTask?.value
+      await transcriber.unload()
+      signal.yield()
+    }
+    let timer = Task {
+      try? await Task.sleep(for: timeout)
+      signal.finish()
+    }
+    defer { timer.cancel() }
+    // 部品が止まっていても、終了を待たせ続けない
+    var iterator = released.makeAsyncIterator()
+    if await iterator.next() == nil { parts.log.record("終了時にモデルを手放せない") }
   }
 
   // MARK: 状態

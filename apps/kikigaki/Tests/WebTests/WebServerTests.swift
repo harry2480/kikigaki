@@ -318,6 +318,40 @@ struct WebServerTests {
     }
   }
 
+  @Test("終了すると、処理中の区間を保存してからモデルを手放す")
+  func shutdownReleasesModel() async throws {
+    let fixture = try WebFixture()
+    fixture.transcriber.isBlocked.withLock { $0 = true }
+    try await fixture.run { client async throws -> Void in
+      _ = try await client.send(.post, "/api/record/start", Client.startBody)
+      fixture.play(Sound.voice(6))
+      _ = try await client.send(.post, "/api/record/stop")
+      #expect(try await eventually { fixture.transcriber.count.current == 1 })
+      async let shutdown: Void = fixture.service.shutdown()
+      try await Task.sleep(for: .milliseconds(100))
+      #expect(fixture.transcriber.unloadCount.current == 0)
+      fixture.transcriber.isBlocked.withLock { $0 = false }
+      await shutdown
+      #expect(fixture.transcriber.unloadCount.current == 1)
+      #expect(try await fixture.database.segments.all(talkID: 1).first?.text != nil)
+    }
+  }
+
+  @Test("文字起こしが止まっていても、時間が来たら終了する")
+  func shutdownTimesOut() async throws {
+    let fixture = try WebFixture()
+    fixture.transcriber.isBlocked.withLock { $0 = true }
+    try await fixture.run { client async throws -> Void in
+      _ = try await client.send(.post, "/api/record/start", Client.startBody)
+      fixture.play(Sound.voice(6))
+      _ = try await client.send(.post, "/api/record/stop")
+      #expect(try await eventually { fixture.transcriber.count.current == 1 })
+      await fixture.service.shutdown(timeout: .milliseconds(100))
+      #expect(fixture.transcriber.unloadCount.current == 0)
+      fixture.transcriber.isBlocked.withLock { $0 = false }
+    }
+  }
+
   @Test("用語の追加、変更、削除")
   func terms() async throws {
     let fixture = try WebFixture()

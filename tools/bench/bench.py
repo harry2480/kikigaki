@@ -6,11 +6,13 @@
 
 import argparse
 import csv
+import ctypes
 import json
 import math
 import os
 import re
 import signal
+import struct
 import subprocess
 import sys
 import time
@@ -52,11 +54,16 @@ def parse_thermal(text):
     return (int(limit.group(1)) if limit else None, " / ".join(notes) or None)
 
 
-def parse_top_mem(text):
-    """`top -stats pid,mem` の出力から pid ごとのメモリ(MiB)を返す。"""
-    scale = {"B": 1 / MIB, "K": 1 / 1024, "M": 1, "G": 1024}
-    found = re.findall(r"^\s*(\d+)\*?\s+([\d.]+)([BKMG])[+-]?\s*$", text, re.MULTILINE)
-    return {int(pid): float(value) * scale[unit] for pid, value, unit in found}
+def footprint_mib(pid):
+    """macOSのメモリの使用量(footprint)を返す。読めなければNone。
+
+    topは1回に数秒かかり、時間と電池の測定を歪めるので使わない。
+    """
+    # rusage_info_v0: uuid(16バイト)に続くUInt64が10個。8番目がri_phys_footprint
+    info = ctypes.create_string_buffer(96)
+    if ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage(pid, 0, info) != 0:
+        return None
+    return struct.unpack_from("=Q", info, 72)[0] / MIB
 
 
 def tree_from_ps(text, root):
@@ -81,10 +88,8 @@ def sample(pid):
     tree = tree_from_ps(output_of(["ps", "-axo", "pid,ppid,rss"]), pid)
     row = {"rss_mib": round(sum(tree.values()), 1) if tree else None}
     if sys.platform == "darwin":
-        if tree:
-            args = [a for p in tree for a in ("-pid", str(p))]
-            mem = parse_top_mem(output_of(["top", "-l", "1", *args, "-stats", "pid,mem"]))
-            row["footprint_mib"] = round(sum(mem.values()), 1) if mem else None
+        mem = [value for value in map(footprint_mib, tree) if value is not None]
+        row["footprint_mib"] = round(sum(mem), 1) if mem else None
         row["battery_percent"], row["power_source"] = parse_battery(output_of(["pmset", "-g", "batt"]))
         row["cpu_speed_limit"], row["thermal_note"] = parse_thermal(output_of(["pmset", "-g", "therm"]))
     return row

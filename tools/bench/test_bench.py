@@ -1,4 +1,5 @@
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -29,8 +30,13 @@ class ParserTest(unittest.TestCase):
         self.assertEqual(bench.parse_thermal("CPU_Speed_Limit \t= 80\n"), (80, None))
         self.assertEqual(bench.parse_thermal("Note: No thermal warning level has been recorded"), (None, None))
 
-    def test_topのメモリ(self):
-        self.assertEqual(bench.parse_top_mem("PID    MEM\n123    2.5G+\n9      512M\n"), {123: 2560, 9: 512})
+    @unittest.skipUnless(sys.platform == "darwin", "macOSだけ")
+    def test_macOSのメモリ(self):
+        before = bench.footprint_mib(os.getpid())
+        block = b"\1" * (64 * bench.MIB)
+        self.assertAlmostEqual(bench.footprint_mib(os.getpid()) - before, 64, delta=8)
+        del block
+        self.assertIsNone(bench.footprint_mib(-1))
 
     def test_子孫のメモリだけを数える(self):
         ps = "  PID  PPID   RSS\n 10 1 1024\n 11 10 2048\n 12 11 1024\n 99 1 9999\n"

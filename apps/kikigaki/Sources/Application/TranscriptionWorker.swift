@@ -22,6 +22,7 @@ public actor TranscriptionWorker {
   private var waiting: [Segment.ID: Date] = [:]
   private var isUnavailable = false
   private var isSuspended = false
+  private var isFinishing = false
   private let loop = WorkLoop()
 
   public init(
@@ -50,14 +51,20 @@ public actor TranscriptionWorker {
     if !suspended { wake() }
   }
 
-  /// 取り消されるまで処理を続ける。
+  /// 新しい区間を始めず、処理中の区間を保存したら `run` を終わらせる。
+  public func finish() {
+    isFinishing = true
+    loop.finish()
+  }
+
+  /// 取り消されるか `finish` を呼ばれるまで処理を続ける。
   public func run() async {
     await loop.run { await processAll() }
   }
 
   /// 今できるものをすべて処理する。
   func processAll() async {
-    while !Task.isCancelled, !isSuspended, await processNext() {}
+    while !Task.isCancelled, !isSuspended, !isFinishing, await processNext() {}
   }
 
   /// 1区間を処理する。続けて次を試してよければtrue。
