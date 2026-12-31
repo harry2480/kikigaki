@@ -1368,6 +1368,35 @@ body.dropping::after {
 	margin: 0;
 }
 
+.doubt button {
+	display: block;
+	width: 100%;
+	min-height: 44px;
+	padding: 8px 0;
+	color: inherit;
+	background: none;
+	border: 0;
+	font-size: inherit;
+	font-weight: 400;
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+
+.doubt button + button {
+	border-top: 1px solid var(--color-line);
+}
+
+.doubt time {
+	margin-inline-end: 8px;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+
+.doubt small {
+	display: block;
+	font-size: 13px;
+}
+
 .questions {
 	padding-top: 16px;
 }

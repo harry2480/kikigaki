@@ -27,7 +27,7 @@ import { isJapanese, isMostlyForeign } from '../../Sources/Web/Public/lib/japane
 import { draftLabel, isAtBottom, isDraftShown, Lines } from '../../Sources/Web/Public/lib/lines.js';
 import { soundAt } from '../../Sources/Web/Public/lib/listen.js';
 import { bolds, parse } from '../../Sources/Web/Public/lib/markdown.js';
-import { isNone, items, sections } from '../../Sources/Web/Public/lib/note.js';
+import { isNone, items, leftDoubts, sections } from '../../Sources/Web/Public/lib/note.js';
 import {
 	preparationProgress,
 	running,
@@ -123,6 +123,25 @@ test('ノートを見出しごとに分け、題と日時の行は除く', () =>
 	assert.equal(isNone(points.blocks), false);
 	assert.equal(isNone(doubt.blocks), true);
 	assert.deepEqual(sections('# 題\n\n本文'), []);
+});
+
+test('ノートの怪しい所から、直した語句だけを除く', () => {
+	const segments = [
+		{ id: 1, text: '再起動します', original: '最起動します', doubts: [] },
+		{ id: 2, text: '紀藤さん', doubts: [] },
+		{ id: 3, text: '木藤さんと標準', original: '紀藤さんとスタンダード', doubts: [] },
+	];
+	const texts = [
+		'[10:00] 最起動: 文脈に合わない',
+		// ほかの文にまだ残っている
+		'[10:01] 紀藤: 名前の誤り',
+		'[10:02] 「スタンダード」: 製品名の誤り',
+		// 文字起こしに無い語句と、形の違う項目は残す
+		'[10:03] 見当たらない語句: 理由',
+		'自由な書き方の項目',
+	];
+	assert.deepEqual(leftDoubts(texts, segments), [texts[1], texts[3], texts[4]]);
+	assert.deepEqual(leftDoubts(['なし'], segments), ['なし']);
 });
 
 test('講演を日付ごとに分け、ノートの状態を言葉にする', () => {

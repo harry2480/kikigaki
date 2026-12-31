@@ -19,9 +19,9 @@ export class Review {
 	/**
 	 * @param {number} talkId @param {import("../toast.js").Toast} toast
 	 * @param {{play?: (position: number) => void, showOriginal: () => void,
-	 *   replace: (phrase: string, value: string) => void}} options
+	 *   replace: (phrase: string, value: string) => void, changed: () => void}} options
 	 *   `play` は音を聞けるときだけ渡す。`showOriginal` は原文の一覧を出す。
-	 *   `replace` は、語句が出てくる所を並べて選ばせる
+	 *   `replace` は、語句が出てくる所を並べて選ばせる。`changed` は、残りが変わりうるたびに呼ぶ
 	 */
 	constructor(talkId, toast, options) {
 		this.node = element('div', { className: 'review-bar', hidden: true });
@@ -55,6 +55,7 @@ export class Review {
 
 	/** 一覧か講演が変わった後に呼ぶ。 */
 	draw() {
+		this.options.changed();
 		const { talk } = this;
 		const list = this.#places();
 		if (this.current !== null && !list.some(({ doubt }) => doubt.id === this.current)) {
@@ -161,6 +162,16 @@ export class Review {
 		if (now) this.view?.refresh(now.id);
 		this.view?.released();
 		this.draw();
+	}
+
+	/** まだ確かめていない語句の、それぞれ最初の所。 */
+	left() {
+		return phrases(this.#places());
+	}
+
+	/** この所を開いて、候補を出す。 @param {Place} place */
+	open(place) {
+		this.#move(place);
 	}
 
 	/** @param {Place | undefined} place */

@@ -1,13 +1,14 @@
 import { api } from '../api.js';
 import { actionButton, confirmSheet, element, run, showError } from '../dom.js';
 import { takenAt } from '../lib/exif.js';
-import { audioFileName, dateTime, duration } from '../lib/format.js';
+import { audioFileName, dateTime, duration, time } from '../lib/format.js';
 import { isMostlyForeign } from '../lib/japanese.js';
+import { isNone, items, leftDoubts, sections } from '../lib/note.js';
 import { talkWorks, workText } from '../lib/progress.js';
 import { speakerMessage } from '../lib/speakers.js';
 import { noteMessage } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
-import { noteView } from '../note-view.js';
+import { DOUBTS, noteView } from '../note-view.js';
 import { loadFailed, loading, progressBar } from '../progress-view.js';
 import { SelectionBar } from '../selection-bar.js';
 import { Toast } from '../toast.js';
@@ -49,12 +50,15 @@ export function talkView(state, id, onDeleted) {
 	const player = element('audio', { controls: true, preload: 'none', hidden: true });
 	const actions = element('div', { className: 'talk-actions' });
 	const transcript = element('div');
+	/** ノートの「聞き取りが怪しい所」。直すたびに中身を入れ替える。 */
+	const doubts = element('div');
 	const toast = new Toast();
 	// 音声はMacの外に出さないので、Macのブラウザでだけ再生できる
 	const review = new Review(id, toast, {
 		play: state.isLocal ? play : undefined,
 		showOriginal: () => pick('original'),
 		replace,
+		changed: showDoubts,
 	});
 	const selection = new SelectionBar((range) => view?.locate(range) ?? null, {
 		play: state.isLocal ? play : undefined,
@@ -397,9 +401,48 @@ export function talkView(state, id, onDeleted) {
 			...(detail.note
 				? [
 						...(isDone ? [] : [element('p', { className: 'muted' }, '前に作ったノート:')]),
-						noteView(detail.note),
+						noteView(detail.note, doubts),
 					]
 				: []),
+		);
+	}
+
+	/** 直した所がノートに残って見えないよう、今の文字起こしから作る。 */
+	function showDoubts() {
+		if (!detail?.note) return;
+		const { talk } = detail;
+		const left = review.left();
+		const segments = view?.segments() ?? detail.segments;
+		if (left.length > 0) {
+			doubts.className = 'doubt';
+			doubts.replaceChildren(
+				...left.map((place) => {
+					const { phrase, candidates, reason } = place.doubt;
+					const button = element(
+						'button',
+						{ type: 'button' },
+						element('time', { dateTime: place.segment.at }, time(place.segment.at)),
+						element('strong', {}, phrase),
+						candidates.length > 0 ? ` → ${candidates[0]}` : '',
+						element('small', {}, reason),
+					);
+					button.addEventListener('click', () => review.open(place));
+					return button;
+				}),
+			);
+			return;
+		}
+		// まだ探していない講演では、ノートに書かれた分から、直した語句を除く
+		const written = talk.doubtStatus === 'done' ? [] : writtenDoubts(detail.note);
+		const texts = leftDoubts(written, segments);
+		const isAnyFixed =
+			texts.length < written.length ||
+			segments.some((segment) => segment.doubts.some((doubt) => doubt.isChecked));
+		doubts.className = texts.length > 0 ? 'doubt' : 'muted';
+		doubts.replaceChildren(
+			...(texts.length > 0
+				? texts.map((text) => element('p', {}, text))
+				: [isAnyFixed ? 'すべて確かめました' : 'なし']),
 		);
 	}
 
@@ -510,4 +553,10 @@ export function talkView(state, id, onDeleted) {
 			for (const timer of timers.values()) clearTimeout(timer);
 		},
 	};
+}
+
+/** ノートに書かれた、聞き取りが怪しい所。 @param {string} note */
+function writtenDoubts(note) {
+	const blocks = sections(note).find(({ title }) => title === DOUBTS)?.blocks ?? [];
+	return isNone(blocks) ? [] : items(blocks);
 }
