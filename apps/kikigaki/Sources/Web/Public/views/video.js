@@ -13,6 +13,11 @@ import {
 import { host } from '../lib/host.js';
 import { toolText } from '../lib/video.js';
 
+const FROM = [
+	{ id: 'start', label: '配信の最初から' },
+	{ id: 'now', label: '今から' },
+];
+
 /** YouTubeのURLから、動画を取り込むか、配信を録音する。 @param {import("../api.js").State} state */
 export function openVideo(state) {
 	const url = element('input', {
@@ -29,11 +34,16 @@ export function openVideo(state) {
 		element(
 			'p',
 			{},
-			`動画と終わった配信は、音だけを${host.name}に取り込みます。配信中なら、今からの音を録音します。`,
+			`動画と終わった配信は、音だけを${host.name}に取り込みます。配信中なら、録音と同じ画面で文字起こしします。`,
 		),
 		actionForm(
-			async ({ url, name, language }) => {
-				const { started } = await api.openVideo({ url, name, language });
+			async ({ url, name, language, from }) => {
+				const { started } = await api.openVideo({
+					url,
+					name,
+					language,
+					fromStart: from === 'start',
+				});
 				dialog.close();
 				// 取り込みの進み具合は一覧に、録音は録音の画面に出る
 				location.hash = started === 'recording' ? '#/' : '#/talks';
@@ -41,6 +51,7 @@ export function openVideo(state) {
 			element('label', {}, 'YouTubeのURL', url),
 			textField('講演名（空欄なら動画の題名）', 'name'),
 			selectField('言語', 'language', state.languages, 'auto'),
+			selectField('配信中のとき', 'from', FROM, 'start'),
 			sheetActions(submitButton('始める', 'main'), closeButton('戻る')),
 		),
 		element(

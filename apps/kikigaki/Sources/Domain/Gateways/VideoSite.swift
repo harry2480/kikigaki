@@ -36,6 +36,8 @@ public enum VideoSiteError: Error, Equatable {
 /// YouTube。
 public protocol VideoSite: Sendable {
   func find(_ link: VideoLink) async throws -> Video
+  /// 配信中のものを、最初から受け取れるか。
+  func canPlayFromStart(_ link: VideoLink) async throws -> Bool
   /// 音だけを一時的なファイルに受け取る。使い終わったら `discard` を呼ぶ。
   /// 呼び出した処理が取り消されたら、すぐにやめる。
   func download(_ link: VideoLink, onProgress: @escaping @Sendable (Double?) -> Void) async throws

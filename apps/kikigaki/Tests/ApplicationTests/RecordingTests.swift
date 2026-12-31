@@ -85,6 +85,38 @@ struct RecordingTests {
     #expect(data.prefix(44) == WAVHeader.make(dataBytes: 32_000))
   }
 
+  @Test("配信の最初からの録音は、届く速さが落ち着くと追いついたとみなす")
+  func catchesUp() async throws {
+    let fixture = try RecordingFixture()
+    let broadcastStart = fixture.clock.current.addingTimeInterval(-600)
+    try await fixture.recorder.start(
+      talk: .init(name: "配信", language: .english), source: FakeCapture.builtIn,
+      broadcastStart: broadcastStart)
+    /// `elapsed` 秒の間に、`seconds` 秒分の音が届いた。
+    func receive(_ seconds: Double, elapsed: Double) async {
+      let length = await fixture.recorder.snapshot().length.seconds
+      fixture.clock.withLock { $0 += elapsed }
+      fixture.capture.send(.samples(Sound.silence(seconds)))
+      _ = await eventually {
+        await fixture.recorder.snapshot().length.seconds >= length + seconds
+      }
+    }
+    await receive(5, elapsed: 5)
+    await receive(100, elapsed: 10)
+    var snapshot = await fixture.recorder.snapshot()
+    #expect(snapshot.isCatchingUp)
+    #expect(snapshot.broadcastTime == broadcastStart.addingTimeInterval(105))
+    await receive(10, elapsed: 10)
+    snapshot = await fixture.recorder.snapshot()
+    #expect(!snapshot.isCatchingUp)
+    // 切れてつなぎ直す間は、追いついていないことにしない
+    fixture.capture.send(.unavailable)
+    await receive(40, elapsed: 30)
+    snapshot = await fixture.recorder.snapshot()
+    #expect(!snapshot.isCatchingUp)
+    try await fixture.recorder.stop()
+  }
+
   @Test("一時停止中の音は保存されず、後ろにも渡らない")
   func pause() async throws {
     let fixture = try RecordingFixture()

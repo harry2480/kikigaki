@@ -15,6 +15,7 @@ import {
 import { LevelBars } from '../level-bars.js';
 import { clock, time } from '../lib/format.js';
 import { isAtBottom } from '../lib/lines.js';
+import { behindText } from '../lib/video.js';
 import { LinesView } from '../lines-view.js';
 import { loading } from '../progress-view.js';
 import { Toast } from '../toast.js';
@@ -216,10 +217,12 @@ export function recordingView(state) {
 				'span',
 				{ className: 'narrow' },
 				[language, current.source ?? '録音元なし', '']
-					.slice(0, late.length > 0 ? 3 : 2)
+					.slice(0, late.length > 0 || current.behindSeconds !== undefined ? 3 : 2)
 					.join(' ・ '),
 			),
-			late.map(([label, count]) => `${label} ${count}件`).join(' ・ '),
+			[behindText(current.behindSeconds), ...late.map(([label, count]) => `${label} ${count}件`)]
+				.filter((text) => text !== '')
+				.join(' ・ '),
 		);
 		showText();
 		pause.hidden = isPaused;

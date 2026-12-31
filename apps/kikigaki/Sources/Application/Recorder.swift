@@ -47,6 +47,10 @@ public struct RecorderSnapshot: Equatable, Sendable {
   public var isSourceUnavailable = false
   /// 最後に音が届いた時刻。一時停止中も進む。まだ届いていなければ、録音を始めた時刻。
   public var heardAt: Date?
+  /// 配信を最初から受け取っているときの、届いた所までの配信の時刻。
+  public var broadcastTime: Date?
+  /// 配信に追いつくまで、実際より速く受け取っている。
+  public var isCatchingUp = false
   /// 音声ファイルに書き込めず、音を持ち続けている。
   public var isFileFailing = false
 
@@ -60,6 +64,8 @@ public struct RecorderSnapshot: Equatable, Sendable {
 public actor Recorder {
   /// 印を覚えておく長さ(秒)。
   static let markLifetime = 180.0
+  /// 配信に追いついたかを、これだけの間(秒)に届いた音の量で見分ける。
+  static let paceInterval = 10.0
 
   public nonisolated let events: AsyncStream<RecordingEvent>
 
@@ -74,6 +80,8 @@ public actor Recorder {
   private var consumer: Task<Void, Never>?
   /// 「次の講演」を押した位置。名前が決まるか、取り消すまで持つ。
   private var marked: (position: AudioPosition, date: Date)?
+  /// 届く速さを測り始めた時刻と、それからの音の長さ(秒)。
+  private var pace: (since: Date, seconds: Double)?
   /// 開始か停止の途中。この間はほかの操作を受けない。
   private var isChanging = false
 
@@ -90,7 +98,11 @@ public actor Recorder {
 
   public func snapshot() -> RecorderSnapshot { current }
 
-  public func start(talk: TalkInfo, source: AudioSource) async throws {
+  /// - Parameter broadcastStart: 配信を最初から受け取るときの、配信が始まった時刻。
+  ///   渡すと、記録する時刻を、音が届いた時刻ではなく配信の時刻にする。
+  public func start(
+    talk: TalkInfo, source: AudioSource, broadcastStart: Date? = nil
+  ) async throws {
     let next = try allow(.start)
     isChanging = true
     defer { isChanging = false }
@@ -113,9 +125,13 @@ public actor Recorder {
     current.source = source
     current.startedAt = startedAt
     current.heardAt = startedAt
+    current.broadcastTime = broadcastStart
+    current.isCatchingUp = broadcastStart != nil
+    pace = nil
     output.yield(
       .started(
-        talk: talk, microphone: source.name, audioFile: writer.name, at: startedAt))
+        talk: talk, microphone: source.name, audioFile: writer.name,
+        at: broadcastStart ?? startedAt))
     consumer = Task { [weak self] in
       for await event in stream {
         await self?.receive(event)
@@ -126,19 +142,19 @@ public actor Recorder {
   public func pause() throws {
     current.state = try allow(.pause)
     current.level = SoundLevel.floor
-    output.yield(.paused(position: current.length, at: now()))
+    output.yield(.paused(position: current.length, at: date))
   }
 
   public func resume() throws {
     current.state = try allow(.resume)
-    output.yield(.resumed(at: now()))
+    output.yield(.resumed(at: date))
   }
 
   /// 「次の講演」を押した位置を覚える。名前を入れている間も録音は続く。
   public func mark() throws -> AudioPosition {
     _ = try allow(.next)
     let position = current.length
-    marked = (position, now())
+    marked = (position, date)
     output.yield(.marked(position: position))
     return position
   }
@@ -152,7 +168,7 @@ public actor Recorder {
   /// 録音を止めずに講演を区切る。`position` は `mark` で覚えた位置で、nilなら今の時刻で区切る。
   public func next(talk: TalkInfo, at position: AudioPosition? = nil) throws {
     let next = try allow(.next)
-    var point = (position: current.length, date: now())
+    var point = (position: current.length, date: date)
     if let position {
       guard let marked, marked.position == position else { throw RecorderError.markNotFound }
       point = marked
@@ -189,10 +205,26 @@ public actor Recorder {
     current.state = next
     current.level = SoundLevel.floor
     sleepPreventer.end()
-    output.yield(.stopped(position: current.length, at: now()))
+    output.yield(.stopped(position: current.length, at: date))
     let finished = writer
     writer = nil
     try await finished?.close()
+  }
+
+  /// 記録に使う今の時刻。
+  private var date: Date { current.broadcastTime ?? now() }
+
+  private func measurePace(_ seconds: Double) {
+    guard current.broadcastTime != nil else { return }
+    current.broadcastTime?.addTimeInterval(seconds)
+    let elapsed = pace.map { now().timeIntervalSince($0.since) } ?? 0
+    let received = (pace?.seconds ?? 0) + seconds
+    if pace == nil || elapsed >= Self.paceInterval {
+      if elapsed > 0 { current.isCatchingUp = received > elapsed * 2 }
+      pace = (now(), 0)
+    } else {
+      pace?.seconds = received
+    }
   }
 
   private func allow(_ command: RecordingCommand) throws -> RecordingState {
@@ -207,11 +239,12 @@ public actor Recorder {
     case .samples(let samples):
       current.isSourceUnavailable = false
       current.heardAt = now()
+      let seconds = Double(samples.count) / Double(AudioPosition.sampleRate)
+      measurePace(seconds)
       // 一時停止中の音は、保存も後ろへの受け渡しもしない
       guard current.state == .recording, let writer, !samples.isEmpty else { return }
       let position = current.length
-      let heardAt = now().addingTimeInterval(
-        -Double(samples.count) / Double(AudioPosition.sampleRate))
+      let heardAt = date.addingTimeInterval(-seconds)
       // 書き込みを待つ間に「次の講演」が押されても位置がずれないよう、先に進める
       current.length = AudioPosition(frames: position.frames + Int64(samples.count))
       current.level = SoundLevel.decibels(samples)
@@ -227,6 +260,8 @@ public actor Recorder {
       current.isSourceSwitched = true
       current.isSourceUnavailable = false
     case .unavailable:
+      // 切れていた間を、届く速さに含めない
+      pace = nil
       current.isSourceUnavailable = true
       current.level = SoundLevel.floor
     case .ended:
