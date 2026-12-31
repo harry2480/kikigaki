@@ -2,8 +2,13 @@ import { element } from './dom.js';
 import { isNone, items, sections } from './lib/note.js';
 import { blocks } from './markdown-view.js';
 
-/** 講演ノート。要約から順に出し、長い本文は畳んでおく。 @param {string} source */
-export function noteView(source) {
+export const DOUBTS = '聞き取りが怪しい所';
+
+/**
+ * 講演ノート。要約から順に出し、長い本文は畳んでおく。
+ * @param {string} source @param {Node} [doubts] 「聞き取りが怪しい所」に、ノートの文章の代わりに出すもの
+ */
+export function noteView(source, doubts) {
 	// 短い項目を先に、畳んだ長い本文を最後に出す
 	const all = sections(source).sort((a, b) => Number(isLong(a.title)) - Number(isLong(b.title)));
 	return element(
@@ -25,7 +30,8 @@ export function noteView(source) {
 					),
 				];
 			}
-			return [element('h3', {}, title), ...body(title, content)];
+			const inside = title === DOUBTS && doubts ? [doubts] : body(title, content);
+			return [element('h3', {}, title), ...inside];
 		}),
 	);
 }
@@ -42,7 +48,5 @@ function body(title, content) {
 		return [element('ul', { className: 'words' }, ...texts.map((text) => element('li', {}, text)))];
 	}
 	const paragraphs = texts.map((text) => element('p', {}, text));
-	return title === '聞き取りが怪しい所'
-		? [element('div', { className: 'doubt' }, ...paragraphs)]
-		: paragraphs;
+	return title === DOUBTS ? [element('div', { className: 'doubt' }, ...paragraphs)] : paragraphs;
 }
