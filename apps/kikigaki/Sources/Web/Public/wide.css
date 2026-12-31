@@ -785,6 +785,22 @@
 		width: 600px;
 	}
 
+	.import .choices {
+		display: flex;
+		gap: 24px;
+	}
+
+	.import .choice {
+		min-height: 0;
+		border-bottom: 0;
+	}
+
+	.import .drop {
+		flex-direction: row;
+		justify-content: center;
+		padding: 12px;
+	}
+
 	.handle {
 		display: block;
 	}

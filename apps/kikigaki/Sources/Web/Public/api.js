@@ -122,19 +122,20 @@ export const api = {
 	changeSegments: (id, input) => call('PATCH', `/api/talks/${id}/segments`, input),
 	/** @param {number} id @param {string} language @returns {Promise<Talk>} */
 	reprocess: (id, language) => call('POST', `/api/talks/${id}/reprocess`, { language }),
-	/** @param {File} file @param {TalkInput} input @returns {Promise<Talk>} */
-	importAudio: (file, input) =>
+	/** 並んだ順につなぎ、1つの講演にする。 @param {File[]} files @param {TalkInput} input @returns {Promise<Talk>} */
+	importAudio: (files, input) =>
 		call(
 			'POST',
 			// サーバーは「+」を空白に戻さない
 			`/api/import?${String(
-				new URLSearchParams({
-					...input,
-					file: file.name,
-					endedAt: String(file.lastModified),
-				}),
+				new URLSearchParams([
+					...Object.entries(input),
+					...files.map((file) => ['file', file.name]),
+					['sizes', files.map((file) => file.size).join()],
+					['endedAt', String(files[0].lastModified)],
+				]),
 			).replaceAll('+', '%20')}`,
-			file,
+			new Blob(files),
 		),
 	/** @param {number} id @returns {Promise<Question[]>} */
 	questions: (id) => call('GET', `/api/talks/${id}/questions`),

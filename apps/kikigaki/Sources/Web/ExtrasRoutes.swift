@@ -97,6 +97,8 @@ struct WAVResponse {
 struct ExtrasRoutes {
   static let photoLimit = 20_000_000
   static let importLimit: Int64 = 4_000_000_000
+  /// 1つの講演につなげるファイルの数。
+  static let importFileLimit = 100
 
   let service: KikigakiService
 
@@ -156,27 +158,69 @@ struct ExtrasRoutes {
       let language = query["language"].flatMap({ SpeechLanguage(rawValue: String($0)) })
     else { throw ServiceError.invalid("講演名か言語が正しくありません") }
     let endedAt = try Self.date(request, "endedAt")
-    guard let length = request.headers[.contentLength].flatMap({ Int64($0) }), length > 0,
-      length <= Self.importLimit
-    else { throw ServiceError.invalid("取り込めるファイルは4GBまでです") }
-
-    let upload = try await service.makeUpload(
-      fileName: query["file"].map(String.init) ?? "", bytes: length)
-    defer { service.discardUpload(upload) }
-    let file = try FileHandle(forWritingTo: upload)
-    do {
-      defer { try? file.close() }
-      var received: Int64 = 0
-      for try await buffer in request.body {
-        received += Int64(buffer.readableBytes)
-        guard received <= length else { throw ServiceError.invalid("ファイルの大きさが合いません") }
-        try file.write(contentsOf: Data(buffer.readableBytesView))
-      }
+    guard let length = request.headers[.contentLength].flatMap({ Int64($0) }), length > 0 else {
+      throw ServiceError.invalid("ファイルが空です")
     }
+    guard length <= Self.importLimit else {
+      throw ServiceError.invalid("1つの講演に取り込めるのは、合わせて4GBまでです")
+    }
+    // 1つの講演が複数のファイルに分かれていれば、本文に続けて入っている
+    let names = query.getAll("file")
+    let sizes = try query["sizes"].map { try Self.sizes($0, total: length) } ?? [length]
+    guard sizes.count == max(names.count, 1) else {
+      throw ServiceError.invalid("ファイルの数が合いません")
+    }
+
+    var uploads: [URL] = []
+    defer { uploads.forEach(service.discardUpload) }
+    for index in sizes.indices {
+      uploads.append(
+        try await service.makeUpload(
+          fileName: names.isEmpty ? "" : String(names[index]), bytes: length))
+    }
+    try await Self.receive(request.body, into: Array(zip(uploads, sizes)))
     return try json(
       TalkResponse(
         try await service.importAudio(
-          upload, .init(name: name, language: language), endedAt: endedAt)))
+          uploads, .init(name: name, language: language), firstEndedAt: endedAt)))
+  }
+
+  private static func sizes(_ text: Substring, total: Int64) throws -> [Int64] {
+    let parts = text.split(separator: ",", omittingEmptySubsequences: false)
+    let sizes = parts.compactMap { Int64($0) }
+    guard parts.count <= importFileLimit, sizes.count == parts.count,
+      sizes.allSatisfy({ (1...total).contains($0) }), sizes.reduce(0, +) == total
+    else { throw ServiceError.invalid("空のファイルがあるか、ファイルの大きさが合いません") }
+    return sizes
+  }
+
+  /// 続けて届く中身を、決まった大きさごとに別のファイルへ書く。
+  private static func receive(_ body: RequestBody, into files: [(url: URL, size: Int64)])
+    async throws
+  {
+    var index = 0
+    var file = try FileHandle(forWritingTo: files[0].url)
+    defer { try? file.close() }
+    var rest = files[0].size
+    for try await buffer in body {
+      var data = Data(buffer.readableBytesView)
+      while !data.isEmpty {
+        if rest == 0 {
+          index += 1
+          guard index < files.count else { throw ServiceError.invalid("ファイルの大きさが合いません") }
+          try file.close()
+          file = try FileHandle(forWritingTo: files[index].url)
+          rest = files[index].size
+        }
+        let part = data.prefix(Int(min(rest, Int64(data.count))))
+        try file.write(contentsOf: part)
+        rest -= Int64(part.count)
+        data = data.dropFirst(part.count)
+      }
+    }
+    guard index == files.count - 1, rest == 0 else {
+      throw ServiceError.invalid("ファイルの大きさが合いません")
+    }
   }
 
   /// 1970年からのミリ秒。

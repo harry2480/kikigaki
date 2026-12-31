@@ -156,26 +156,32 @@ extension WAVFileStore: AudioImporter {
     try? FileManager.default.removeItem(at: upload)
   }
 
-  public func adopt(_ upload: URL, endedAt: Date) throws -> StoredAudioFile {
+  public func adopt(_ uploads: [URL], firstEndedAt: Date, now: Date) throws -> StoredAudioFile {
     try adopt(
-      upload, endedAt: endedAt, ffmpeg: ExecutableFinder.find(ExecutableFinder.ffmpegCandidates))
+      uploads, firstEndedAt: firstEndedAt, now: now,
+      ffmpeg: ExecutableFinder.find(ExecutableFinder.ffmpegCandidates))
   }
 
-  func adopt(_ upload: URL, endedAt: Date, ffmpeg: URL?) throws -> StoredAudioFile {
+  func adopt(_ uploads: [URL], firstEndedAt: Date, now: Date, ffmpeg: URL?) throws
+    -> StoredAudioFile
+  {
     let converted = importing.appendingPathComponent("\(UUID().uuidString).converted")
     try WAVHeader.make(dataBytes: 0).write(to: converted, options: .withoutOverwriting)
     defer { try? FileManager.default.removeItem(at: converted) }
     var bytes = 0
-    do {
-      bytes = try write(to: converted) { receive in
-        try withMatchingExtension(upload) { try AudioFileDecoder.decode($0, receive) }
+    var firstBytes = 0
+    for (index, upload) in uploads.enumerated() {
+      do {
+        bytes += try convert(upload, to: converted, after: bytes, ffmpeg: ffmpeg)
+      } catch let error as AudioImportError where uploads.count > 1 {
+        throw AudioImportError.inFile(index + 1, error)
       }
-    } catch AudioImportError.unreadable {
-      guard let ffmpeg else { throw AudioImportError.needsConverter }
-      bytes = try write(to: converted) {
-        try AudioFileDecoder.decode(upload, with: ffmpeg, $0)
-      }
+      if index == 0 { firstBytes = bytes }
     }
+    guard bytes > 0 else { throw AudioImportError.unreadable }
+    // 分かれたファイルは続けて録ったものとみなし、初めのファイルから時刻を数える
+    let rest = AudioPosition(frames: Int64((bytes - firstBytes) / WAVHeader.bytesPerFrame))
+    let endedAt = min(firstEndedAt.addingTimeInterval(rest.seconds), now)
     _ = try Self.repair(converted, dataBytes: bytes)
     try FileManager.default.setAttributes(
       [.modificationDate: endedAt], ofItemAtPath: converted.path)
@@ -196,19 +202,35 @@ extension WAVFileStore: AudioImporter {
     }
   }
 
-  /// 変えた音を書き、音の大きさを返す。前に途中まで書いた音は捨てる。音が無ければ読めなかったとみなす。
+  private func convert(_ upload: URL, to url: URL, after offset: Int, ffmpeg: URL?) throws -> Int {
+    do {
+      return try write(to: url, after: offset) { receive in
+        try withMatchingExtension(upload) { try AudioFileDecoder.decode($0, receive) }
+      }
+    } catch AudioImportError.unreadable {
+      guard let ffmpeg else { throw AudioImportError.needsConverter }
+      return try write(to: url, after: offset) {
+        try AudioFileDecoder.decode(upload, with: ffmpeg, $0)
+      }
+    }
+  }
+
+  /// `offset` までの音の後に変えた音を書き、足した大きさを返す。前に途中まで書いた音は捨てる。
+  /// 音が無ければ読めなかったとみなす。
   private func write(
-    to url: URL, _ decode: (_ receive: ([Int16]) throws -> Void) throws -> Void
+    to url: URL, after offset: Int, _ decode: (_ receive: ([Int16]) throws -> Void) throws -> Void
   ) throws -> Int {
     let file = try FileHandle(forWritingTo: url)
     defer { try? file.close() }
-    try file.truncate(atOffset: UInt64(WAVHeader.size))
+    try file.truncate(atOffset: UInt64(WAVHeader.size + offset))
     try file.seekToEnd()
     var bytes = 0
     try decode { samples in
       let data = samples.map(\.littleEndian).withUnsafeBytes { Data($0) }
       bytes += data.count
-      guard bytes <= Int(UInt32.max) - WAVHeader.size else { throw AudioImportError.tooLong }
+      guard offset + bytes <= Int(UInt32.max) - WAVHeader.size else {
+        throw AudioImportError.tooLong
+      }
       try file.write(contentsOf: data)
     }
     guard bytes >= Self.minimumImportBytes else { throw AudioImportError.unreadable }

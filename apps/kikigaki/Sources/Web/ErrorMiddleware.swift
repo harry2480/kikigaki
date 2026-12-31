@@ -23,14 +23,7 @@ struct ErrorMiddleware: RouterMiddleware {
     } catch let error as CaptureError {
       return try errorResponse(.serviceUnavailable, Self.message(error))
     } catch let error as AudioImportError {
-      switch error {
-      case .unreadable:
-        return try errorResponse(.unprocessableContent, "音声として読めないファイルです")
-      case .needsConverter:
-        return try errorResponse(
-          .unprocessableContent, "macOSでは読めないファイルです。音声や動画なら、Macにffmpegを入れると読めます")
-      case .tooLong: return try errorResponse(.unprocessableContent, "音声が長すぎます。分けてから取り込んでください")
-      }
+      return try errorResponse(.unprocessableContent, Self.message(error))
     } catch let error as RepositoryError {
       switch error {
       case .notFound: return try errorResponse(.notFound, "見つかりません")
@@ -57,6 +50,15 @@ struct ErrorMiddleware: RouterMiddleware {
     case .busy(let message): try errorResponse(.conflict, message)
     case .tailscaleUserUnknown:
       try errorResponse(.serviceUnavailable, "Tailscaleの利用者を確かめられません。ログインしてください")
+    }
+  }
+
+  private static func message(_ error: AudioImportError) -> String {
+    switch error {
+    case .unreadable: "音声として読めないファイルです"
+    case .needsConverter: "macOSでは読めないファイルです。音声や動画なら、Macにffmpegを入れると読めます"
+    case .tooLong: "音声が長すぎます。分けてから取り込んでください"
+    case .inFile(let number, let reason): "上から\(number)つ目のファイル: \(message(reason))"
     }
   }
 
