@@ -15,7 +15,7 @@
  *   sources: AudioSource[],
  *   languages: {id: string, label: string}[],
  *   checks: {id: string, label: string, ok: boolean | undefined, message: string}[],
- *   isOwnerRegistered: boolean, host: string, isLocal: boolean}} State
+ *   isOwnerRegistered: boolean, host: string, isLocal: boolean, pageVersion: string}} State
  * @typedef {{id: number, talkId: number, position: number, seconds: number, at: string, text: string | undefined,
  *   original: string | undefined, speaker: number | undefined, status: Status, translation: string | undefined, translationStatus: Status | undefined,
  *   doubts: Doubt[]}} Segment

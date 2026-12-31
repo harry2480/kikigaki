@@ -51,10 +51,11 @@ public struct WebServer: Sendable {
     let router = Router(context: AppContext.self)
     router.add(middleware: GuardMiddleware(port: port, owner: { [service] in service.owner }))
     router.add(middleware: ErrorMiddleware())
+    let files = PublicFiles(publicDirectory)
     router.add(
       middleware: FileMiddleware(
-        fileProvider: PublicFiles(publicDirectory), searchForIndexHtml: true))
-    addStateRoutes(router)
+        fileProvider: files, searchForIndexHtml: true))
+    addStateRoutes(router, pageVersion: files.version)
     addRecordRoutes(router)
     addTalkRoutes(router)
     addTermRoutes(router)
@@ -64,7 +65,7 @@ public struct WebServer: Sendable {
 
   // MARK: 状態
 
-  private func addStateRoutes(_ router: Router<AppContext>) {
+  private func addStateRoutes(_ router: Router<AppContext>, pageVersion: String) {
     router.get("/api/state") { [service] _, context in
       // 読んでいる間の変化を落とさないよう、番号を先に取る
       let cursor = await service.cursor
@@ -74,7 +75,8 @@ public struct WebServer: Sendable {
           sources: await service.sources(),
           languages: SpeechLanguage.allCases.map { .init(id: $0, label: $0.label) },
           checks: await service.preflightItems().map(StateResponse.Check.init),
-          isOwnerRegistered: service.owner != nil, isLocal: context.isLocal))
+          isOwnerRegistered: service.owner != nil, isLocal: context.isLocal,
+          pageVersion: pageVersion))
     }
     router.post("/api/check") { [service] request, context in
       struct Body: Decodable { let source: String }

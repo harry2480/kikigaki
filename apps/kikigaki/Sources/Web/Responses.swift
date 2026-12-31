@@ -133,6 +133,8 @@ struct StateResponse: Encodable {
   let host = HostComputer.name
   /// Mac自身のブラウザか。
   let isLocal: Bool
+  /// 画面のファイルの版。
+  let pageVersion: String
 }
 
 struct DoubtResponse: Encodable {
