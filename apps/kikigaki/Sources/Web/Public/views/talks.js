@@ -25,9 +25,10 @@ import { talkView } from './talk.js';
 /**
  * 講演の一覧と、まとめと、選んだ講演。広い画面では並べ、狭い画面ではどちらかだけを出す。
  * @param {import("../api.js").State} state @param {number} [picked] URLで選んでいる講演
+ * @param {number} [segmentId] URLで選んでいる発言
  * @returns {import("../main.js").View}
  */
-export function talksView(state, picked) {
+export function talksView(state, picked, segmentId) {
 	const list = element('div', {}, loading('講演の一覧を読み込んでいます'));
 	const preparation = progressBar('音声の準備の進み具合');
 	/** 行ごとの、状態を今に合わせる関数。 @type {(() => void)[]} */
@@ -328,6 +329,7 @@ export function talksView(state, picked) {
 	};
 	wide.addEventListener('change', onWidth);
 	showDetail();
+	if (segmentId !== undefined) detail?.view.select?.(segmentId);
 	loadList();
 	showPreparation();
 
@@ -338,9 +340,10 @@ export function talksView(state, picked) {
 			for (const refresh of refreshRows) refresh();
 			showPreparation();
 		},
-		select: (id) => {
+		select: (id, spoken) => {
 			picked = id;
 			showDetail();
+			detail?.view.select?.(spoken);
 			loadList();
 		},
 		answer: (answer) => detail?.view.answer?.(answer),
