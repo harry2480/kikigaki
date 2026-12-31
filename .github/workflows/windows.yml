@@ -28,8 +28,15 @@ jobs:
           swift-version: swift-6.4.3-release
           swift-build: 6.4.3-RELEASE
 
+      # 音の装置が無い機械に仮のものを置き、実際に鳴らした音を録って確かめる
+      - name: 仮の音の装置
+        if: matrix.task == 'test'
+        uses: LABSN/sound-ci-helpers@55846af113d30a2e6aa99be178b41a59ea92c759
+
       - name: ビルド
         shell: pwsh
+        env:
+          KIKIGAKI_TEST_SOUND: 1
         run: apps/kikigaki/scripts/windows.ps1 ${{ matrix.task }}
 
       - name: 起動の確認
