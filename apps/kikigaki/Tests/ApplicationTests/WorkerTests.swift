@@ -66,6 +66,15 @@ private struct WorkerFixture {
       gate: gate, log: log, now: { clock.current })
   }
 
+  func doubtWorker(model: (any LanguageModel)? = nil) -> DoubtWorker {
+    let clock = clock
+    let gate =
+      model.map { LanguageModelGate(base: $0, network: network, now: { clock.current }) } ?? gate
+    return .init(
+      doubts: database.doubts, segments: database.segments, terms: database.terms, gate: gate,
+      log: log, now: { clock.current })
+  }
+
   func pass(_ seconds: Double) { clock.withLock { $0 += seconds } }
 
   func noteStatus(_ talk: Talk) async throws -> ProcessingStatus? {
@@ -303,5 +312,53 @@ struct TranslationWorkerTests {
     try await worker.retry(talk.id)
     await worker.processAll()
     #expect(try await fixture.database.translations.all(talkID: talk.id).first?.status == .done)
+  }
+}
+
+/// 2回目の呼び出しだけに失敗する。
+private final class SecondCallFails: LanguageModel {
+  let base = FakeLanguageModel()
+  let count = Locked(0)
+
+  func respond(to request: LanguageModelRequest) async throws -> String {
+    let number = count.withLock { value in
+      value += 1
+      return value
+    }
+    if number == 2 { throw LanguageModelError.failed("形が違う") }
+    return try await base.respond(to: request)
+  }
+}
+
+@Suite("怪しい所の確認")
+struct DoubtWorkerTests {
+  @Test("失敗したらやり直し、済んだ15分ぶんはもう一度送らない")
+  func retriesOnlyFailedPart() async throws {
+    let fixture = try WorkerFixture()
+    let talk = try await fixture.makeTalk(["clawed one", "clawed two"], spacing: 900)
+    let model = SecondCallFails()
+    model.base.doubts.withLock { $0 = ["clawed": ["Claude"]] }
+    let worker = fixture.doubtWorker(model: model)
+    await worker.processAll()
+    #expect(try await fixture.database.talks.find(talk.id)?.doubtStatus == .pending)
+    #expect(try await fixture.database.doubts.all(talkID: talk.id).isEmpty)
+
+    fixture.pass(31)
+    await worker.processAll()
+    #expect(model.count.current == 3)
+    #expect(try await fixture.database.talks.find(talk.id)?.doubtStatus == .done)
+    let doubts = try await fixture.database.doubts.all(talkID: talk.id)
+    #expect(doubts.map(\.content.phrase) == ["clawed", "clawed"])
+    #expect(doubts.allSatisfy { $0.content.candidates == ["Claude"] })
+    #expect(!fixture.log.messages.current.joined().contains("clawed"))
+  }
+
+  @Test("利用上限の間は、失敗に数えず順番待ちのまま残す")
+  func waitsForUsageLimit() async throws {
+    let fixture = try WorkerFixture()
+    let talk = try await fixture.makeTalk(["clawed"])
+    fixture.model.error.withLock { $0 = .usageLimit }
+    await fixture.doubtWorker().processAll()
+    #expect(try await fixture.database.talks.find(talk.id)?.doubtStatus == .pending)
   }
 }

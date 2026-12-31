@@ -235,6 +235,33 @@ public struct WebServer: Sendable {
       try await service.edit(try id(context), text: body.text, base: body.base)
       return Response(status: .noContent)
     }
+    router.post("/api/talks/:id/doubts") { [service] _, context in
+      try await service.findDoubts(try id(context))
+      return Response(status: .noContent)
+    }
+    router.patch("/api/talks/:id/segments") { [service] request, context in
+      struct Body: Decodable {
+        struct Edit: Decodable {
+          let id: Int64
+          /// 省けば、機械が文字にした文に戻す。
+          let text: String?
+          /// 直し始めたときの文。
+          let base: String
+        }
+        let edits: [Edit]
+        /// 確かめ終えた印を付ける、怪しい所。
+        let checked: Set<Int64>
+        /// 印を外す、怪しい所。
+        let reopened: Set<Int64>
+      }
+      let body = try await request.decode(as: Body.self, context: context)
+      try await service.change(
+        try id(context),
+        .init(
+          edits: body.edits.map { .init(segmentID: $0.id, text: $0.text, base: $0.base) },
+          checked: body.checked, reopened: body.reopened))
+      return Response(status: .noContent)
+    }
     router.get("/api/digests") { [service] _, _ in
       try json(try await service.digests().map(DigestResponse.init))
     }

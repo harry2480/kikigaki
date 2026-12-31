@@ -16,6 +16,7 @@ public struct AppDatabase: Sendable {
   public var segments: some SegmentRepository { GRDBSegmentRepository(writer: writer) }
   public var pauses: some PauseRepository { GRDBPauseRepository(writer: writer) }
   public var speakers: some SpeakerRepository { GRDBSpeakerRepository(writer: writer) }
+  public var doubts: some DoubtRepository { GRDBDoubtRepository(writer: writer) }
   public var terms: some TermRepository { GRDBTermRepository(writer: writer) }
   public var notes: some NoteRepository { GRDBNoteRepository(writer: writer) }
   public var digests: some DigestRepository { GRDBDigestRepository(writer: writer) }
@@ -148,6 +149,23 @@ public struct AppDatabase: Sendable {
         t.column("number", .integer).notNull().check(sql: "number > 0")
         t.column("name", .text).notNull()
         t.primaryKey(["talkId", "number"])
+      }
+    }
+    migrator.registerMigration("v6") { db in
+      // 前からある講演はNULLのままにし、頼まれるまで探さない
+      try db.alter(table: "talks") { t in
+        t.add(column: "doubtStatus", .text)
+          .check(sql: "doubtStatus IN ('pending', 'processing', 'done', 'failed')")
+      }
+      try db.create(table: "doubts") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.belongsTo("segment", inTable: "segments").notNull()
+        t.column("phrase", .text).notNull()
+        // 候補をJSONの配列で持つ
+        t.column("candidates", .text).notNull()
+        t.column("reason", .text).notNull()
+        t.column("isChecked", .boolean).notNull().defaults(to: false)
+        t.uniqueKey(["segmentId", "phrase"])
       }
     }
     return migrator

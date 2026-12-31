@@ -33,13 +33,14 @@ public protocol TalkRepository: Sendable {
     sessionID: Session.ID, name: String, language: SpeechLanguage,
     start: AudioPosition, startedAt: Date
   ) async throws -> Talk
-  /// 音声がそろっている講演を、区間ごと一度に加え、文字起こし、話者の判定、ノートを順番待ちにする。
+  /// 音声がそろっている講演を、区間ごと一度に加え、文字起こし、話者の判定、怪しい所の確認、
+  /// ノートを順番待ちにする。
   func add(
     sessionID: Session.ID, name: String, language: SpeechLanguage,
     start: AudioPosition, end: AudioPosition, startedAt: Date,
     segments: [(range: AudioRange, startedAt: Date)]
   ) async throws -> Talk
-  /// 講演を終え、話者の判定とノート作成を順番待ちにする。
+  /// 講演を終え、話者の判定、怪しい所の確認、ノート作成を順番待ちにする。
   func end(_ id: Talk.ID, at position: AudioPosition) async throws
   func rename(_ id: Talk.ID, name: String, language: SpeechLanguage) async throws
   func find(_ id: Talk.ID) async throws -> Talk?
@@ -107,6 +108,25 @@ public protocol SpeakerRepository: Sendable {
   func rename(_ number: Int, talkID: Talk.ID, name: String) async throws
   /// 番号の順。
   func all(talkID: Talk.ID) async throws -> [Speaker]
+}
+
+public protocol DoubtRepository: Sendable {
+  /// 怪しい所の確認が順番待ちで、文字起こしがすべて終わった講演のうち、一番古いものを「処理中」にする。
+  func claimNext(excluding: Set<Talk.ID>) async throws -> Talk?
+  /// 「処理中」のものだけを変える。
+  func setStatus(_ status: ProcessingStatus, talkID: Talk.ID) async throws
+  /// 見つけた所を加えて「完了」にする。前に見つけた所は、確かめた印ごと残す。
+  func complete(talkID: Talk.ID, doubts: [Doubt.Content]) async throws
+  /// 終わった講演を順番待ちにする。すでに順番待ちか処理中なら `notAllowed` で失敗する。
+  func request(talkID: Talk.ID) async throws
+  func all(talkID: Talk.ID) async throws -> [Doubt]
+  func find(segmentIDs: [Segment.ID]) async throws -> [Doubt]
+  /// 文と印をまとめて変え、変わった文の番号を返す。1つでも変えられなければ、何も変えない。
+  /// 文の変え方は `SegmentRepository.edit` と同じ。
+  func apply(
+    _ change: TranscriptChange, talkID: Talk.ID,
+    isTranslationNeeded: @escaping @Sendable (String) -> Bool
+  ) async throws -> Set<Segment.ID>
 }
 
 public protocol PauseRepository: Sendable {

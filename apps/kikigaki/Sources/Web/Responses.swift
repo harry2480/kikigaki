@@ -99,6 +99,22 @@ struct StateResponse: Encodable {
   let isLocal: Bool
 }
 
+struct DoubtResponse: Encodable {
+  let id: Int64
+  let phrase: String
+  let candidates: [String]
+  let reason: String
+  let isChecked: Bool
+
+  init(_ doubt: Doubt) {
+    id = doubt.id
+    phrase = doubt.content.phrase
+    candidates = doubt.content.candidates
+    reason = doubt.content.reason
+    isChecked = doubt.isChecked
+  }
+}
+
 struct SegmentResponse: Encodable {
   let id: Int64
   let talkId: Int64
@@ -114,8 +130,10 @@ struct SegmentResponse: Encodable {
   let status: ProcessingStatus
   let translation: String?
   let translationStatus: ProcessingStatus?
+  /// 聞き取りが怪しい所。確かめ終えたものも含む。
+  let doubts: [DoubtResponse]
 
-  init(_ segment: Segment, _ translation: Translation?) {
+  init(_ segment: Segment, _ translation: Translation?, _ doubts: [Doubt]?) {
     id = segment.id
     talkId = segment.talkID
     position = segment.range.start.seconds
@@ -126,6 +144,7 @@ struct SegmentResponse: Encodable {
     status = segment.status
     self.translation = translation?.text
     translationStatus = translation?.status
+    self.doubts = (doubts ?? []).map(DoubtResponse.init)
   }
 }
 
@@ -159,6 +178,8 @@ struct TalkResponse: Encodable {
   let isNoteOutdated: Bool
   /// 話者の判定の状態。判定していなければnil。
   let speakerStatus: ProcessingStatus?
+  /// 怪しい所を探す処理の状態。探していなければnil。
+  let doubtStatus: ProcessingStatus?
   /// 一覧では空。
   let speakers: [SpeakerName]
   /// 音声ファイルの中の、講演の始まり(秒)。
@@ -183,6 +204,7 @@ struct TalkResponse: Encodable {
     hasNote = talk.noteFile != nil
     isNoteOutdated = talk.noteStatus == .done && talk.isEditedSinceNote
     speakerStatus = talk.speakerStatus
+    doubtStatus = talk.doubtStatus
     self.speakers = speakers.map {
       .init(number: $0.number, name: $0.name, displayName: $0.displayName)
     }
@@ -236,7 +258,9 @@ struct TalkDetailResponse: Encodable {
   init(_ detail: TalkDetail) {
     talk = TalkResponse(
       detail.talk, pauses: detail.pauses, photos: detail.photos, speakers: detail.speakers)
-    segments = detail.segments.map { SegmentResponse($0, detail.translations[$0.id]) }
+    segments = detail.segments.map {
+      SegmentResponse($0, detail.translations[$0.id], detail.doubts[$0.id])
+    }
     note = detail.note
   }
 }
@@ -249,7 +273,9 @@ struct UpdatesResponse: Encodable {
   let questionTalks: [Int64]
 
   init(_ updates: ServiceUpdates) {
-    segments = updates.segments.map { SegmentResponse($0, updates.translations[$0.id]) }
+    segments = updates.segments.map {
+      SegmentResponse($0, updates.translations[$0.id], updates.doubts[$0.id])
+    }
     talks = updates.talks.map {
       TalkResponse(
         $0, pauses: updates.pauses[$0.sessionID] ?? [], photos: updates.photos[$0.sessionID] ?? [],

@@ -6,11 +6,12 @@ import { speakerMessage } from '../lib/speakers.js';
 import { noteMessage, noteProgress } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
 import { noteView } from '../note-view.js';
+import { Toast } from '../toast.js';
 import { confirmDelete } from './delete.js';
-import { openEdit } from './edit.js';
 import { openReprocess } from './import.js';
 import { questionsView } from './questions.js';
 import { openRename } from './rename.js';
+import { Review } from './review.js';
 import { openSpeaker } from './speaker.js';
 
 const TABS = [
@@ -37,12 +38,20 @@ export function talkView(state, id, onDeleted) {
 	const player = element('audio', { controls: true, preload: 'none', hidden: true });
 	const actions = element('div', { className: 'talk-actions' });
 	const transcript = element('div');
+	const toast = new Toast();
+	// 音声はMacの外に出さないので、Macのブラウザでだけ再生できる
+	const review = new Review(id, toast, {
+		play: state.isLocal ? play : undefined,
+		showOriginal: () => pick('original'),
+	});
 	const speakerState = element('p', { className: 'hint', role: 'status', hidden: true });
 
 	/** @type {import("../api.js").TalkDetail | null} */
 	let detail = null;
 	/** @type {LinesView | null} */
 	let view = null;
+	/** 文を直していたために、まだ作り直していない。 */
+	let isStale = false;
 	let isSplitting = false;
 	let isClosed = false;
 
@@ -80,21 +89,37 @@ export function talkView(state, id, onDeleted) {
 	function showLines() {
 		if (!detail) return;
 		const { talk } = detail;
+		isStale = view?.isHeld === true;
+		if (isStale) {
+			view?.add(detail.segments, talk);
+			showReview();
+			return;
+		}
 		view = new LinesView(talk.language, {
 			extra: splitButton,
-			edit: openEdit,
-			// 音声はMacの外に出さないので、Macのブラウザでだけ再生できる
+			toast,
+			review,
+			released: () => {
+				if (isStale) showLines();
+			},
 			play: state.isLocal && talk.seconds !== undefined ? play : undefined,
 			deletePhoto,
 			speakers: talk.speakers,
 			nameSpeaker: (speaker) => openSpeaker(id, speaker, load),
 		});
+		review.view = view;
 		view.add(detail.segments, talk);
+		showReview();
 		transcript.replaceChildren(
 			detail.segments.length + talk.photos.length > 0
 				? view.node
 				: element('p', { className: 'empty' }, '文字にした文はまだありません'),
 		);
+	}
+
+	function showReview() {
+		review.talk = detail?.talk ?? null;
+		review.draw();
 	}
 
 	/** @param {number} position 録音の中の位置(秒) */
@@ -261,6 +286,7 @@ export function talkView(state, id, onDeleted) {
 		retry.hidden =
 			!questions.hasFailed &&
 			talk.noteStatus !== 'failed' &&
+			talk.doubtStatus !== 'failed' &&
 			!segments.some(
 				(segment) => segment.status === 'failed' || segment.translationStatus === 'failed',
 			);
@@ -327,6 +353,7 @@ export function talkView(state, id, onDeleted) {
 				actions,
 			),
 			element('div', { className: 'tabs' }, ...tabs),
+			review.node,
 			element(
 				'div',
 				{ className: 'talk-body' },
@@ -340,7 +367,7 @@ export function talkView(state, id, onDeleted) {
 			),
 		),
 	);
-	node.append(player);
+	node.append(element('div', { className: 'talk-float' }, toast.node), player);
 	pick('note');
 	reload();
 	questions.reload().then(showTalk);
@@ -380,9 +407,12 @@ export function talkView(state, id, onDeleted) {
 			}
 			showTalk();
 			view?.add(added, talk);
+			showReview();
 		},
 		close: () => {
 			isClosed = true;
+			view?.leave();
+			toast.close();
 			questions.close();
 			player.pause();
 			for (const timer of timers.values()) clearTimeout(timer);
