@@ -21,6 +21,8 @@ public struct LiveState: Equatable, Sendable {
   public let recorder: RecorderSnapshot
   /// 録音中の講演。記録ができるまでの短い間はnil。
   public let talkID: Talk.ID?
+  /// 話している途中の、書きかけの文。
+  public let draft: TranscriptDraft?
   public let warnings: [ServiceWarning]
   public let unfinishedSegments: Int
   public let unfinishedTranslations: Int
@@ -151,6 +153,7 @@ public actor KikigakiService {
   private let monitor: SourceMonitor
   private let gate: LanguageModelGate
   let transcription: TranscriptionWorker
+  private let draft: DraftWorker
   private let speaker: SpeakerWorker
   private let translation: TranslationWorker
   private let note: NoteWorker
@@ -163,6 +166,7 @@ public actor KikigakiService {
 
   private var tasks: [Task<Void, Never>] = []
   private var transcriptionTask: Task<Void, Never>?
+  private var draftTask: Task<Void, Never>?
   private var isSuspended = false
   private var deviceWarnings: [ServiceWarning] = []
   private var deviceCheckedAt = Date.distantPast
@@ -248,6 +252,10 @@ public actor KikigakiService {
     self.note = note
     self.transcription = transcription
     pipeline = SegmentPipeline(ledger: ledger, makeDetector: parts.makeDetector)
+    draft = DraftWorker(
+      pipeline: pipeline, transcription: transcription, transcriber: parts.transcriber,
+      talks: parts.talks, currentTalkID: { board.currentTalkID },
+      onDraft: { board.draft = $0 })
     recorder = Recorder(
       capture: parts.capture, store: parts.audio, sleepPreventer: parts.sleepPreventer,
       now: parts.now)
@@ -277,9 +285,12 @@ public actor KikigakiService {
       await transcription.run()
     }
     self.transcriptionTask = transcriptionTask
+    let draftTask = Task(priority: .utility) { [draft] in await draft.run() }
+    self.draftTask = draftTask
     tasks = [
       Task { [pipeline] in await pipeline.run(recorder.events) },
       transcriptionTask,
+      draftTask,
       Task(priority: .utility) { [speaker] in await speaker.run() },
       Task(priority: .utility) { [translation] in await translation.run() },
       Task(priority: .utility) { [note] in await note.run() },
@@ -309,7 +320,10 @@ public actor KikigakiService {
   private func releaseTranscriber(timeout: Duration) async {
     let (released, signal) = AsyncStream<Void>.makeStream()
     let transcriber = parts.transcriber
-    Task { [transcription, transcriptionTask] in
+    // 手放した後に、書きかけの文がモデルを読み込み直さないようにする
+    draftTask?.cancel()
+    Task { [transcription, transcriptionTask, draftTask] in
+      await draftTask?.value
       await transcription.finish()
       await transcriptionTask?.value
       await transcriber.unload()
@@ -345,6 +359,7 @@ public actor KikigakiService {
     return LiveState(
       recorder: snapshot,
       talkID: snapshot.state == .stopped ? nil : board.currentTalkID,
+      draft: snapshot.state == .stopped || isSuspended ? nil : board.draft,
       warnings: await warnings(snapshot),
       unfinishedSegments: (try? await parts.segments.countUnfinished()) ?? 0,
       unfinishedTranslations: (try? await parts.translations.countUnfinished()) ?? 0,
@@ -445,6 +460,7 @@ public actor KikigakiService {
   public func setSuspended(_ suspended: Bool) async {
     isSuspended = suspended
     await transcription.setSuspended(suspended)
+    await draft.setSuspended(suspended)
     await speaker.setSuspended(suspended)
     await translation.setSuspended(suspended)
     await note.setSuspended(suspended)

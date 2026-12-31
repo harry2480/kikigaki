@@ -7,6 +7,8 @@
   public final class CohereTranscriber: Transcriber, @unchecked Sendable {
     /// 1区間は最長30秒。これだけかかれば止まったとみなす。
     private static let timeout: TimeInterval = 120
+    /// 書きかけの文のために、正式な文字起こしを待たせ過ぎない。
+    private static let draftTimeout: TimeInterval = 5
 
     // 変わる値には必ずqueueの上で触れる
     private let queue = DispatchQueue(label: "kikigaki.transcribe", qos: .utility)
@@ -18,13 +20,23 @@
     }
 
     public func transcribe(_ samples: [Int16], language: SpeechLanguage) async throws -> String {
+      try await run(samples, language: language, timeout: Self.timeout)
+    }
+
+    public func draft(_ samples: [Int16], language: SpeechLanguage) async throws -> String {
+      try await run(samples, language: language, timeout: Self.draftTimeout)
+    }
+
+    private func run(
+      _ samples: [Int16], language: SpeechLanguage, timeout: TimeInterval
+    ) async throws -> String {
       try await withCheckedThrowingContinuation { continuation in
         queue.async {
           continuation.resume(
             with: Result {
               let session = try self.loaded ?? NativeSession(modelPath: self.modelPath)
               self.loaded = session
-              return try session.run(samples, language: language, timeout: Self.timeout)
+              return try session.run(samples, language: language, timeout: timeout)
             })
         }
       }

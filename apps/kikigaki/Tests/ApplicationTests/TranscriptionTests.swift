@@ -18,6 +18,8 @@ final class FakeTranscriber: Transcriber {
     return " \(samples.count / 16_000)秒 "
   }
 
+  func draft(_ samples: [Int16], language: SpeechLanguage) async throws -> String { "" }
+
   func unload() async { unloadCount.withLock { $0 += 1 } }
 }
 

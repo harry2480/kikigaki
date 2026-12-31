@@ -12,7 +12,7 @@ import {
 	time,
 } from '../../Sources/Web/Public/lib/format.js';
 import { isJapanese } from '../../Sources/Web/Public/lib/japanese.js';
-import { isAtBottom, Lines } from '../../Sources/Web/Public/lib/lines.js';
+import { draftLabel, isAtBottom, isDraftShown, Lines } from '../../Sources/Web/Public/lib/lines.js';
 import { bolds, parse } from '../../Sources/Web/Public/lib/markdown.js';
 import { isNone, items, sections } from '../../Sources/Web/Public/lib/note.js';
 import {
@@ -234,4 +234,27 @@ test('選んだアプリが無くなっても、マイクには変えずに残�
 	]);
 	assert.equal(sourceChoices([mic, app], app).length, 2);
 	assert.equal(sourceChoices([mic], undefined).length, 1);
+});
+
+test('書きかけの文は、同じ所の正式な文が届くまで出す', () => {
+	const draft = { talkId: 1, position: 10, at: '', text: 'Hello' };
+	const segment = (position, text, status = 'done') => ({
+		kind: 'segment',
+		position,
+		value: { text, status },
+	});
+	assert.equal(isDraftShown([], undefined), false);
+	assert.equal(isDraftShown([], draft), true);
+	assert.equal(isDraftShown([segment(2, 'before')], draft), true);
+	assert.equal(isDraftShown([segment(10, undefined, 'processing')], draft), true);
+	assert.equal(isDraftShown([segment(10, 'Hello there.')], draft), false);
+	assert.equal(isDraftShown([segment(10, '')], draft), false);
+	assert.equal(isDraftShown([segment(10, undefined, 'failed')], draft), false);
+	assert.equal(isDraftShown([segment(20, 'after')], draft), false);
+});
+
+test('書きかけの文の終わりは、句点を外して「…」にする', () => {
+	assert.equal(draftLabel('better or.'), 'better or…');
+	assert.equal(draftLabel('これから。'), 'これから…');
+	assert.equal(draftLabel('終わり？'), '終わり？…');
 });

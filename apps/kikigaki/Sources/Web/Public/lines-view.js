@@ -1,7 +1,7 @@
 import { element } from './dom.js';
 import { time } from './lib/format.js';
 import { isJapanese } from './lib/japanese.js';
-import { Lines } from './lib/lines.js';
+import { draftLabel, isDraftShown, Lines } from './lib/lines.js';
 import { speakerChange } from './lib/speakers.js';
 
 /** 原文と訳の一覧。新しい分だけを足し、全体を描き直さない。 */
@@ -23,6 +23,35 @@ export class LinesView {
 		this.lines = new Lines();
 		this.language = language === 'auto' ? '' : language;
 		this.options = options;
+		/** @type {import("./api.js").Draft | undefined} */
+		this.draft = undefined;
+		this.draftText = element('p', { className: 'original' });
+		this.draftTime = element('time');
+		this.draftRow = element('li', { className: 'draft' }, this.draftTime, this.draftText);
+	}
+
+	/** 話している途中の文を、一番下に出す。 @param {import("./api.js").Draft | undefined} draft */
+	setDraft(draft) {
+		this.draft = draft;
+		const isShown = isDraftShown(this.lines.items, draft);
+		// 書きかけの文がある間は、同じ所の「文字起こし中」を出さない
+		for (const [index, { kind, position, value }] of this.lines.items.entries()) {
+			if (kind !== 'segment' || value.text !== undefined || value.status === 'failed') continue;
+			const row = /** @type {HTMLElement} */ (this.node.children[index]);
+			row.hidden = isShown && position === draft?.position;
+		}
+		if (!isShown || !draft) {
+			this.draftRow.remove();
+			return;
+		}
+		const text = draftLabel(draft.text);
+		if (this.draftText.textContent !== text) this.draftText.textContent = text;
+		this.draftText.lang = isJapanese(draft.text) ? 'ja' : this.language;
+		this.draftTime.dateTime = draft.at;
+		this.draftTime.textContent = time(draft.at);
+		if (!this.draftRow.isConnected || this.node.lastChild !== this.draftRow) {
+			this.node.append(this.draftRow);
+		}
 	}
 
 	/**
@@ -33,6 +62,7 @@ export class LinesView {
 		for (const pause of talk?.pauses ?? []) this.#put('pause', pause);
 		for (const photo of talk?.photos ?? []) this.#put('photo', photo);
 		for (const segment of segments) this.#put('segment', segment);
+		this.setDraft(this.draft);
 	}
 
 	/** @param {"text" | "translation"} name 訳が無ければ、日本語の原文を使う */
@@ -48,8 +78,9 @@ export class LinesView {
 			.join('\n');
 	}
 
-	/** 一番新しい、文字になった文。 @returns {string} */
+	/** 一番新しい、文字になった文。書きかけの文があればそれ。 @returns {string} */
 	latest() {
+		if (this.draftRow.parentNode) return this.draftText.textContent ?? '';
 		return (
 			this.lines.items.findLast((line) => line.kind === 'segment' && line.value.text)?.value.text ??
 			''

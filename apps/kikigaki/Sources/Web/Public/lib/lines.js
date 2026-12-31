@@ -47,6 +47,27 @@ export class Lines {
 	}
 }
 
+/**
+ * 書きかけの文を出すか。同じ所から後ろの正式な文字起こしが済んでいれば、もう要らない。
+ * @param {Line[]} items @param {import("../api.js").Draft | undefined} draft
+ */
+export function isDraftShown(items, draft) {
+	return (
+		draft !== undefined &&
+		!items.some(
+			({ kind, position, value }) =>
+				kind === 'segment' &&
+				position >= draft.position &&
+				(value.text !== undefined || value.status === 'failed'),
+		)
+	);
+}
+
+/** 書きかけの印を付ける。途中で切った音声には、文末でなくても句点が付くので外す。 @param {string} text */
+export function draftLabel(text) {
+	return `${text.replace(/[.。,、]+$/, '')}…`;
+}
+
 /** 一番下を読んでいるか。 @param {number} top @param {number} height @param {number} full */
 export function isAtBottom(top, height, full) {
 	return full - top - height < 40;

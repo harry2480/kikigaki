@@ -712,6 +712,11 @@ button.latest {
 	color: inherit;
 }
 
+.lines .draft .original {
+	color: inherit;
+	line-height: 1.7;
+}
+
 .lines .state {
 	color: var(--color-muted);
 	font-size: 14px;
