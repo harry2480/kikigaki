@@ -6,6 +6,7 @@ import {
 	element,
 	openSheet,
 	run,
+	sheetActions,
 	submitButton,
 } from '../dom.js';
 import { time } from '../lib/format.js';
@@ -93,10 +94,12 @@ export function openEdit(segment) {
 			original === undefined
 				? null
 				: element('p', { className: 'machine' }, `機械が文字にした文: ${original}`),
-			submitButton('保存する', 'main'),
-			original === undefined ? null : actionButton('機械の文に戻す', () => save()),
-			discard,
-			closeButton('戻る', 'text muted'),
+			sheetActions(
+				submitButton('保存する', 'main'),
+				original === undefined ? null : actionButton('機械の文に戻す', () => save()),
+				discard,
+				closeButton('戻る', 'text muted'),
+			),
 		),
 	);
 	input.focus();

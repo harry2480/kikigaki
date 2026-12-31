@@ -10,19 +10,10 @@ import {
 } from '../dom.js';
 import { LevelBars } from '../level-bars.js';
 
-/** 点検の項目の説明。広い画面でだけ出す。 @type {Record<string, string>} */
-const HINTS = {
-	microphone: '録音に使うのは常にMac側のマイクです',
-	disk: '5GB未満では始められません。音声は1時間で約115MBです',
-	power: '長時間の録音は電源につなぐ前提です',
-	tailscale: 'スマホから同じ画面を見るために使います',
-	claude: '翻訳とノート作成に使います',
-};
-
 /** 開始前の点検。 @param {import("../api.js").State} state @returns {import("../main.js").View} */
 export function checkView(state) {
 	let isClosed = false;
-	const bars = new LevelBars(40);
+	const bars = new LevelBars(32);
 
 	/** @param {import("../api.js").State} from */
 	const microphones = (from) =>
@@ -85,12 +76,7 @@ export function checkView(state) {
 					'div',
 					{},
 					element('dt', {}, item.label),
-					element(
-						'dd',
-						{},
-						element('p', { className: item.ok === false ? 'bad' : '' }, mark + item.message),
-						element('p', { className: 'hint' }, HINTS[item.id]),
-					),
+					element('dd', { className: item.ok === false ? 'bad' : '' }, mark + item.message),
 				);
 			}),
 		);
@@ -197,8 +183,9 @@ export function checkView(state) {
 				element(
 					'p',
 					{ className: 'hint cautions' },
-					'ふたは閉じないでください。閉じると内蔵マイクが切れます。録音してよいかは参加規約で確かめてください。',
-					element('span', {}, '会場に着いたら30秒の試し録りを読んでください。'),
+					'ふたは閉じないでください。',
+					element('span', { className: 'narrow' }, '閉じると内蔵マイクが切れます。'),
+					'録音してよいかは参加規約で確かめてください。',
 				),
 			),
 		),

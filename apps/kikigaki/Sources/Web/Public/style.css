@@ -44,6 +44,7 @@ body {
 	flex-direction: column;
 	height: 100dvh;
 	margin: 0;
+	padding-top: var(--safe-top);
 	overflow: hidden;
 	background: var(--color-background);
 	color: var(--color-text);
@@ -234,7 +235,12 @@ select {
 	border-radius: 2px;
 }
 
-/* 枠組み */
+/* 枠組み。狭い画面では一番上の帯をほどき、切り替えは下、録音中の帯は上に置く */
+
+#top,
+.top-end {
+	display: contents;
+}
 
 #stage {
 	display: flex;
@@ -242,7 +248,6 @@ select {
 	flex-direction: column;
 	min-width: 0;
 	min-height: 0;
-	padding-top: var(--safe-top);
 }
 
 #view {
@@ -262,7 +267,7 @@ nav {
 	border-top: 1px solid var(--color-line);
 }
 
-nav .brand {
+.brand {
 	display: none;
 }
 
@@ -285,6 +290,7 @@ nav a[aria-current="page"] {
 
 #strip {
 	display: flex;
+	order: -1;
 	flex: none;
 	align-items: center;
 	justify-content: space-between;
@@ -327,10 +333,6 @@ nav a[aria-current="page"] {
 	flex-direction: column;
 	min-width: 0;
 	min-height: 0;
-}
-
-.page > .page-side {
-	display: none;
 }
 
 .page-head {
@@ -415,7 +417,7 @@ nav a[aria-current="page"] {
 	background: var(--color-text);
 }
 
-.check .bars > span:nth-child(-n + 20) {
+.check .bars > span:nth-child(-n + 12) {
 	display: none;
 }
 
@@ -451,11 +453,6 @@ nav a[aria-current="page"] {
 
 .check dd {
 	text-align: right;
-}
-
-.check dd .hint,
-.check .cautions span {
-	display: none;
 }
 
 .check .cautions {
@@ -502,9 +499,8 @@ nav a[aria-current="page"] {
 	min-height: 0;
 }
 
-/* 狭い画面では、操作の列と本文の列をほどいて縦1列に並べる */
-.rec-main,
-.rec-side {
+/* 狭い画面では、状態のまとまりをほどいて縦1列に並べる */
+.rec-top {
 	display: contents;
 }
 
@@ -575,13 +571,6 @@ nav a[aria-current="page"] {
 
 .rec-title h1 {
 	font-size: 17px;
-}
-
-.rec-title button,
-.rec .heads,
-.rec-table,
-.rec-today {
-	display: none;
 }
 
 .rec-meta {
@@ -729,12 +718,6 @@ button.latest {
 	text-align: center;
 }
 
-.heads {
-	color: var(--color-muted);
-	font-size: 12px;
-	font-weight: 700;
-}
-
 /* 講演の一覧 */
 
 .day + .day {
@@ -743,14 +726,6 @@ button.latest {
 
 .day > h2 {
 	font-weight: 400;
-}
-
-.talk-heads,
-.talk-rows a > .time,
-.talk-rows a > .length,
-.talk-rows a > .language,
-.talk-rows a > .status {
-	display: none;
 }
 
 .talk-rows > li {
@@ -856,6 +831,14 @@ details > :last-child {
 
 /* 講演 */
 
+.talk-pane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
 .talk {
 	display: flex;
 	flex: 1;
@@ -908,8 +891,18 @@ details > :last-child {
 	font-weight: 700;
 }
 
-.talk-lines .heads {
+.talk[data-tab="note"] .talk-lines,
+.talk[data-tab="question"] .talk-lines,
+.talk:not([data-tab="note"]) .talk-note,
+.talk:not([data-tab="question"]) .questions,
+.talk[data-tab="original"] .translation,
+.talk[data-tab="translation"] li:not(.only) > .original:not(.state) {
 	display: none;
+}
+
+.talk .original:not(.state) {
+	color: inherit;
+	line-height: 1.7;
 }
 
 .note h3,
@@ -1040,10 +1033,6 @@ button.add {
 	font-size: 16px;
 }
 
-.term-heads {
-	display: none;
-}
-
 .term-rows > li {
 	display: flex;
 	flex-direction: column;
@@ -1104,8 +1093,7 @@ button.add {
 
 .sheet[open],
 .sheet form,
-.sheet-actions,
-.side-form form {
+.sheet-actions {
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
@@ -1147,24 +1135,10 @@ button.add {
 		display: none;
 	}
 
-	.talk[data-tab="note"] .talk-lines,
-	.talk[data-tab="question"] .talk-lines,
-	.talk:not([data-tab="note"]) .talk-note,
-	.talk:not([data-tab="question"]) .questions {
+	.wide-only,
+	.talks[data-open="talk"] > .page-main,
+	.talks[data-open="list"] > .talk-pane {
 		display: none;
-	}
-
-	.talk[data-tab="original"] .translation {
-		display: none;
-	}
-
-	.talk[data-tab="translation"] li:not(.only) > .original:not(.state) {
-		display: none;
-	}
-
-	.talk .original:not(.state) {
-		color: inherit;
-		line-height: 1.7;
 	}
 
 	.talk .translation {

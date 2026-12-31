@@ -18,7 +18,7 @@ export function element(tag, properties = {}, ...children) {
 	return node;
 }
 
-/** 広い画面(Mac)の配置か。境目は style.css と同じ。 */
+/** 広い画面(Mac)の配置か。境目は wide.css と同じ。 */
 export const wide = matchMedia('(min-width: 900px)');
 
 /** @param {string} message 空なら消す。 @param {Element} [near] 押した所。シートの中なら、シートに出す */
@@ -79,7 +79,7 @@ export function submitButton(label, className = 'text') {
 	return element('button', { type: 'submit', className }, label);
 }
 
-/** @param {string} label @param {string} name @param {string} [value] */
+/** @param {string | Node} label @param {string} name @param {string} [value] */
 export function textField(label, name, value = '') {
 	return element(
 		'label',
@@ -158,6 +158,11 @@ export function closeButton(label, className = 'text') {
 	return button;
 }
 
+/** シートの下に並べるボタン。進む側を先に渡す。 @param {...(Node | null)} buttons */
+export function sheetActions(...buttons) {
+	return element('div', { className: 'sheet-actions' }, ...buttons);
+}
+
 /**
  * 取り消せない操作の前の確認。初めのフォーカスは、やめる側に置く。
  * @param {string} title @param {string} message
@@ -170,15 +175,17 @@ export function confirmSheet(title, message, { yes, no, className = '' }, action
 		title,
 		{ isAlert: true, className: 'alert' },
 		element('p', {}, message),
-		actionButton(
-			yes,
-			async () => {
-				await action();
-				dialog.close();
-			},
-			`main ${className}`,
+		sheetActions(
+			actionButton(
+				yes,
+				async () => {
+					await action();
+					dialog.close();
+				},
+				`main ${className}`,
+			),
+			cancel,
 		),
-		cancel,
 	);
 	cancel.focus();
 }

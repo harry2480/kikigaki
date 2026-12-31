@@ -44,6 +44,14 @@ export class LinesView {
 			.join('\n');
 	}
 
+	/** 一番新しい、文字になった文。 @returns {string} */
+	latest() {
+		return (
+			this.lines.items.findLast((line) => line.kind === 'segment' && line.value.text)?.value.text ??
+			''
+		);
+	}
+
 	/** @param {import("./lib/lines.js").Kind} kind @param {any} value */
 	#put(kind, value) {
 		const { index, isNew } = this.lines.put(kind, value);

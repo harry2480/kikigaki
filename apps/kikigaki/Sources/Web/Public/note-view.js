@@ -2,18 +2,14 @@ import { element } from './dom.js';
 import { isNone, items, sections } from './lib/note.js';
 import { blocks } from './markdown-view.js';
 
-/**
- * 講演ノート。要点から順に出し、長い本文は畳んでおく。
- * @param {string} source @param {{isSummary?: boolean}} [options] 要点とキーワードだけにするか
- */
-export function noteView(source, { isSummary = false } = {}) {
+/** 講演ノート。要点から順に出し、長い本文は畳んでおく。 @param {string} source */
+export function noteView(source) {
 	// 短い項目を先に、畳んだ長い本文を最後に出す
 	const all = sections(source).sort((a, b) => Number(isLong(a.title)) - Number(isLong(b.title)));
-	const shown = isSummary ? all.filter(({ title }) => ['要点', 'キーワード'].includes(title)) : all;
 	return element(
 		'div',
 		{ className: 'note' },
-		...shown.flatMap(({ title, blocks: content }) => {
+		...all.flatMap(({ title, blocks: content }) => {
 			if (content.length === 0) return [];
 			if (isLong(title)) {
 				return [

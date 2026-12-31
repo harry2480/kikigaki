@@ -5,6 +5,7 @@ import {
 	element,
 	openSheet,
 	selectField,
+	sheetActions,
 	submitButton,
 	textField,
 } from '../dom.js';
@@ -18,7 +19,7 @@ export function openImport(state, saved) {
 	const submit = submitButton('取り込む', 'main');
 	const dialog = openSheet(
 		'音声ファイルを取り込む',
-		{ className: 'compact' },
+		{},
 		element(
 			'p',
 			{},
@@ -40,8 +41,7 @@ export function openImport(state, saved) {
 			element('label', {}, '音声ファイル', file),
 			textField('講演名（空欄でもよい）', 'name'),
 			selectField('言語', 'language', state.languages, 'auto'),
-			submit,
-			closeButton('戻る'),
+			sheetActions(submit, closeButton('戻る')),
 		),
 	);
 }
@@ -53,7 +53,7 @@ export function openImport(state, saved) {
 export function openReprocess(talk, state) {
 	const dialog = openSheet(
 		'文字起こしし直す',
-		{ className: 'compact' },
+		{},
 		element(
 			'p',
 			{},
@@ -66,8 +66,7 @@ export function openReprocess(talk, state) {
 				location.hash = `#/talks/${created.id}`;
 			},
 			selectField('言語', 'language', state.languages, talk.language),
-			submitButton('文字起こしし直す', 'main'),
-			closeButton('戻る'),
+			sheetActions(submitButton('文字起こしし直す', 'main'), closeButton('戻る')),
 		),
 	);
 }
