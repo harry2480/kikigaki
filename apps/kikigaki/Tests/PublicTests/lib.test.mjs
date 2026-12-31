@@ -25,6 +25,7 @@ import { host } from '../../Sources/Web/Public/lib/host.js';
 import { byName, fileSize, moved, talkName } from '../../Sources/Web/Public/lib/imports.js';
 import { isJapanese, isMostlyForeign } from '../../Sources/Web/Public/lib/japanese.js';
 import { draftLabel, isAtBottom, isDraftShown, Lines } from '../../Sources/Web/Public/lib/lines.js';
+import { soundAt } from '../../Sources/Web/Public/lib/listen.js';
 import { bolds, parse } from '../../Sources/Web/Public/lib/markdown.js';
 import { isNone, items, sections } from '../../Sources/Web/Public/lib/note.js';
 import {
@@ -33,6 +34,7 @@ import {
 	talkWorks,
 	workText,
 } from '../../Sources/Web/Public/lib/progress.js';
+import { excerpt, matches, replaced } from '../../Sources/Web/Public/lib/replace.js';
 import {
 	noSoundMessage,
 	sourceChoices,
@@ -299,6 +301,42 @@ test('怪しい語句の探し方と置き換え', () => {
 	assert.equal(replacePhrase('最起動と最起動', '最起動', '再起動'), '再起動と再起動');
 	assert.equal(replacePhrase('a $1 b', 'a', '$&'), '$& $1 b');
 	assert.equal(normalize('  1行目 \n\n 2行目 '), '1行目 2行目');
+});
+
+test('選んだ所だけの置き換え', () => {
+	const segment = (id, text) => ({ id, position: id * 10, seconds: 10, text, doubts: [] });
+	const segments = [
+		segment(1, '紀藤さんと紀藤市の話'),
+		segment(2, '関係の無い文'),
+		segment(3, undefined),
+		segment(4, 'また紀藤さん'),
+	];
+	const found = matches(segments, '紀藤');
+	assert.deepEqual(
+		found.map(({ key }) => key),
+		['1:0', '1:5', '4:2'],
+	);
+	const texts = (chosen, value) =>
+		replaced(chosen, '紀藤', value).map(({ before, text }) => [before.id, text]);
+	assert.deepEqual(texts(found, '木藤'), [
+		[1, '木藤さんと木藤市の話'],
+		[4, 'また木藤さん'],
+	]);
+	assert.deepEqual(texts([found[1]], '木藤'), [[1, '紀藤さんと木藤市の話']]);
+	assert.deepEqual(texts([], '木藤'), []);
+	assert.deepEqual(matches(segments, ''), []);
+	assert.deepEqual(excerpt('紀藤さん', 0, 2), { before: '', after: 'さん' });
+	const long = excerpt(`${'あ'.repeat(30)}紀藤${'い'.repeat(30)}`, 30, 2);
+	assert.deepEqual(long, { before: `…${'あ'.repeat(24)}`, after: `${'い'.repeat(24)}…` });
+});
+
+test('選んだ文字を話している位置の見積もり', () => {
+	const segment = { position: 100, seconds: 20 };
+	assert.equal(soundAt(segment, 0, 50), 100);
+	assert.equal(soundAt(segment, 25, 50), 107);
+	assert.equal(soundAt(segment, 50, 50), 117);
+	assert.equal(soundAt(segment, 60, 50), 117);
+	assert.equal(soundAt(segment, 0, 0), 100);
 });
 
 test('確かめていない所の並びと、次の所', () => {

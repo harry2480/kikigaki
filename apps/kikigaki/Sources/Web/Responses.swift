@@ -133,6 +133,8 @@ struct SegmentResponse: Encodable {
   let talkId: Int64
   /// 音声ファイルの中の場所(秒)。
   let position: Double
+  /// 区間の長さ(秒)。
+  let seconds: Double
   let at: Date
   /// 今の文。直した文があれば、それを返す。
   let text: String?
@@ -150,6 +152,7 @@ struct SegmentResponse: Encodable {
     id = segment.id
     talkId = segment.talkID
     position = segment.range.start.seconds
+    seconds = segment.range.seconds
     at = segment.startedAt
     text = segment.currentText
     original = segment.editedText == nil ? nil : segment.text

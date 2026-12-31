@@ -15,7 +15,7 @@
  *   languages: {id: string, label: string}[],
  *   checks: {id: string, label: string, ok: boolean | undefined, message: string}[],
  *   isOwnerRegistered: boolean, host: string, isLocal: boolean}} State
- * @typedef {{id: number, talkId: number, position: number, at: string, text: string | undefined,
+ * @typedef {{id: number, talkId: number, position: number, seconds: number, at: string, text: string | undefined,
  *   original: string | undefined, speaker: number | undefined, status: Status, translation: string | undefined, translationStatus: Status | undefined,
  *   doubts: Doubt[]}} Segment
  * @typedef {{id: number, phrase: string, candidates: string[], reason: string, isChecked: boolean}} Doubt

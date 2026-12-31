@@ -3,6 +3,7 @@ import { element } from './dom.js';
 import { normalize } from './lib/doubts.js';
 import { time } from './lib/format.js';
 import { isJapanese } from './lib/japanese.js';
+import { soundAt } from './lib/listen.js';
 
 /** @typedef {import("./api.js").Segment} Segment */
 
@@ -75,6 +76,7 @@ export class LineEditor {
 		cancel.classList.add('narrow');
 		const deletion = plainButton('この文を削除', () => this.#delete());
 		deletion.classList.add('bad');
+		const { play, replace } = this.view.options;
 		return [
 			input,
 			element(
@@ -87,6 +89,19 @@ export class LineEditor {
 				),
 				element('span', { className: 'narrow' }, 'ほかの所を押すと保存します'),
 				cancel,
+				// カーソルのある所か、選んだ所から
+				play
+					? plainButton('音を聞く', () =>
+							play(soundAt(segment, input.selectionStart, input.value.length)),
+						)
+					: null,
+				replace
+					? plainButton('語句を置き換える', () => {
+							const phrase = input.value.slice(input.selectionStart, input.selectionEnd);
+							this.#finish(true);
+							replace(phrase.trim());
+						})
+					: null,
 				segment.original === undefined
 					? null
 					: plainButton('機械の文に戻す', () => {
