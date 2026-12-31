@@ -1397,36 +1397,119 @@ body.dropping::after {
 	font-size: 13px;
 }
 
-.questions {
-	padding-top: 16px;
+/* 質問の欄を、やり取りが少ないときも一番下に置く */
+.talk[data-tab="question"] .talk-scroll {
+	display: flex;
+	flex-direction: column;
+	padding-bottom: 0;
 }
 
-.questions h2 {
-	color: var(--color-text);
-	font-size: 17px;
+.talk[data-tab="question"] :is(.talk-body, .talk-aside, .questions) {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
 }
 
-.question {
-	padding: 12px 0;
-	border-bottom: 1px solid var(--color-line);
+.chat {
+	flex: 1 0 auto;
+	padding: 16px 0;
 }
 
-.question > h3 {
-	margin-bottom: 8px;
-	font-size: 15px;
+.chat article + article {
+	margin-top: 32px;
+}
+
+.asked {
+	width: fit-content;
+	max-width: 85%;
+	margin: 0 0 16px auto;
+	padding: 10px 16px;
+	background: var(--color-line);
+	border-radius: 20px;
 	white-space: pre-wrap;
 }
 
-.questions form {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	align-items: flex-start;
-	margin-top: 16px;
+.answer .note > :first-child {
+	margin-top: 0;
 }
 
-.questions label {
-	width: 100%;
+.writing > :last-child::after,
+.writing > ul:last-child > li:last-child::after {
+	content: "";
+	display: inline-block;
+	width: 8px;
+	height: 1em;
+	margin-inline-start: 4px;
+	background: var(--color-muted);
+	vertical-align: -2px;
+	animation: blink 1s steps(2, jump-none) infinite;
+}
+
+.writing > ul:last-child::after {
+	content: none;
+}
+
+@keyframes blink {
+	to {
+		opacity: 0;
+	}
+}
+
+.composer {
+	position: sticky;
+	bottom: 0;
+	z-index: 1;
+	padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+	background: var(--color-background);
+}
+
+.composer-box {
+	display: flex;
+	gap: 8px;
+	align-items: flex-end;
+	padding: 6px;
+	background: var(--color-card);
+	border: 1px solid var(--color-muted);
+	border-radius: 28px;
+}
+
+.composer-box:focus-within {
+	border-color: var(--color-text);
+}
+
+.composer textarea {
+	flex: 1;
+	min-width: 0;
+	max-height: 30dvh;
+	padding: 9px 12px;
+	border: 0;
+	outline: 0;
+	line-height: 1.6;
+	resize: none;
+	scrollbar-width: none;
+}
+
+.composer .send {
+	flex: none;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	color: var(--color-on-solid);
+	background: var(--color-text);
+	border: 0;
+	border-radius: 50%;
+	font-size: 20px;
+	font-weight: 700;
+}
+
+.composer .send:disabled {
+	opacity: 0.35;
+}
+
+.composer .hint {
+	margin: 6px 12px 0;
+	font-size: 12px;
+	text-align: center;
 }
 
 textarea {

@@ -222,6 +222,30 @@ struct ExtrasTests {
     }
   }
 
+  @Test("作っている途中の答えが届き、できた答えに置き換わる")
+  func streamedAnswer() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      let id = try await importTalk(client)
+      #expect(
+        try await eventually { try await fixture.database.segments.countUnfinished() == 0 })
+      fixture.model.isHeld.withLock { $0 = true }
+      _ = try await client.send(.post, "/api/talks/\(id)/questions", #"{"text":"要点は?"}"#)
+      #expect(try await eventually { fixture.service.latestAnswer != nil })
+      let draft = try #require(fixture.service.latestAnswer)
+      #expect(draft.talkID == id)
+      #expect(draft.text == "答えの途中")
+      // 書きかけは残さない
+      #expect(try await fixture.database.questions.all(talkID: id).first?.answer == nil)
+      fixture.model.isHeld.withLock { $0 = false }
+      #expect(
+        try await eventually {
+          try await fixture.database.questions.all(talkID: id).first?.answer == "答えの途中と、終わり"
+        })
+      #expect(try await eventually { fixture.service.latestAnswer == nil })
+    }
+  }
+
   @Test("写真は撮った時刻の位置に入り、講演を分けると後ろの講演に移る")
   func photos() async throws {
     let fixture = try WebFixture()

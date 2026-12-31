@@ -10,7 +10,8 @@ struct ProcessResult: Sendable {
 enum ProcessRunner {
   static func run(
     _ executable: URL, arguments: [String], input: Data = Data(),
-    environment: [String: String], directory: URL, timeout: TimeInterval
+    environment: [String: String], directory: URL, timeout: TimeInterval,
+    onOutput: (@Sendable (Data) -> Void)? = nil
   ) async throws -> ProcessResult {
     try await withCheckedThrowingContinuation { continuation in
       // 終わるのを待つ間、Swiftの並行処理の限られたスレッドをふさがない
@@ -19,7 +20,7 @@ enum ProcessRunner {
           with: Result {
             try runBlocking(
               executable, arguments: arguments, input: input, environment: environment,
-              directory: directory, timeout: timeout)
+              directory: directory, timeout: timeout, onOutput: onOutput)
           })
       }
     }
@@ -27,7 +28,7 @@ enum ProcessRunner {
 
   private static func runBlocking(
     _ executable: URL, arguments: [String], input: Data, environment: [String: String],
-    directory: URL, timeout: TimeInterval
+    directory: URL, timeout: TimeInterval, onOutput: (@Sendable (Data) -> Void)?
   ) throws -> ProcessResult {
     #if os(Windows)
       // Foundationは、空の引数を渡さずに捨てる。指定の意味が変わったまま動かさない
@@ -59,8 +60,17 @@ enum ProcessRunner {
     let collected = OutputCollector()
     let finishedReading = DispatchSemaphore(value: 0)
     Thread.detachNewThread {
-      while let data = try? stdout.fileHandleForReading.read(upToCount: 65_536), !data.isEmpty {
-        collected.append(data)
+      let output = stdout.fileHandleForReading
+      if let onOutput {
+        // `read(upToCount:)` は、たまるまで返らない
+        while case let data = output.availableData, !data.isEmpty {
+          collected.append(data)
+          onOutput(data)
+        }
+      } else {
+        while let data = try? output.read(upToCount: 65_536), !data.isEmpty {
+          collected.append(data)
+        }
       }
       finishedReading.signal()
     }

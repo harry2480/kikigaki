@@ -1,6 +1,7 @@
 // 画面の、DOMに触れない規則のテスト。pnpm test:web で動かす。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { isSend } from '../../Sources/Web/Public/lib/chat.js';
 import {
 	marks,
 	nextPhrase,
@@ -323,6 +324,20 @@ test('怪しい語句の探し方と置き換え', () => {
 	assert.equal(replacePhrase('最起動と最起動', '最起動', '再起動'), '再起動と再起動');
 	assert.equal(replacePhrase('a $1 b', 'a', '$&'), '$& $1 b');
 	assert.equal(normalize('  1行目 \n\n 2行目 '), '1行目 2行目');
+});
+
+test('質問は、変換を決めるEnterでは送らない', () => {
+	const enter = { key: 'Enter', keyCode: 13 };
+	assert.equal(isSend(enter, false), true);
+	assert.equal(isSend({ ...enter, isComposing: true }, false), false);
+	assert.equal(isSend({ ...enter, keyCode: 229 }, false), false);
+	assert.equal(isSend({ ...enter, metaKey: true, isComposing: true }, false), false);
+	assert.equal(isSend({ ...enter, shiftKey: true }, false), false);
+	assert.equal(isSend({ key: 'a', keyCode: 65 }, false), false);
+	// スマホでは、Enterは改行
+	assert.equal(isSend(enter, true), false);
+	assert.equal(isSend({ ...enter, metaKey: true }, true), true);
+	assert.equal(isSend({ ...enter, ctrlKey: true }, true), true);
 });
 
 test('選んだ所だけの置き換え', () => {

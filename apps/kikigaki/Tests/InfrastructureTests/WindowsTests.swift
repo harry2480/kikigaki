@@ -33,6 +33,24 @@
         try JSONSerialization.jsonObject(with: result.output) as? [String: Any])
     }
 
+    @Test("出力は、終わるのを待たずに届く")
+    func partialOutput() async throws {
+      let python = try #require(ExecutableFinder.find(["C:/none/python.exe"]))
+      let directory = try TemporaryDirectory()
+      let script = directory.url.appendingPathComponent("slow.py")
+      try Data(
+        "import time\nprint('a', flush=True)\ntime.sleep(2)\nprint('b', flush=True)\n".utf8
+      ).write(to: script)
+      let parts = Locked<[Data]>([])
+      let result = try await ProcessRunner.run(
+        python, arguments: [script.path], environment: ExecutableFinder.environment(),
+        directory: directory.url, timeout: 60,
+        onOutput: { data in parts.withLock { $0.append(data) } })
+      #expect(result.exitCode == 0)
+      #expect(parts.current.count >= 2)
+      #expect(parts.current.reduce(Data(), +) == result.output)
+    }
+
     @Test("道具を使えなくする指定も、引用符や改行を含む引数も、そのまま渡る")
     func arguments() async throws {
       let arguments = ClaudeCLI.arguments(

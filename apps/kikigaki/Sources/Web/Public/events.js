@@ -4,6 +4,7 @@
  * @param {string} cursor
  * @param {{live: (live: import("./api.js").Live) => void,
  *   updates: (updates: import("./api.js").Updates) => void,
+ *   answer: (answer: import("./api.js").Answer) => void,
  *   reset: () => void, connection: (isConnected: boolean) => void}} handlers
  */
 export function listen(cursor, handlers) {
@@ -16,6 +17,7 @@ export function listen(cursor, handlers) {
 		source = new EventSource(`/events?after=${encodeURIComponent(latest)}`);
 		source.addEventListener('open', () => handlers.connection(true));
 		source.addEventListener('live', (event) => handlers.live(JSON.parse(event.data)));
+		source.addEventListener('answer', (event) => handlers.answer(JSON.parse(event.data)));
 		source.addEventListener('updates', (event) => {
 			latest = event.lastEventId;
 			handlers.updates(JSON.parse(event.data));

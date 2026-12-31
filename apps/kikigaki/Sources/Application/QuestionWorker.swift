@@ -1,6 +1,14 @@
 import Domain
 import Foundation
 
+/// 作っている途中の答え。DBには残さない。
+public struct AnswerDraft: Equatable, Sendable {
+  public let questionID: Question.ID
+  public let talkID: Talk.ID
+  /// 初めからここまでの文章。
+  public let text: String
+}
+
 /// 講演の内容への質問に、原文を根拠にして答える。原文は変えない。
 public actor QuestionWorker {
   static let timeout: TimeInterval = 300
@@ -12,6 +20,7 @@ public actor QuestionWorker {
   private let gate: LanguageModelGate
   private let log: any ActivityLog
   private let now: @Sendable () -> Date
+  private let onDraft: @Sendable (AnswerDraft?) -> Void
   private let onChange: @Sendable (Talk.ID) -> Void
 
   private var retries = RetryBook<Question.ID>()
@@ -23,6 +32,7 @@ public actor QuestionWorker {
     segments: any SegmentRepository, speakers: any SpeakerRepository,
     terms: any TermRepository, gate: LanguageModelGate, log: any ActivityLog,
     now: @escaping @Sendable () -> Date = { Date() },
+    onDraft: @escaping @Sendable (AnswerDraft?) -> Void = { _ in },
     onChange: @escaping @Sendable (Talk.ID) -> Void = { _ in }
   ) {
     self.questions = questions
@@ -32,6 +42,7 @@ public actor QuestionWorker {
     self.gate = gate
     self.log = log
     self.now = now
+    self.onDraft = onDraft
     self.onChange = onChange
   }
 
@@ -54,7 +65,10 @@ public actor QuestionWorker {
     guard let question = try? await questions.claimNext(excluding: retries.resting(at: now()))
     else { return false }
     onChange(question.talkID)
-    defer { onChange(question.talkID) }
+    defer {
+      onDraft(nil)
+      onChange(question.talkID)
+    }
     do {
       let spoken = try await segments.all(talkID: question.talkID)
         .filter { $0.currentText?.isEmpty == false }
@@ -65,7 +79,10 @@ public actor QuestionWorker {
             question.text, segments: spoken,
             speakers: SpeakerRules.names(try await speakers.all(talkID: question.talkID)),
             terms: try await terms.all()),
-          timeout: Self.timeout))
+          timeout: Self.timeout,
+          onText: { [onDraft] text in
+            onDraft(.init(questionID: question.id, talkID: question.talkID, text: text))
+          }))
       try await questions.complete(question.id, answer: answer)
       retries.clear(question.id)
       return true

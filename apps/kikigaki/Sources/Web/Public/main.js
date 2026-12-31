@@ -14,7 +14,8 @@ import { termsView } from './views/terms.js';
  * `tools` は、広い画面の一番上の右に置く操作。`select` があれば、講演を選び直しても画面を作り直さない。
  * @typedef {{node: Node, notices?: HTMLElement, tools?: Node, select?: (id?: number) => void,
  *   live?: (live: import("./api.js").Live) => void,
- *   updates?: (updates: import("./api.js").Updates) => void, opened?: () => void,
+ *   updates?: (updates: import("./api.js").Updates) => void,
+ *   answer?: (answer: import("./api.js").Answer) => void, opened?: () => void,
  *   close?: () => void}} View
  */
 
@@ -146,6 +147,7 @@ async function start() {
 	listen(state.cursor, {
 		live: onLive,
 		updates: (updates) => view?.updates?.(updates),
+		answer: (answer) => view?.answer?.(answer),
 		reset: reload,
 		connection: (isConnected) => {
 			connection.hidden = isConnected;

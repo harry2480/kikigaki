@@ -249,6 +249,19 @@ struct PhotoResponse: Encodable {
   }
 }
 
+/// 作っている途中の答え。
+struct AnswerResponse: Encodable {
+  let questionId: Int64
+  let talkId: Int64
+  let text: String
+
+  init(_ answer: AnswerDraft) {
+    questionId = answer.questionID
+    talkId = answer.talkID
+    text = answer.text
+  }
+}
+
 struct QuestionResponse: Encodable {
   let id: Int64
   let text: String

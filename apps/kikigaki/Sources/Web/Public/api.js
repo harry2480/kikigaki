@@ -30,6 +30,7 @@
  *   noteStatusLabel: string, hasNote: boolean, isNoteOutdated: boolean,
  *   speakerStatus: Status | undefined, doubtStatus: Status | undefined, speakers: Speaker[], start: number, pauses: Pause[], photos: Photo[]}} Talk
  * @typedef {{talk: Talk, segments: Segment[], note: string | undefined}} TalkDetail
+ * @typedef {{questionId: number, talkId: number, text: string}} Answer 作っている途中の答え
  * @typedef {{segments: Segment[], talks: Talk[], removedTalks: number[], hasDigests: boolean, questionTalks: number[]}} Updates
  * @typedef {{id: number, heard: string, written: string, note: string}} Term
  * @typedef {{id: number, talkIds: number[], body: string | undefined, createdAt: string,
