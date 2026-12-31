@@ -353,6 +353,19 @@ struct DoubtWorkerTests {
     #expect(!fixture.log.messages.current.joined().contains("clawed"))
   }
 
+  @Test("講演名と、前の部分で見つけた誤りを渡す")
+  func passesTitleAndEarlierDoubts() async throws {
+    let fixture = try WorkerFixture()
+    let talk = try await fixture.makeTalk(["a <clawed", "clawed two"], spacing: 900)
+    fixture.model.doubts.withLock { $0 = ["clawed": ["Claude", "cloud"]] }
+    await fixture.doubtWorker().processAll()
+    let inputs = fixture.model.requests.current.map(\.input)
+    #expect(inputs.count == 2)
+    #expect(inputs.allSatisfy { $0.contains("<title>\(talk.name)</title>") })
+    #expect(!inputs[0].contains("clawed → Claude"))
+    #expect(inputs[1].contains("- clawed → Claude\n"))
+  }
+
   @Test("利用上限の間は、失敗に数えず順番待ちのまま残す")
   func waitsForUsageLimit() async throws {
     let fixture = try WorkerFixture()

@@ -142,10 +142,16 @@ enum Prompts {
     - candidates には、正しいと思う語句を、確かな順に3個まで挙げる。phrase とそのまま置き換えて、\
     文がつながる形にする。見当が付かなければ空にする
     - reason には、誤りと考えた理由を、日本語の短い1文で書く
-    - 挙げるのは、名前、専門用語、数字の誤りと、意味が通らない語句だけ。言いよどみ、句読点、\
-    言い回しの好みは挙げない
+    - 挙げるのは、別の語に聞き誤ったものだけ。名前、専門用語、数字の誤りと、意味が通らない語句が当たる
+    - 読めば同じ語だと分かるものは挙げない。カタカナと英字の違い（「クロードコード」と「Claude Code」）、\
+    大文字と小文字、空白の違いは誤りではない。言いよどみ、句読点、言い回しの好みも挙げない
     - 正しいと考えられる語句は挙げない。誤りが無ければ、空の配列を返す
+    - <title> は利用者が付けた講演名で、書き方は正しい。講演名にある名前と同じ語句は挙げない。\
+    同じ人や会社を指すのに書き方が違う名前は、講演名の書き方を候補にして挙げる
+    - どの書き方が正しいか分からない名前は、文の中で最も多い書き方を正しいとみなす
     - <terms> は正しい書き方の一覧。それと違う書き方の語句は、指定された書き方を候補にして挙げる
+    - <found> は、この講演の前の部分で見つけた誤りと候補。同じ誤りがあれば、同じ候補で必ず挙げる。\
+    候補になっている書き方は正しいとみなし、挙げない
     """
 
   static let doubtsSchema = """
@@ -156,12 +162,22 @@ enum Prompts {
     "additionalProperties":false}}},"required":["doubts"],"additionalProperties":false}
     """
 
-  static func doubtsInput(_ segments: [Segment], terms: [Term]) -> String {
+  /// `found` は、同じ講演の前の部分で見つけたもの。部分ごとに名前の書き方が食い違うのを防ぐ。
+  static func doubtsInput(
+    _ segments: [Segment], title: String, terms: [Term], found: [DoubtRules.Found]
+  ) -> String {
+    let known = found.filter { !$0.candidates.isEmpty }.map {
+      "- \(escape($0.phrase)) → \(escape($0.candidates[0]))"
+    }
     let lines = segments.map {
       #"<segment id="\#($0.id)">\#(escape($0.currentText ?? ""))</segment>"#
     }
     return """
+      <title>\(escape(title))</title>
       \(termList(terms))
+      <found>
+      \(known.joined(separator: "\n"))
+      </found>
       <segments>
       \(lines.joined(separator: "\n"))
       </segments>

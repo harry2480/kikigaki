@@ -115,8 +115,9 @@ public protocol DoubtRepository: Sendable {
   func claimNext(excluding: Set<Talk.ID>) async throws -> Talk?
   /// 「処理中」のものだけを変える。
   func setStatus(_ status: ProcessingStatus, talkID: Talk.ID) async throws
-  /// 見つけた所を加えて「完了」にする。前に見つけた所は、確かめた印ごと残す。
-  func complete(talkID: Talk.ID, doubts: [Doubt.Content]) async throws
+  /// まだ確かめていない所を、見つけた所に入れ替えて「完了」にし、印が変わった文の番号を返す。
+  /// 確かめ終えた所は残し、もう一度見つかっても加えない。
+  func complete(talkID: Talk.ID, doubts: [Doubt.Content]) async throws -> Set<Segment.ID>
   /// 終わった講演を順番待ちにする。すでに順番待ちか処理中なら `notAllowed` で失敗する。
   func request(talkID: Talk.ID) async throws
   func all(talkID: Talk.ID) async throws -> [Doubt]
