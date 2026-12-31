@@ -14,7 +14,12 @@ struct WorkLoop: Sendable {
     signal.yield()
   }
 
-  /// 取り消されるまで `work` を繰り返す。やり直しの時刻が来たことに気付けるよう、5秒ごとにも呼ぶ。
+  /// 今の仕事が終わったら `run` を終わらせる。
+  func finish() {
+    signal.finish()
+  }
+
+  /// 取り消されるか `finish` を呼ばれるまで `work` を繰り返す。やり直しの時刻が来たことに気付けるよう、5秒ごとにも呼ぶ。
   func run(
     isolation: isolated (any Actor)? = #isolation, _ work: () async -> Void
   ) async {

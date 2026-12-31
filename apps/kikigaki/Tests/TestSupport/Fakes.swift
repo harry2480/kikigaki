@@ -87,6 +87,9 @@ public func eventually(
 public final class FakeTranscriber: Transcriber {
   public let error = Locked<TranscriberError?>(nil)
   public let count = Locked(0)
+  /// trueの間は、文字起こしが終わらない。
+  public let isBlocked = Locked(false)
+  public let unloadCount = Locked(0)
   private let sentences: [String]
 
   public init(sentences: [String] = ["Hello, this is a talk."]) { self.sentences = sentences }
@@ -97,10 +100,11 @@ public final class FakeTranscriber: Transcriber {
       defer { value += 1 }
       return value
     }
+    while isBlocked.current { await Task.yield() }
     return sentences[index % sentences.count]
   }
 
-  public func unload() async {}
+  public func unload() async { unloadCount.withLock { $0 += 1 } }
 }
 
 /// 頼まれた形で返事をするClaudeの代わり。
