@@ -9,9 +9,9 @@
   /// 音を実際に鳴らして録る確認。音の装置があり、鳴らしてよいときだけ、環境変数を渡して動かす。
   private let canPlay = ProcessInfo.processInfo.environment["KIKIGAKI_TEST_SOUND"] != nil
 
-  @Suite("実際の音", .enabled(if: canPlay), .serialized)
+  @Suite("実際の音", .enabled(if: canPlay), .serialized, .timeLimit(.minutes(1)))
   struct WindowsSoundTests {
-    /// 高さで、どちらのプログラムの音かを聞き分ける。
+    /// 高さで、どちらのプログラムの音かを聞き分ける。鳴らす大きさは約0.24。
     private static let chosenPitch = 440.0
     private static let otherPitch = 1_000.0
 
@@ -50,14 +50,15 @@
         other.stop()
       }
       _ = try await source { $0.id == "python.exe" }
+      _ = try await source { $0.id == "powershell.exe" }
       let capture = WindowsCapture()
       let sources = capture.sources()
       for source in [sources.first(where: \.isMicrophone), sources.last] {
         let events = try await capture.start(source: #require(source))
         let samples = await Self.collect(events, seconds: 3)
         await capture.stop()
-        #expect(Self.level(samples, Self.chosenPitch) > 0.005)
-        #expect(Self.level(samples, Self.otherPitch) > 0.005)
+        #expect(Self.level(samples, Self.chosenPitch) > 0.15)
+        #expect(Self.level(samples, Self.otherPitch) > 0.15)
       }
     }
 
@@ -69,14 +70,16 @@
         chosen.stop()
         other.stop()
       }
+      _ = try await source { $0.id == "powershell.exe" }
       let app = try await source { $0.id == "python.exe" }
       #expect(app.kind == .app)
       #expect(app.name == "Python")
       let capture = WindowsCapture()
       let events = try await capture.start(source: app)
       let before = await Self.collect(events, seconds: 3)
-      #expect(Self.level(before, Self.chosenPitch) > 0.005)
-      #expect(Self.level(before, Self.otherPitch) < 0.0005)
+      // 途切れると、同じ高さの音でも波がずれて小さく出る
+      #expect(Self.level(Array(before.suffix(32_000)), Self.chosenPitch) > 0.15)
+      #expect(Self.level(before, Self.otherPitch) < 0.005)
 
       chosen.stop()
       var didWait = false
@@ -91,8 +94,8 @@
 
       try chosen.start()
       let after = await Self.collect(events, seconds: 5)
-      #expect(Self.level(Array(after.suffix(32_000)), Self.chosenPitch) > 0.005)
-      #expect(Self.level(after, Self.otherPitch) < 0.0005)
+      #expect(Self.level(Array(after.suffix(32_000)), Self.chosenPitch) > 0.15)
+      #expect(Self.level(after, Self.otherPitch) < 0.005)
       await capture.stop()
     }
 
@@ -109,10 +112,12 @@
     private static func collect(
       _ events: AsyncStream<CaptureEvent>, seconds: Int
     ) async -> [Int16] {
+      // 届かなければ、足りないまま返して失敗させる
+      let deadline = Date().addingTimeInterval(Double(seconds) + 10)
       var samples: [Int16] = []
       for await event in events {
         if case .samples(let more) = event { samples += more }
-        if samples.count >= seconds * AudioPosition.sampleRate { break }
+        if samples.count >= seconds * AudioPosition.sampleRate || Date() > deadline { break }
       }
       return samples
     }
@@ -177,7 +182,6 @@
 
     func stop() {
       process?.terminate()
-      process?.waitUntilExit()
       process = nil
     }
   }

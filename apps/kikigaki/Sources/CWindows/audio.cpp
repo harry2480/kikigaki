@@ -8,18 +8,23 @@
 #include <mmdeviceapi.h>
 // 機器の名前の定義。mmdeviceapi.hの後に読む
 #include <functiondiscoverykeys_devpkey.h>
+#include <avrt.h>
 #include <mmreg.h>
 #include <objidl.h>
 #include <ks.h>
 #include <ksmedia.h>
 
 #include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <thread>
 #include <vector>
 
 #include "CWindows.h"
 #include "apps.h"
 #include "com.h"
 
+#pragma comment(lib, "avrt.lib")
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "mmdevapi.lib")
 
@@ -148,18 +153,37 @@ struct kk_capture {
   DWORD process = 0;
   int channels = 0;
   bool isLoopback = false;
+  int64_t checkedAt = 0;
+  /// アプリの音は、Windowsが0.03秒ぶんしかためない。合図のたびに、専用のスレッドですぐに受け取る。
+  std::thread receiver;
+  HANDLE arrival = nullptr;
+  std::atomic<bool> isClosing{false};
+  /// 次の4つには、lockを通して触れる。
+  std::mutex lock;
   /// 次に届くはずの音の時刻。
   int64_t expected = 0;
   int64_t receivedAt = 0;
-  int64_t checkedAt = 0;
   std::vector<float> ready;
+  int32_t receiverStatus = KK_OK;
+  /// 使えなくなったら、その理由。
+  int32_t ending = KK_OK;
 
   HRESULT open(const char *id);
   HRESULT openApp(const char *name);
   HRESULT start(WAVEFORMATEX *format);
   bool isReplaced();
+  void keepReceiving();
   int32_t receive();
+  int32_t update();
   void fill(int64_t until);
+
+  ~kk_capture() {
+    isClosing = true;
+    if (arrival) SetEvent(arrival);
+    if (receiver.joinable()) receiver.join();
+    if (client.get()) client->Stop();
+    if (arrival) CloseHandle(arrival);
+  }
 };
 
 HRESULT kk_capture::open(const char *id) {
@@ -220,15 +244,37 @@ HRESULT kk_capture::start(WAVEFORMATEX *format) {
   format->nAvgBytesPerSec = sampleRate * format->nBlockAlign;
   DWORD flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
   if (isLoopback) flags |= AUDCLNT_STREAMFLAGS_LOOPBACK;
+  if (!app.empty()) flags |= AUDCLNT_STREAMFLAGS_EVENTCALLBACK;
   // 読むのが遅れても音を落とさないよう、2秒ぶんをためさせる
   HRESULT status =
       client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2 * second, 0, format, nullptr);
   if (FAILED(status)) return status;
   status = client->GetService(__uuidof(IAudioCaptureClient), reader.raw());
   if (FAILED(status)) return status;
-  status = client->Start();
   expected = receivedAt = checkedAt = now();
-  return status;
+  if (!app.empty()) {
+    arrival = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    status = client->SetEventHandle(arrival);
+    if (FAILED(status)) return status;
+    receiver = std::thread([this] { keepReceiving(); });
+  }
+  return client->Start();
+}
+
+/// 閉じるまで、合図のたびに受け取る。ほかの処理が混んでいても遅れないよう、音のための優先度で動かす。
+void kk_capture::keepReceiving() {
+  Apartment apartment;
+  DWORD task = 0;
+  HANDLE priority = AvSetMmThreadCharacteristicsW(L"Audio", &task);
+  while (!isClosing) {
+    WaitForSingleObject(arrival, 200);
+    int32_t status = receive();
+    if (status == KK_OK) continue;
+    std::lock_guard<std::mutex> guard(lock);
+    receiverStatus = status;
+    break;
+  }
+  if (priority) AvRevertMmThreadCharacteristics(priority);
 }
 
 /// 録り直すべきか。いつもの出力先が変わったとき(イヤホンをつないだときなど)と、
@@ -249,6 +295,7 @@ void kk_capture::fill(int64_t until) {
 
 /// Windowsがためている音を、すべて `ready` に移す。
 int32_t kk_capture::receive() {
+  std::lock_guard<std::mutex> guard(lock);
   while (true) {
     UINT32 waiting = 0;
     HRESULT status = reader->GetNextPacketSize(&waiting);
@@ -280,10 +327,20 @@ int32_t kk_capture::receive() {
     status = reader->ReleaseBuffer(frames);
     if (FAILED(status)) return code(status);
   }
+  return KK_OK;
+}
 
+/// 届いた音を `ready` に移し、使い続けられるかを確かめる。
+int32_t kk_capture::update() {
+  int32_t status = app.empty() ? receive() : KK_OK;
+  if (status != KK_OK) return status;
   int64_t time = now();
   if (isLoopback) {
-    if (expected + second / 5 < time) fill(time - second / 10);
+    {
+      std::lock_guard<std::mutex> guard(lock);
+      if (receiverStatus != KK_OK) return receiverStatus;
+      if (expected + second / 5 < time) fill(time - second / 10);
+    }
     if (checkedAt + second < time) {
       checkedAt = time;
       if (isReplaced()) return KK_LOST;
@@ -340,17 +397,17 @@ int32_t kk_capture_open_app(const char *name, kk_capture **capture) {
 }
 
 int32_t kk_capture_read(kk_capture *capture, float *samples, int32_t capacity) {
-  int32_t status = capture->receive();
+  if (capture->ending == KK_OK) capture->ending = capture->update();
+  // 受け取り続けると、残りを渡し終わらず、使えなくなったことが伝わらない
+  if (capture->ending != KK_OK) capture->isClosing = true;
+  std::lock_guard<std::mutex> guard(capture->lock);
   auto &ready = capture->ready;
   size_t count = std::min(ready.size(), static_cast<size_t>(capacity));
   // 使えなくなる前に届いていた音は、先に渡す
-  if (count == 0) return status;
+  if (count == 0) return capture->ending;
   std::copy_n(ready.begin(), count, samples);
   ready.erase(ready.begin(), ready.begin() + count);
   return static_cast<int32_t>(count);
 }
 
-void kk_capture_close(kk_capture *capture) {
-  if (capture->client.get()) capture->client->Stop();
-  delete capture;
-}
+void kk_capture_close(kk_capture *capture) { delete capture; }
