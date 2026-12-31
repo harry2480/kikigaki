@@ -5,8 +5,11 @@ import Hummingbird
 /// 1つの画面へ、変化を送り続ける。
 ///
 /// 0.5秒ごとに自分から読みに行くため、画面が遅くても録音や文字起こしは待たない。
+/// 書きかけの文が変わったときだけは、次の回を待たずに送る。
 struct EventStream {
   static let interval = Duration.milliseconds(500)
+  /// 書きかけの文が変わったかを調べる間隔。
+  static let draftInterval = Duration.milliseconds(50)
   /// 変化が無いときも、この回数ごとに送り、切れた接続に気付く。
   static let heartbeat = 30
 
@@ -26,6 +29,7 @@ struct EventStream {
         cursor = result.cursor
         output += result.output
       }
+      let draft = service.latestDraft
       let live = LiveResponse(await service.live())
       if live != lastLive {
         lastLive = live
@@ -37,7 +41,10 @@ struct EventStream {
         output = ":\n\n"
       }
       if !output.isEmpty { try await writer.write(ByteBuffer(string: output)) }
-      try await Task.sleep(for: Self.interval)
+      let next = ContinuousClock.now + Self.interval
+      while ContinuousClock.now < next, service.latestDraft == draft {
+        try await Task.sleep(for: Self.draftInterval)
+      }
     }
     try await writer.finish(nil)
   }
