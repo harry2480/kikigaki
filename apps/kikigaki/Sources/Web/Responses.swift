@@ -369,3 +369,16 @@ struct DigestResponse: Encodable {
     statusLabel = digest.status.label
   }
 }
+
+/// YouTubeから受け取るプログラムの様子。
+struct VideoToolResponse: Encodable {
+  let version: String?
+  let isUpdating: Bool
+  let problem: String?
+
+  init(_ tool: VideoTool) {
+    version = tool.version
+    isUpdating = tool.isUpdating
+    problem = tool.problem
+  }
+}

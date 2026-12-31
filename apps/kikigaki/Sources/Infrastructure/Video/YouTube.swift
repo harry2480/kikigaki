@@ -140,6 +140,64 @@ public struct YouTube: VideoSite {
     try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
   }
 
+  public func version() async throws -> String {
+    guard let ytDlp = findPrograms().ytDlp else { throw VideoSiteError.notInstalled("yt-dlp") }
+    let result = try await ProcessRunner.run(
+      ytDlp, arguments: ["--ignore-config", "--version"],
+      environment: ExecutableFinder.environment(),
+      directory: FileManager.default.temporaryDirectory, timeout: 30)
+    let version = String(decoding: result.output, as: UTF8.self)
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    guard result.exitCode == 0, !version.isEmpty else { throw VideoSiteError.unavailable }
+    return version
+  }
+
+  /// 更新に使うプログラム。
+  struct Updater: Equatable {
+    let program: URL
+    let arguments: [String]
+    /// 利用者がターミナルで行うときの書き方。
+    let command: String
+    /// 新しくするものが無いときの、0ではない終わり方。
+    var upToDateCode: Int32?
+  }
+
+  /// 入れたときと同じ方法で更新する。違う方法で置き換えると、元の管理から外れてしまう。
+  static func updater(for ytDlp: URL) -> Updater {
+    let place = ytDlp.resolvingSymlinksInPath().path
+    if let cellar = place.range(of: "/Cellar/yt-dlp/") {
+      return Updater(
+        program: URL(fileURLWithPath: place[..<cellar.lowerBound] + "/bin/brew"),
+        arguments: ["upgrade", "--formula", "yt-dlp"], command: "brew upgrade yt-dlp")
+    }
+    if "\(ytDlp.path) \(place)".contains("WinGet") {
+      return Updater(
+        program: ExecutableFinder.home.appendingPathComponent(
+          "AppData/Local/Microsoft/WindowsApps/winget.exe"),
+        arguments: [
+          "upgrade", "--id", "yt-dlp.yt-dlp", "--exact", "--source", "winget",
+          "--disable-interactivity",
+        ], command: "winget upgrade yt-dlp.yt-dlp",
+        upToDateCode: Int32(bitPattern: 0x8A15_002B))
+    }
+    // 1つのファイルで配られている版は、自分で新しくなれる。pipなどで入れた版は失敗する
+    return Updater(
+      program: ytDlp, arguments: ["--ignore-config", "--update"], command: "yt-dlp -U")
+  }
+
+  public func update() async throws {
+    guard let ytDlp = findPrograms().ytDlp else { throw VideoSiteError.notInstalled("yt-dlp") }
+    let updater = Self.updater(for: ytDlp)
+    // 途中で止めると壊れることがあるため、長く待つ
+    let result = try? await ProcessRunner.run(
+      updater.program, arguments: updater.arguments,
+      environment: ExecutableFinder.environment(),
+      directory: FileManager.default.temporaryDirectory, timeout: 3_600)
+    guard let result, !result.isTimedOut,
+      result.exitCode == 0 || result.exitCode == updater.upToDateCode
+    else { throw VideoSiteError.notUpdated(updater.command) }
+  }
+
   private func run(
     _ arguments: [String], _ link: VideoLink, timeout: TimeInterval,
     onOutput: (@Sendable (Data) -> Void)? = nil

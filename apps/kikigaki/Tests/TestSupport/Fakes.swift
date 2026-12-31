@@ -88,6 +88,20 @@ public final class FakeVideoSite: VideoSite {
     return file
   }
 
+  public let versions = Locked(["2026.01.01"])
+  public let updateError = Locked<VideoSiteError?>(nil)
+
+  public func version() async throws -> String {
+    guard let version = versions.current.last else { throw VideoSiteError.notInstalled("yt-dlp") }
+    return version
+  }
+
+  public func update() async throws {
+    while isHeld.current { try await Task.sleep(for: .milliseconds(10)) }
+    if let error = updateError.current { throw error }
+    versions.withLock { $0.append("2026.02.02") }
+  }
+
   public func discard(_ file: URL) { discarded.withLock { $0.append(file) } }
 }
 

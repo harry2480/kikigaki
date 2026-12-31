@@ -50,6 +50,7 @@ import {
 } from '../../Sources/Web/Public/lib/sources.js';
 import { speakerChange, speakerMessage } from '../../Sources/Web/Public/lib/speakers.js';
 import { byDay, deleteMessage, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
+import { toolText } from '../../Sources/Web/Public/lib/video.js';
 
 test('時間の表し方', () => {
 	assert.equal(clock(3723.9), '01:02:03');
@@ -566,4 +567,12 @@ test('音声の準備の割合は、3つの段階を通して増える', () => {
 	});
 	assert.equal(preparationProgress('downloading', 45).done, 45);
 	assert.equal(preparationProgress('cutting', 100).done, 300);
+});
+
+test('yt-dlpの版と、更新の結果を伝える', () => {
+	assert.match(toolText({ version: '1' }), /^yt-dlp 1。/);
+	assert.match(toolText({ version: '1' }, '1'), /すでに最新/);
+	assert.match(toolText({ version: '2' }, '1'), /2に更新しました/);
+	assert.equal(toolText({ version: '1', problem: '失敗' }, '1'), '失敗');
+	assert.match(toolText({}), /入っていません/);
 });

@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import {
+	actionButton,
 	actionForm,
 	closeButton,
 	element,
@@ -10,6 +11,7 @@ import {
 	textField,
 } from '../dom.js';
 import { host } from '../lib/host.js';
+import { toolText } from '../lib/video.js';
 
 /** YouTubeのURLから、動画を取り込むか、配信を録音する。 @param {import("../api.js").State} state */
 export function openVideo(state) {
@@ -46,6 +48,48 @@ export function openVideo(state) {
 			{ className: 'hint' },
 			'自分が使ってよい動画か、YouTubeの利用規約と、動画の権利を持つ人の決まりを確かめてください。',
 		),
+		toolUpdate(),
 	);
 	url.focus();
+}
+
+/** yt-dlpの版と、更新するボタン。YouTubeが変わると、更新するまで動かなくなることがある。 */
+function toolUpdate() {
+	const text = element('p', { className: 'hint', role: 'status' }, 'yt-dlpの版を調べています');
+	const update = actionButton('yt-dlpを更新', async () => {
+		const before = (await api.videoTool()).version;
+		await api.updateVideoTool();
+		text.textContent = 'yt-dlpを更新しています。数分かかることがあります。閉じても続きます';
+		show(await finished(), before);
+	});
+	update.hidden = true;
+	const node = element('div', { className: 'tool' }, text, update);
+
+	/** @param {Awaited<ReturnType<typeof api.videoTool>>} tool @param {string} [before] */
+	function show(tool, before) {
+		text.textContent = toolText(tool, before);
+		update.hidden = tool.version === undefined;
+	}
+
+	/** 更新が終わるまで待つ。シートを閉じたら、調べるのをやめる。 */
+	async function finished() {
+		let tool = await api.videoTool();
+		while (tool.isUpdating && node.isConnected) {
+			await new Promise((resolve) => setTimeout(resolve, 1000));
+			tool = await api.videoTool();
+		}
+		return tool;
+	}
+
+	// 開き直したときに更新の途中なら、終わるまで待つ
+	api
+		.videoTool()
+		.then(async (tool) => {
+			if (tool.isUpdating) text.textContent = 'yt-dlpを更新しています';
+			show(tool.isUpdating ? await finished() : tool);
+		})
+		.catch(() => {
+			text.textContent = 'yt-dlpの版を調べられません';
+		});
+	return node;
 }
