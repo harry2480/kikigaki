@@ -173,6 +173,12 @@ public struct AppDatabase: Sendable {
         t.add(column: "isStopped", .boolean).notNull().defaults(to: false)
       }
     }
+    migrator.registerMigration("v8") { db in
+      try db.alter(table: "questions") { t in
+        // 候補をJSONの配列で持つ
+        t.add(column: "suggestions", .text).notNull().defaults(to: "[]")
+      }
+    }
     return migrator
   }
 }

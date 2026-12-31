@@ -9,18 +9,21 @@ public struct Question: Identifiable, Equatable, Sendable {
   public let answer: String?
   /// 途中で止めた答えか。1文字もできていなければ、`answer` はnil。
   public let isStopped: Bool
+  /// 続けて聞けそうな質問の候補。
+  public let suggestions: [String]
   public let createdAt: Date
   public let status: ProcessingStatus
 
   public init(
     id: Int64, talkID: Talk.ID, text: String, answer: String?, isStopped: Bool = false,
-    createdAt: Date, status: ProcessingStatus
+    suggestions: [String] = [], createdAt: Date, status: ProcessingStatus
   ) {
     self.id = id
     self.talkID = talkID
     self.text = text
     self.answer = answer
     self.isStopped = isStopped
+    self.suggestions = suggestions
     self.createdAt = createdAt
     self.status = status
   }

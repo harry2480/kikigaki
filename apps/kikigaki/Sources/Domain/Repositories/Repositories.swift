@@ -198,7 +198,7 @@ public protocol QuestionRepository: Sendable {
   /// 「処理中」のものだけを変える。止められていれば何もしない。
   func setStatus(_ status: ProcessingStatus, id: Question.ID) async throws
   /// 「処理中」のものだけに答えを入れる。止められていれば何もしない。
-  func complete(_ id: Question.ID, answer: String) async throws
+  func complete(_ id: Question.ID, answer: String, suggestions: [String]) async throws
   func retryFailed(talkID: Talk.ID) async throws
   /// 答えるのをやめ、できた所までを答えにする。答え直していたときは、前の答えに戻す。
   /// 答え終わっていればnil。

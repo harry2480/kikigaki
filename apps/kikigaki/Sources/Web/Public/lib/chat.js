@@ -18,6 +18,16 @@ export function isSend(event, isTouch) {
 export const isUnfinished = ({ status }) => status === 'pending' || status === 'processing';
 
 /**
+ * 続けて聞けそうな質問の候補。最後の質問に答え終わっているときだけ出す。
+ * @param {Pick<import("../api.js").Question, "status" | "isStopped" | "suggestions">[]} questions 古い順
+ * @returns {string[]}
+ */
+export function smartReplies(questions) {
+	const last = questions.at(-1);
+	return last?.status === 'done' && !last.isStopped ? last.suggestions : [];
+}
+
+/**
  * 止めるボタンで止める質問。答えている途中のものが先で、次が順番を待つ一番古いもの。
  * @template {Pick<import("../api.js").Question, "status">} T
  * @param {T[]} questions 古い順

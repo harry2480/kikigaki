@@ -1,6 +1,6 @@
 import { api } from '../api.js';
 import { actionButton, confirmSheet, copyText, element, run, showError } from '../dom.js';
-import { isSend, isUnfinished, stoppable } from '../lib/chat.js';
+import { isSend, isUnfinished, smartReplies, stoppable } from '../lib/chat.js';
 import { segmentHash, withoutCitationIds, withoutOpenCitation } from '../lib/cite.js';
 import { isAtBottom } from '../lib/lines.js';
 import { markdown } from '../markdown-view.js';
@@ -41,6 +41,15 @@ export function questionsView(talkId, jump) {
 		title: '答えを止める',
 		hidden: true,
 	});
+	/** 続けて聞けそうな質問。押すと、そのまま送る。 */
+	const replies = element('div', {
+		className: 'replies',
+		role: 'group',
+		'aria-label': '続きの質問の候補',
+		hidden: true,
+	});
+	/** 今出している候補。 */
+	let shownReplies = '';
 	const clear = actionButton('履歴をクリア', async () =>
 		confirmSheet(
 			'質問の履歴をクリアしますか',
@@ -260,7 +269,20 @@ export function questionsView(talkId, jump) {
 			);
 		}
 		showButtons();
+		showReplies();
 		follow();
+	}
+
+	function showReplies() {
+		const texts = smartReplies(questions);
+		const shown = JSON.stringify(texts);
+		if (shown === shownReplies) return;
+		shownReplies = shown;
+		// 押したボタンが消えても、続けて打てるようにする
+		const hadFocus = replies.contains(document.activeElement);
+		replies.hidden = texts.length === 0;
+		replies.replaceChildren(...texts.map((text) => actionButton(text, () => add(text), 'reply')));
+		if (hadFocus && !touch.matches) input.focus();
 	}
 
 	async function load() {
@@ -303,17 +325,22 @@ export function questionsView(talkId, jump) {
 		if (hadFocus && !touch.matches) input.focus();
 	}
 
+	/** 質問を送って、一番下に加える。 @param {string} text */
+	async function add(text) {
+		isFollowing = true;
+		const created = await api.ask(talkId, text);
+		if (isClosed) return;
+		if (!questions.some(({ id }) => id === created.id)) questions = [...questions, created];
+		show();
+	}
+
 	async function ask() {
 		const text = input.value.trim();
 		if (text === '') return;
 		input.value = '';
 		fit();
-		isFollowing = true;
 		try {
-			const created = await api.ask(talkId, text);
-			if (isClosed) return;
-			if (!questions.some(({ id }) => id === created.id)) questions = [...questions, created];
-			show();
+			await add(text);
 		} catch (error) {
 			// 送れなかった質問は、打ち直さなくてよいように戻す
 			if (input.value === '') input.value = text;
@@ -339,7 +366,7 @@ export function questionsView(talkId, jump) {
 
 	const view = {
 		hasFailed: false,
-		node: element('section', { className: 'questions', 'aria-label': '質問' }, list, form),
+		node: element('section', { className: 'questions', 'aria-label': '質問' }, list, replies, form),
 		reload,
 		/** このタブを開いた。 */
 		opened: () => {

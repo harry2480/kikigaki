@@ -25,7 +25,7 @@
  * @typedef {{number: number, name: string, displayName: string}} Speaker
  * @typedef {{id: string, name: string, kind: 'builtInMicrophone' | 'microphone' | 'app' | 'system' | 'broadcast' | 'broadcastFromStart'}} AudioSource
  * @typedef {{id: number, text: string, answer: string | undefined, isStopped: boolean,
- *   createdAt: string, status: Status}} Question
+ *   suggestions: string[], createdAt: string, status: Status}} Question
  * @typedef {{id: number, name: string, displayName: string, language: string,
  *   languageLabel: string, startedAt: string, seconds: number | undefined, noteStatus: Status | undefined,
  *   noteStatusLabel: string, hasNote: boolean, isNoteOutdated: boolean,

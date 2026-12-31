@@ -100,7 +100,7 @@ public actor QuestionWorker {
       }.suffix(Self.historyCount)
       let spoken = try await segments.all(talkID: question.talkID)
         .filter { $0.currentText?.isEmpty == false }
-      let answer = try await gate.respond(
+      let response = try await gate.respond(
         to: .init(
           model: .sonnet, instructions: Prompts.answer,
           input: Prompts.answerInput(
@@ -109,9 +109,13 @@ public actor QuestionWorker {
             terms: try await terms.all()),
           timeout: Self.timeout,
           onText: { [onDraft] text in
-            onDraft(.init(questionID: question.id, talkID: question.talkID, text: text))
+            onDraft(
+              .init(questionID: question.id, talkID: question.talkID, text: AnswerText.shown(text)))
           }))
-      try await questions.complete(question.id, answer: answer)
+      let result = AnswerText(response)
+      guard !result.answer.isEmpty else { throw LanguageModelError.failed("答えが空です") }
+      try await questions.complete(
+        question.id, answer: result.answer, suggestions: result.suggestions)
       retries.clear(question.id)
       return true
     } catch  where Task.isCancelled || running.isDiscarded(question.talkID) {

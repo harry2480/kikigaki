@@ -1,7 +1,7 @@
 // 画面の、DOMに触れない規則のテスト。pnpm test:web で動かす。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isSend, stoppable } from '../../Sources/Web/Public/lib/chat.js';
+import { isSend, smartReplies, stoppable } from '../../Sources/Web/Public/lib/chat.js';
 import {
 	citations,
 	segmentHash,
@@ -59,6 +59,14 @@ test('止める質問は、答えている途中のものが先', () => {
 	assert.equal(stoppable(waiting)?.id, 2);
 	assert.equal(stoppable([...waiting, question(4, 'processing')])?.id, 4);
 	assert.equal(stoppable([question(1, 'done'), question(2, 'failed')]), undefined);
+});
+
+test('続きの質問の候補は、最後の質問に答え終わってから出す', () => {
+	const done = { status: /** @type {const} */ ('done'), isStopped: false, suggestions: ['次は?'] };
+	assert.deepEqual(smartReplies([]), []);
+	assert.deepEqual(smartReplies([done]), ['次は?']);
+	assert.deepEqual(smartReplies([{ ...done, isStopped: true }]), []);
+	assert.deepEqual(smartReplies([done, { ...done, status: 'pending' }]), []);
 });
 
 test('コピーする答えから、文の番号を除く', () => {

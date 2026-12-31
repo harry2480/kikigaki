@@ -210,7 +210,8 @@ struct ExtrasTests {
       }
       #expect(isAnswered)
       let listed = try await client.send(.get, path).json as? [[String: Any]]
-      #expect(listed?.first?["answer"] as? String != nil)
+      #expect(listed?.first?["answer"] as? String == "答えの途中と、終わり")
+      #expect(listed?.first?["suggestions"] as? [String] == ["次の質問?"])
       let request = try #require(
         fixture.model.requests.current.first { $0.input.contains("要点は?") })
       #expect(request.input.contains("Hello ＜b＞world"))

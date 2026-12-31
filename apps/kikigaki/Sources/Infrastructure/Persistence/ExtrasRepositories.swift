@@ -40,14 +40,15 @@ struct GRDBQuestionRepository: QuestionRepository {
     }
   }
 
-  func complete(_ id: Question.ID, answer: String) async throws {
+  func complete(_ id: Question.ID, answer: String, suggestions: [String]) async throws {
+    let json = String(decoding: try JSONEncoder().encode(suggestions), as: UTF8.self)
     try await writer.write { db in
       try db.execute(
         sql: """
-          UPDATE questions SET status = 'done', answer = ?, isStopped = 0
+          UPDATE questions SET status = 'done', answer = ?, suggestions = ?, isStopped = 0
           WHERE id = ? AND status = 'processing'
           """,
-        arguments: [answer, id])
+        arguments: [answer, json, id])
     }
   }
 
@@ -73,7 +74,8 @@ struct GRDBQuestionRepository: QuestionRepository {
   func rewrite(_ id: Question.ID, text: String) async throws -> Question? {
     try await change(
       """
-      UPDATE questions SET status = 'pending', text = ?, answer = NULL, isStopped = 0
+      UPDATE questions SET status = 'pending', text = ?, answer = NULL, suggestions = '[]',
+        isStopped = 0
       WHERE id = ? AND status IN ('done', 'failed') AND NOT EXISTS (
         SELECT 1 FROM questions AS later
         WHERE later.talkId = questions.talkId AND later.id > questions.id)
@@ -122,7 +124,10 @@ extension Question {
   fileprivate init(row: Row) throws {
     self.init(
       id: row["id"], talkID: row["talkId"], text: row["text"], answer: row["answer"],
-      isStopped: row["isStopped"], createdAt: row["createdAt"],
+      isStopped: row["isStopped"],
+      suggestions: try JSONDecoder().decode(
+        [String].self, from: Data((row["suggestions"] as String).utf8)),
+      createdAt: row["createdAt"],
       status: try decode(row["status"], ProcessingStatus.self))
   }
 }
