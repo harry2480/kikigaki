@@ -1,0 +1,184 @@
+import Domain
+import Foundation
+import TestSupport
+import Testing
+
+@testable import Infrastructure
+
+@Suite("YouTubeの受け取り")
+struct YouTubeTests {
+  private let directory: TemporaryDirectory
+  private let link: VideoLink
+
+  init() throws {
+    directory = try TemporaryDirectory()
+    link = try #require(VideoLink(id: "abcDEF_-123"))
+  }
+
+  /// yt-dlpとffmpegの代わりに動くシェルスクリプト。
+  private func youTube(ytDlp: String, ffmpeg: String = "exit 1") throws -> YouTube {
+    func script(_ name: String, _ body: String) throws -> URL {
+      let url = directory.url.appendingPathComponent(name)
+      try Data("#!/bin/sh\n\(body)\n".utf8).write(to: url)
+      try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+      return url
+    }
+    let programs = YouTube.Programs(
+      ytDlp: try script("yt-dlp", ytDlp), ffmpeg: try script("ffmpeg", ffmpeg))
+    return YouTube(folder: directory.url.appendingPathComponent("videos")) { programs }
+  }
+
+  @Test("動画、配信中、これからの配信を見分け、時刻は配信の始まりを先に使う")
+  func listing() throws {
+    func read(_ json: String) -> YouTube.Listing? { YouTube.listing(Data(json.utf8)) }
+    let live = try #require(
+      read(
+        #"{"title":"配信","live_status":"is_live","release_timestamp":20,"timestamp":10,"url":"https://manifest.googlevideo.com/a.m3u8"}"#
+      ))
+    #expect(live.video.state == .live)
+    #expect(live.video.startedAt == Date(timeIntervalSince1970: 20))
+    #expect(live.sound?.host == "manifest.googlevideo.com")
+    #expect(read(#"{"title":"x","live_status":"is_upcoming"}"#)?.video.state == .upcoming)
+    for status in ["not_live", "was_live", "post_live"] {
+      let ended = read(#"{"title":"x","live_status":"\#(status)","duration":19}"#)
+      #expect(ended?.video.state == .finished)
+      #expect(ended?.video.seconds == 19)
+    }
+    #expect(read("ERROR") == nil)
+  }
+
+  @Test("音の場所は、YouTubeのhttpsだけを使う")
+  func soundURL() {
+    #expect(YouTube.soundURL("https://rr1.googlevideo.com/x") != nil)
+    for text in [
+      "http://rr1.googlevideo.com/x", "file:///etc/passwd", "https://evilgooglevideo.com/x",
+      "https://googlevideo.com.example.com/x", "concat:a|b",
+    ] {
+      #expect(YouTube.soundURL(text) == nil)
+    }
+  }
+
+  @Test("進み具合を読む。大きさが分からない間は知らせない")
+  func progress() {
+    #expect(YouTube.progress("KIKIGAKI 50 200") == 0.25)
+    #expect(YouTube.progress("KIKIGAKI 50 200.0") == 0.25)
+    #expect(YouTube.progress("KIKIGAKI 50 NA") == nil)
+    #expect(YouTube.progress("[download] 50 200") == nil)
+  }
+
+  @Test("音のファイルを受け取り、使い終わると何も残さない", .enabled(if: canRunShellScripts))
+  func downloads() async throws {
+    // 「-o」の次の引数に、決まった名前で書く
+    let site = try youTube(
+      ytDlp: """
+        printf '%s\\n' "$@" > "\(directory.path("arguments"))"
+        while [ "$1" != "-o" ]; do shift; done
+        echo 'KIKIGAKI 1 4'
+        printf sound > "$(dirname "$2")/sound.m4a"
+        echo 'KIKIGAKI 4 4'
+        """)
+    let seen = Locked<[Double?]>([])
+    let file = try await site.download(link) { part in seen.withLock { $0.append(part) } }
+    #expect(try Data(contentsOf: file) == Data("sound".utf8))
+    #expect(file.pathExtension == "m4a")
+    #expect(seen.current == [0.25, 1])
+    let arguments = try String(contentsOfFile: directory.path("arguments"), encoding: .utf8)
+      .split(separator: "\n").map(String.init)
+    #expect(arguments.first == "--ignore-config")
+    #expect(Array(arguments.suffix(2)) == ["--", link.url])
+    site.discard(file)
+    #expect(try leftovers().isEmpty)
+
+    let broken = try youTube(ytDlp: "exit 1")
+    await #expect(throws: VideoSiteError.unavailable) {
+      try await broken.download(link) { _ in }
+    }
+    #expect(try leftovers().isEmpty)
+    let missing = YouTube { .init(ytDlp: nil, ffmpeg: nil) }
+    await #expect(throws: VideoSiteError.notInstalled("yt-dlp")) { try await missing.find(link) }
+  }
+
+  @Test("受け取りをやめると、すぐに終わる", .enabled(if: canRunShellScripts))
+  func cancels() async throws {
+    let site = try youTube(ytDlp: "exec sleep 30")
+    let task = Task { try await site.download(link) { _ in } }
+    try await Task.sleep(for: .milliseconds(300))
+    let start = ContinuousClock.now
+    task.cancel()
+    await #expect(throws: (any Error).self) { try await task.value }
+    #expect(ContinuousClock.now - start < .seconds(5))
+    #expect(try leftovers().isEmpty)
+  }
+
+  private func leftovers() throws -> [String] {
+    try FileManager.default.contentsOfDirectory(
+      atPath: directory.url.appendingPathComponent("videos").path)
+  }
+
+  @Test("配信が切れるとつなぎ直し、終わったと2回分かってから終える", .enabled(if: canRunShellScripts))
+  func followsBroadcast() async throws {
+    // 1回目と2回目は配信中、3回目からは終わった配信
+    let site = try youTube(
+      ytDlp: """
+        echo x >> "\(directory.path("looks"))"
+        if [ "$(wc -l < "\(directory.path("looks"))")" -le 2 ]; then
+          echo '{"title":"x","live_status":"is_live","url":"https://a.googlevideo.com/x"}'
+        else
+          echo '{"title":"x","live_status":"was_live"}'
+        fi
+        """,
+      ffmpeg: "printf '\\001\\000\\002'; sleep 0.1; printf '\\000'; exit 1")
+    let capture = BroadcastCapture(base: FakeCapture(), youTube: site, retrySeconds: 0.05)
+    let source = AudioSource(id: link.id, name: "配信", kind: .broadcast)
+    var samples: [Int16] = []
+    var last: CaptureEvent?
+    for await event in try await capture.start(source: source) {
+      if case .samples(let part) = event { samples += part }
+      last = event
+    }
+    #expect(samples == [1, 2, 1, 2])
+    guard case .ended = last else {
+      Issue.record("終わりが伝わらない")
+      return
+    }
+    let looks = try String(contentsOfFile: directory.path("looks"), encoding: .utf8)
+    #expect(looks.split(separator: "\n").count == 4)
+    await capture.stop()
+  }
+
+  @Test("配信の途中でも、停止はすぐに終わる。ほかの録音元はそのまま渡す", .enabled(if: canRunShellScripts))
+  func stopsBroadcast() async throws {
+    let site = try youTube(
+      ytDlp: #"echo '{"title":"x","live_status":"is_live","url":"https://a.googlevideo.com/x"}'"#,
+      ffmpeg: "echo $$ > \"\(directory.path("pid"))\"; printf ab; exec sleep 30")
+    let base = FakeCapture()
+    let capture = BroadcastCapture(base: base, youTube: site, retrySeconds: 0.05)
+    let stream = try await capture.start(
+      source: .init(id: link.id, name: "配信", kind: .broadcast))
+    #expect(try await eventually { FileManager.default.fileExists(atPath: directory.path("pid")) })
+    let start = ContinuousClock.now
+    await capture.stop()
+    for await _ in stream {}
+    #expect(ContinuousClock.now - start < .seconds(1))
+    #if !os(Windows)
+      let text = try String(contentsOfFile: directory.path("pid"), encoding: .utf8)
+      let pid = try #require(Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+      #expect(try await eventually { kill(pid, 0) != 0 })
+    #endif
+    #expect(base.startCount.current == 0)
+
+    _ = try await capture.start(source: FakeCapture.builtIn)
+    #expect(base.source.current == FakeCapture.builtIn)
+    await capture.stop()
+    #expect(base.stopCount.current == 1)
+  }
+
+  @Test("配信を読むffmpegには、手元のファイルを読ませない")
+  func ffmpegArguments() throws {
+    let sound = try #require(URL(string: "https://a.googlevideo.com/x"))
+    let arguments = BroadcastCapture.arguments(for: sound)
+    let allowed = try #require(arguments.firstIndex(of: "-protocol_whitelist"))
+    #expect(arguments[allowed + 1] == "https,tls,tcp,crypto")
+    #expect(try #require(arguments.firstIndex(of: "-i")) > allowed)
+  }
+}

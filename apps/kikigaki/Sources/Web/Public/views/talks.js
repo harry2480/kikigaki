@@ -19,6 +19,7 @@ import { openDelete } from './delete.js';
 import { isPreparingInSheet, openImport } from './import.js';
 import { openRename } from './rename.js';
 import { talkView } from './talk.js';
+import { openVideo } from './video.js';
 
 /** @typedef {import("../api.js").Talk} Talk */
 
@@ -63,6 +64,28 @@ export function talksView(state, picked, segmentId) {
 		if (!current) return;
 		const { text, done, total } = preparationProgress(current.step, current.percent);
 		preparation.show(text, done, total);
+	}
+
+	const video = element('p', { className: 'status', role: 'status', hidden: true });
+	const cancel = actionButton('受け取りをやめる', () => api.cancelVideo());
+	let shownVideo = '';
+	/** YouTubeからの取り込みの結果と、やめるボタン。 */
+	function showVideo() {
+		const { video: latest, preparation: current } = state.live;
+		cancel.hidden = current?.step !== 'downloading';
+		const { title, talkId, problem } = latest ?? {};
+		const hasResult = problem !== undefined || talks.some(({ id }) => id === talkId);
+		// 読み上げを繰り返さないよう、変わったときだけ描き直す
+		const key = JSON.stringify([hasResult, latest]);
+		if (key === shownVideo) return;
+		shownVideo = key;
+		video.hidden = !hasResult;
+		video.classList.toggle('bad', problem !== undefined);
+		video.replaceChildren(
+			problem === undefined
+				? element('a', { href: `#/talks/${talkId}` }, `「${title}」を取り込みました`)
+				: `「${title}」を取り込めませんでした。${problem}`,
+		);
 	}
 
 	/** @param {Talk} talk */
@@ -270,6 +293,7 @@ export function talksView(state, picked, segmentId) {
 		talks = latest;
 		isListLoaded = true;
 		showList();
+		showVideo();
 		showDigests(made);
 		if (wide.matches) showDetail();
 	}
@@ -312,9 +336,10 @@ export function talksView(state, picked, segmentId) {
 					'div',
 					{ className: 'list-tools' },
 					actionButton('音声や動画を取り込む', async () => openImport(state)),
+					actionButton('YouTubeから文字起こし', async () => openVideo(state)),
 					remove,
 				),
-				preparation.node,
+				element('div', { className: 'list-status' }, preparation.node, cancel, video),
 				list,
 				digests,
 			),
@@ -332,6 +357,7 @@ export function talksView(state, picked, segmentId) {
 	if (segmentId !== undefined) detail?.view.select?.(segmentId);
 	loadList();
 	showPreparation();
+	showVideo();
 
 	return {
 		node,
@@ -339,6 +365,7 @@ export function talksView(state, picked, segmentId) {
 			detail?.view.live?.(live);
 			for (const refresh of refreshRows) refresh();
 			showPreparation();
+			showVideo();
 		},
 		select: (id, spoken) => {
 			picked = id;

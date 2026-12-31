@@ -1,0 +1,76 @@
+import Domain
+import Foundation
+
+/// URLから始めたこと。
+public enum VideoStart: String, Sendable, Codable {
+  /// 配信中なので、録音を始めた。
+  case recording
+  /// 終わった動画なので、裏で取り込みを始めた。
+  case importing
+}
+
+/// 一番新しい、動画の取り込み。
+public struct VideoImport: Equatable, Sendable {
+  public enum State: Equatable, Sendable {
+    case running
+    case done(Talk.ID)
+    case failed(String)
+  }
+
+  public let title: String
+  public var state: State
+}
+
+// YouTubeの動画と配信。
+extension KikigakiService {
+  /// 配信中なら今からの音を録音し、終わったものなら裏で取り込む。
+  public func openVideo(_ url: String, _ info: TalkInfo) async throws -> VideoStart {
+    guard let link = VideoLink(url) else {
+      throw ServiceError.invalid("YouTubeの動画か配信のURLを入れてください")
+    }
+    try await checkCanPrepare()
+    let video = try await parts.videoSite.find(link)
+    let title = String(video.title.prefix(200))
+    let info = info.name.isEmpty ? TalkInfo(name: title, language: info.language) : info
+    switch video.state {
+    case .upcoming:
+      throw ServiceError.invalid("まだ始まっていない配信です。始まってから、もう一度入れてください")
+    case .live:
+      try await start(info, from: AudioSource(id: link.id, name: title, kind: .broadcast))
+      return .recording
+    case .finished:
+      // 調べている間に、ほかの準備や録音が始まっていることがある
+      try await checkCanPrepare()
+      try checkFreeSpace(for: 0)
+      isPreparing = true
+      board.preparation = .init(step: .downloading, fraction: nil)
+      board.video = .init(title: info.name, state: .running)
+      videoTask = Task { await self.importVideo(link, video, info) }
+      return .importing
+    }
+  }
+
+  /// 受け取っている途中の動画をやめる。形を変え始めた後は、最後まで行う。
+  public func cancelVideo() { videoTask?.cancel() }
+
+  private func importVideo(_ link: VideoLink, _ video: Video, _ info: TalkInfo) async {
+    defer { finishPreparing() }
+    let (board, site) = (board, parts.videoSite)
+    do {
+      let file = try await site.download(link) {
+        board.preparation = .init(step: .downloading, fraction: $0)
+      }
+      defer { site.discard(file) }
+      try Task.checkCancellation()
+      let endedAt = video.startedAt?.addingTimeInterval(video.seconds ?? 0) ?? parts.now()
+      let talk = try await addTalk([file], info, firstEndedAt: endedAt)
+      board.video?.state = .done(talk.id)
+    } catch  where Task.isCancelled {
+      board.video = nil
+    } catch {
+      parts.log.record("動画を取り込めない: \(describeWithoutContent(error))")
+      board.video?.state = .failed(
+        error is AudioImportError ? "音を読み取れませんでした" : "音を受け取れませんでした")
+    }
+  }
+}

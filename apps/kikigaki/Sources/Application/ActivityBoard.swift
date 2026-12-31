@@ -23,6 +23,7 @@ final class ActivityBoard: @unchecked Sendable {
   private var latestDraft: TranscriptDraft?
   private var latestAnswer: AnswerDraft?
   private var preparationProgress: PreparationProgress?
+  private var videoImport: VideoImport?
   private var databaseFailing = false
   private var transcriptionUnavailable = false
 
@@ -76,6 +77,12 @@ final class ActivityBoard: @unchecked Sendable {
   var preparation: PreparationProgress? {
     get { lock.withLock { preparationProgress } }
     set { lock.withLock { preparationProgress = newValue } }
+  }
+
+  /// 一番新しい、動画の取り込み。
+  var video: VideoImport? {
+    get { lock.withLock { videoImport } }
+    set { lock.withLock { videoImport = newValue } }
   }
 
   var isDatabaseFailing: Bool {

@@ -1,0 +1,130 @@
+import Domain
+import Foundation
+import TestSupport
+import Testing
+
+@testable import Application
+@testable import Infrastructure
+@testable import Web
+
+@Suite("YouTubeの動画と配信")
+struct VideoTests {
+  private let link = "https://youtu.be/abcDEF_-123"
+
+  private func open(_ client: Client, _ url: String, name: String = "") async throws -> Int {
+    let body = #"{"url":"\#(url)","name":"\#(name)","language":"en"}"#
+    return try await client.send(.post, "/api/videos", body).status.code
+  }
+
+  private func live(_ client: Client) async throws -> [String: Any] {
+    let state = try await client.send(.get, "/api/state").json as? [String: Any]
+    return try #require(state?["live"] as? [String: Any])
+  }
+
+  private func makeSound(_ fixture: WebFixture) throws -> URL {
+    let samples = Sound.voice(6) + Sound.silence(1) + Sound.voice(3)
+    let url = fixture.directory.url.appendingPathComponent("sound.wav")
+    try
+      (WAVHeader.make(dataBytes: samples.count * 2)
+      + samples.map(\.littleEndian).withUnsafeBytes { Data($0) }).write(to: url)
+    return url
+  }
+
+  @Test("終わった動画は裏で取り込み、公開した時刻と題名を使う")
+  func importsVideo() async throws {
+    let fixture = try WebFixture()
+    let file = try makeSound(fixture)
+    fixture.videoSite.file.withLock { $0 = file }
+    fixture.videoSite.isHeld.withLock { $0 = true }
+    try await fixture.run { client async throws -> Void in
+      #expect(try await open(client, link) == 200)
+      let running = try await live(client)
+      let preparation = running["preparation"] as? [String: Any]
+      #expect(preparation?["step"] as? String == "downloading")
+      #expect(
+        try await eventually {
+          let part = try await live(client)["preparation"] as? [String: Any]
+          return part?["percent"] as? Int == 40
+        })
+      // 受け取っている間は、もう1つ始められない
+      #expect(try await open(client, link) == 409)
+      fixture.videoSite.isHeld.withLock { $0 = false }
+      #expect(
+        try await eventually {
+          (try await live(client)["video"] as? [String: Any])?["talkId"] != nil
+        })
+      let talk = try #require(try await fixture.database.talks.all().first)
+      #expect(talk.name == "公開の講演")
+      #expect(talk.startedAt == Date(timeIntervalSince1970: 1_700_000_000))
+      #expect(talk.language == .english)
+      #expect(try await live(client)["preparation"] == nil)
+      #expect(try await eventually { fixture.videoSite.discarded.current == [file] })
+    }
+  }
+
+  @Test("取り込めなければ理由を残し、やめたときは残さない。その後は録音できる")
+  func failsAndCancels() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      #expect(try await open(client, link) == 200)
+      #expect(
+        try await eventually {
+          (try await live(client)["video"] as? [String: Any])?["problem"] as? String
+            == "音を受け取れませんでした"
+        })
+      fixture.videoSite.isHeld.withLock { $0 = true }
+      #expect(try await open(client, link) == 200)
+      #expect(try await client.send(.delete, "/api/videos").status == .noContent)
+      #expect(
+        try await eventually {
+          let state = try await live(client)
+          return state["video"] == nil && state["preparation"] == nil
+        })
+      #expect(try await fixture.database.talks.all().isEmpty)
+      let body = #"{"name":"","language":"auto","source":"builtin"}"#
+      #expect(try await client.send(.post, "/api/record/start", body).status == .ok)
+    }
+  }
+
+  @Test("配信中なら録音を始め、配信が終わると録音も終わる")
+  func recordsBroadcast() async throws {
+    let fixture = try WebFixture()
+    fixture.videoSite.video.withLock {
+      $0 = Video(title: "生の配信", state: .live, startedAt: nil, seconds: nil)
+    }
+    try await fixture.run { client async throws -> Void in
+      #expect(try await open(client, link, name: "基調講演") == 200)
+      #expect(fixture.capture.source.current?.kind == .broadcast)
+      #expect(fixture.capture.source.current?.id == "abcDEF_-123")
+      let state = try await live(client)
+      #expect(state["state"] as? String == "recording")
+      #expect(state["talkName"] as? String == "基調講演")
+      #expect(state["source"] as? String == "生の配信")
+      #expect(try await open(client, link) == 409)
+      fixture.play(Sound.voice(3))
+      fixture.capture.send(.ended)
+      #expect(try await eventually { try await live(client)["state"] as? String == "stopped" })
+      #expect(
+        try await eventually {
+          try await fixture.database.talks.all().first?.end == AudioPosition(seconds: 3)
+        })
+    }
+  }
+
+  @Test("URLの誤り、これからの配信、足りないプログラムを知らせる")
+  func rejects() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      #expect(try await open(client, "https://example.com/x") == 400)
+      #expect(fixture.videoSite.links.current.isEmpty)
+      fixture.videoSite.findError.withLock { $0 = .notInstalled("yt-dlp") }
+      #expect(try await open(client, link) == 503)
+      fixture.videoSite.findError.withLock { $0 = nil }
+      fixture.videoSite.video.withLock {
+        $0 = Video(title: "x", state: .upcoming, startedAt: nil, seconds: nil)
+      }
+      #expect(try await open(client, link) == 400)
+      #expect(try await live(client)["state"] as? String == "stopped")
+    }
+  }
+}

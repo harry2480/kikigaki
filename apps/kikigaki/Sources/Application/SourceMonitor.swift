@@ -37,7 +37,7 @@ public actor SourceMonitor {
             switch event {
             case .samples(let samples): await self?.update(SoundLevel.decibels(samples))
             case .unavailable: await self?.update(SoundLevel.floor)
-            case .switched: break
+            case .switched, .ended: break
             }
           }
         }

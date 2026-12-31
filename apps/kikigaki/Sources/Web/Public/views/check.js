@@ -11,6 +11,7 @@ import {
 import { LevelBars } from '../level-bars.js';
 import { host } from '../lib/host.js';
 import { noSoundMessage, sourceChoices, sourceHint } from '../lib/sources.js';
+import { openVideo } from './video.js';
 
 /** 開始前の点検。 @param {import("../api.js").State} state @returns {import("../main.js").View} */
 export function checkView(state) {
@@ -200,6 +201,11 @@ export function checkView(state) {
 					),
 					hint,
 					start,
+				),
+				element(
+					'div',
+					{ className: 'other' },
+					actionButton('YouTubeの配信や動画を文字起こしする', async () => openVideo(state)),
 				),
 				element(
 					'p',

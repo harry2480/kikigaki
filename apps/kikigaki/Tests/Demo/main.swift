@@ -79,7 +79,7 @@ let audio = try WAVFileStore(directory: folder.audio)
 let service = KikigakiService(
   .init(
     capture: LoopingCapture(), monitorCapture: LoopingCapture(),
-    audio: audio, importer: audio, sleepPreventer: FakeSleepPreventer(),
+    audio: audio, importer: audio, videoSite: FakeVideoSite(), sleepPreventer: FakeSleepPreventer(),
     makeDetector: { BrokenDetector() },
     transcriber: SlowTranscriber(
       base: FakeTranscriber(sentences: [

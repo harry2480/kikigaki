@@ -23,6 +23,21 @@ struct LiveResponse: Encodable, Equatable {
     let percent: Int?
   }
 
+  /// 一番新しい、動画の取り込み。
+  struct Video: Encodable, Equatable {
+    let title: String
+    /// できた講演。
+    let talkId: Int64?
+    /// 取り込めなかった理由。
+    let problem: String?
+
+    init(_ video: VideoImport) {
+      title = video.title
+      if case .done(let id) = video.state { talkId = id } else { talkId = nil }
+      if case .failed(let reason) = video.state { problem = reason } else { problem = nil }
+    }
+  }
+
   /// 話している途中の、書きかけの文。
   struct Draft: Encodable, Equatable {
     let talkId: Int64
@@ -49,6 +64,7 @@ struct LiveResponse: Encodable, Equatable {
   let works: [Work]
   /// 取り込みや文字起こしのし直しの準備。していなければnil。
   let preparation: Preparation?
+  let video: Video?
   let isSuspended: Bool
 
   init(_ live: LiveState) {
@@ -75,6 +91,7 @@ struct LiveResponse: Encodable, Equatable {
     preparation = live.preparation.map {
       .init(step: $0.step, percent: $0.fraction.map { Int(min(1, max(0, $0)) * 100) })
     }
+    video = live.video.map(Video.init)
     isSuspended = live.isSuspended
   }
 }

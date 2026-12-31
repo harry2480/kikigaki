@@ -56,11 +56,15 @@ extension KikigakiService {
   /// 受け取ったファイルを書く場所。使い終わったら `discardUpload` を呼ぶ。
   public func makeUpload(fileName: String, bytes: Int64) async throws -> URL {
     try await checkCanPrepare()
+    try checkFreeSpace(for: bytes)
+    return try parts.importer.makeUpload(fileName: fileName)
+  }
+
+  func checkFreeSpace(for bytes: Int64) throws {
     guard let free = try? parts.device.freeBytes(), DeviceRules.canStart(freeBytes: free - bytes)
     else {
       throw ServiceError.busy("取り込むと空き容量が5GB未満になるため、取り込めません")
     }
-    return try parts.importer.makeUpload(fileName: fileName)
   }
 
   public nonisolated func discardUpload(_ upload: URL) { parts.importer.discard(upload) }
@@ -73,6 +77,10 @@ extension KikigakiService {
     try await checkCanPrepare()
     isPreparing = true
     defer { finishPreparing() }
+    return try await addTalk(uploads, info, firstEndedAt: firstEndedAt)
+  }
+
+  func addTalk(_ uploads: [URL], _ info: TalkInfo, firstEndedAt: Date) async throws -> Talk {
     let (parts, board) = (parts, board)
     let talk = try await Task.detached(priority: .utility) {
       let file = try parts.importer.adopt(
@@ -136,12 +144,12 @@ extension KikigakiService {
     return ranges
   }
 
-  private func finishPreparing() {
+  func finishPreparing() {
     isPreparing = false
     board.preparation = nil
   }
 
-  private func checkCanPrepare() async throws {
+  func checkCanPrepare() async throws {
     guard await recorder.snapshot().state == .stopped else {
       throw ServiceError.busy("録音中はできません。停止してからやり直してください")
     }

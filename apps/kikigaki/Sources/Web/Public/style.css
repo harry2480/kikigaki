@@ -487,6 +487,7 @@ nav a[aria-current="page"] {
 .check label,
 .check .pair,
 .check .source-note,
+.check .other,
 .check .cautions {
 	flex: none;
 	margin: 14px 20px 0;
@@ -569,6 +570,11 @@ nav a[aria-current="page"] {
 	text-align: right;
 }
 
+.check .other {
+	text-align: center;
+}
+
+.check .other,
 .check .cautions {
 	order: 1;
 }
@@ -1071,6 +1077,21 @@ button.mark.now {
 	flex-wrap: wrap;
 	gap: 8px;
 	align-items: center;
+}
+
+.list-status {
+	display: grid;
+	gap: 8px;
+	justify-items: start;
+	margin-top: 10px;
+}
+
+.list-status > .progress {
+	width: 100%;
+}
+
+.list-status:not(:has(> :not([hidden]))) {
+	margin-top: 0;
 }
 
 .digests-head {

@@ -7,8 +7,9 @@
  *   level: number, draft: Draft | undefined, warnings: {id: string, message: string}[], unfinishedSegments: number,
  *   unfinishedTranslations: number, unfinishedNotes: number,
  *   works: {talkId: number, kind: string, done: number, total: number}[],
- *   preparation: Preparation | undefined, isSuspended: boolean}} Live
- * @typedef {{step: "converting" | "cutting", percent: number | undefined}} Preparation
+ *   preparation: Preparation | undefined, video: Video | undefined, isSuspended: boolean}} Live
+ * @typedef {{step: "downloading" | "converting" | "cutting", percent: number | undefined}} Preparation
+ * @typedef {{title: string, talkId: number | undefined, problem: string | undefined}} Video 一番新しい、動画の取り込み
  * @typedef {{talkId: number, position: number, at: string, text: string}} Draft
  * @typedef {{cursor: string, live: Live,
  *   sources: AudioSource[],
@@ -22,7 +23,7 @@
  * @typedef {{id: number, position: number, pausedAt: string, resumedAt: string | undefined}} Pause
  * @typedef {{id: number, position: number, takenAt: string}} Photo
  * @typedef {{number: number, name: string, displayName: string}} Speaker
- * @typedef {{id: string, name: string, kind: 'builtInMicrophone' | 'microphone' | 'app' | 'system'}} AudioSource
+ * @typedef {{id: string, name: string, kind: 'builtInMicrophone' | 'microphone' | 'app' | 'system' | 'broadcast'}} AudioSource
  * @typedef {{id: number, text: string, answer: string | undefined, createdAt: string,
  *   status: Status}} Question
  * @typedef {{id: number, name: string, displayName: string, language: string,
@@ -119,6 +120,10 @@ export const api = {
 	stop: () => call('POST', '/api/record/stop'),
 	/** @param {boolean} suspended @returns {Promise<Live>} */
 	suspend: (suspended) => call('POST', '/api/suspend', { suspended }),
+	/** @param {{url: string, name: string, language: string}} input @returns {Promise<{started: "recording" | "importing"}>} */
+	openVideo: (input) => call('POST', '/api/videos', input),
+	/** @returns {Promise<void>} */
+	cancelVideo: () => call('DELETE', '/api/videos'),
 	/** @returns {Promise<Talk[]>} */
 	talks: () => call('GET', '/api/talks'),
 	/** @param {number} id @returns {Promise<TalkDetail>} */
