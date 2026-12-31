@@ -11,8 +11,11 @@ import Testing
 struct VideoTests {
   private let link = "https://youtu.be/abcDEF_-123"
 
-  private func open(_ client: Client, _ url: String, name: String = "") async throws -> Int {
-    let body = #"{"url":"\#(url)","name":"\#(name)","language":"en"}"#
+  private func open(
+    _ client: Client, _ url: String, name: String = "", fromStart: Bool = false
+  ) async throws -> Int {
+    let body =
+      #"{"url":"\#(url)","name":"\#(name)","language":"en","fromStart":\#(fromStart)}"#
     return try await client.send(.post, "/api/videos", body).status.code
   }
 
@@ -108,6 +111,48 @@ struct VideoTests {
         try await eventually {
           try await fixture.database.talks.all().first?.end == AudioPosition(seconds: 3)
         })
+    }
+  }
+
+  @Test("配信の最初から録音すると、配信の時刻で記録し、追いつくまでは区切らない")
+  func recordsFromStart() async throws {
+    let fixture = try WebFixture()
+    let startedAt = Date(timeIntervalSinceNow: -3_600)
+    fixture.videoSite.video.withLock {
+      $0 = Video(title: "生の配信", state: .live, startedAt: startedAt, seconds: nil)
+    }
+    try await fixture.run { client async throws -> Void in
+      fixture.videoSite.isPlayableFromStart.withLock { $0 = false }
+      #expect(try await open(client, link, fromStart: true) == 400)
+      fixture.videoSite.isPlayableFromStart.withLock { $0 = true }
+      #expect(try await open(client, link, fromStart: true) == 200)
+      #expect(fixture.capture.source.current?.kind == .broadcastFromStart)
+      fixture.play(Sound.voice(6) + Sound.silence(1) + Sound.voice(3))
+      #expect(try await eventually { try await live(client)["seconds"] as? Int == 10 })
+      let behind = try #require(try await live(client)["behindSeconds"] as? Int)
+      #expect((3_575...3_600).contains(behind))
+      #expect(try await client.send(.post, "/api/record/pause").status == .conflict)
+      #expect(try await client.send(.post, "/api/record/mark").status == .conflict)
+      #expect(try await client.send(.post, "/api/record/stop").status == .ok)
+      #expect(
+        try await eventually {
+          try await fixture.database.talks.all().first?.end == AudioPosition(seconds: 10)
+        })
+      let talk = try #require(try await fixture.database.talks.all().first)
+      #expect(abs(talk.startedAt.timeIntervalSince(startedAt)) < 0.01)
+      let segments = try await fixture.database.segments.all(talkID: talk.id)
+      #expect(segments.count == 2)
+      for segment in segments {
+        let expected = startedAt.addingTimeInterval(segment.range.start.seconds)
+        #expect(abs(segment.startedAt.timeIntervalSince(expected)) < 0.2)
+      }
+
+      fixture.videoSite.video.withLock {
+        $0 = Video(
+          title: "x", state: .live, startedAt: Date(timeIntervalSinceNow: -13 * 3_600),
+          seconds: nil)
+      }
+      #expect(try await open(client, link, fromStart: true) == 400)
     }
   }
 

@@ -6,10 +6,18 @@ struct ProcessResult: Sendable {
   let isTimedOut: Bool
 }
 
+/// 出力を、もう1つのプログラムの入力につなぐプログラム。
+struct Feeder: Sendable {
+  let executable: URL
+  let arguments: [String]
+}
+
 /// ほかのプログラムを動かし、時間切れになるか、呼び出した処理が取り消されたら、必ず終わらせる。
 enum ProcessRunner {
+  /// - Parameter feeder: 渡すと、`input` の代わりにこの出力を読ませ、一緒に終わらせる。
+  ///   どちらかが失敗すれば、0ではない `exitCode` を返す。
   static func run(
-    _ executable: URL, arguments: [String], input: Data = Data(),
+    _ executable: URL, arguments: [String], input: Data = Data(), feeder: Feeder? = nil,
     environment: [String: String], directory: URL, timeout: TimeInterval,
     silenceTimeout: TimeInterval? = nil, keepsOutput: Bool = true,
     onOutput: (@Sendable (Data) -> Void)? = nil
@@ -22,8 +30,9 @@ enum ProcessRunner {
           continuation.resume(
             with: Result {
               try runBlocking(
-                executable, arguments: arguments, input: input, environment: environment,
-                directory: directory, watch: watch, keepsOutput: keepsOutput, onOutput: onOutput)
+                executable, arguments: arguments, input: input, feeder: feeder,
+                environment: environment, directory: directory, watch: watch,
+                keepsOutput: keepsOutput, onOutput: onOutput)
             })
         }
       }
@@ -33,7 +42,8 @@ enum ProcessRunner {
   }
 
   private static func runBlocking(
-    _ executable: URL, arguments: [String], input: Data, environment: [String: String],
+    _ executable: URL, arguments: [String], input: Data, feeder: Feeder?,
+    environment: [String: String],
     directory: URL, watch: ProcessWatch, keepsOutput: Bool,
     onOutput: (@Sendable (Data) -> Void)?
   ) throws -> ProcessResult {
@@ -57,11 +67,19 @@ enum ProcessRunner {
     process.standardError = FileHandle.nullDevice
 
     process.terminationHandler = { _ in watch.exit() }
-    try process.run()
+    let source = try feeder.map {
+      try RunningFeeder($0, output: stdin, environment: environment, directory: directory)
+    }
+    do { try process.run() } catch {
+      source?.stop()
+      throw error
+    }
 
-    Thread.detachNewThread {
-      try? stdin.fileHandleForWriting.write(contentsOf: input)
-      try? stdin.fileHandleForWriting.close()
+    if source == nil {
+      Thread.detachNewThread {
+        try? stdin.fileHandleForWriting.write(contentsOf: input)
+        try? stdin.fileHandleForWriting.close()
+      }
     }
     let collected = OutputCollector()
     let finishedReading = DispatchSemaphore(value: 0)
@@ -83,20 +101,50 @@ enum ProcessRunner {
     }
 
     let reason = watch.wait()
-    if reason != .exited {
-      process.terminate()
-      if !watch.waitForExit(seconds: 2) {
-        #if !os(Windows)
-          kill(process.processIdentifier, SIGKILL)
-        #endif
-        watch.waitForExit()
-      }
-    }
+    if reason != .exited { end(process, watch) }
+    // 読む側だけが終わっていれば、渡す側も終わらせる
+    let sourceExitCode = source?.stop(waiting: reason == .exited ? 5 : 0) ?? 0
     // 孫のプログラムが出力を開いたままでも、待ち続けない
     _ = finishedReading.wait(timeout: .now() + 2)
     return ProcessResult(
-      exitCode: process.terminationStatus, output: collected.data,
+      exitCode: process.terminationStatus == 0 ? sourceExitCode : process.terminationStatus,
+      output: collected.data,
       isTimedOut: reason == .timedOut)
+  }
+
+  fileprivate static func end(_ process: Process, _ watch: ProcessWatch) {
+    process.terminate()
+    if watch.waitForExit(seconds: 2) { return }
+    #if !os(Windows)
+      kill(process.processIdentifier, SIGKILL)
+    #endif
+    watch.waitForExit()
+  }
+}
+
+/// 動いている `Feeder`。
+private struct RunningFeeder {
+  private let process = Process()
+  private let watch = ProcessWatch(timeout: .infinity, silenceTimeout: nil)
+
+  init(
+    _ feeder: Feeder, output: Pipe, environment: [String: String], directory: URL
+  ) throws {
+    process.executableURL = feeder.executable
+    process.arguments = feeder.arguments
+    process.environment = environment
+    process.currentDirectoryURL = directory
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    process.terminationHandler = { [watch] _ in watch.exit() }
+    try process.run()
+  }
+
+  @discardableResult
+  func stop(waiting seconds: TimeInterval = 0) -> Int32 {
+    if !watch.waitForExit(seconds: seconds) { ProcessRunner.end(process, watch) }
+    return process.terminationStatus
   }
 }
 
@@ -114,7 +162,7 @@ private final class ProcessWatch: @unchecked Sendable {
 
   /// - Parameter silenceTimeout: 出力がこれだけ途切れたら、時間切れとみなす。
   init(timeout: TimeInterval, silenceTimeout: TimeInterval?) {
-    deadline = Date().addingTimeInterval(timeout)
+    deadline = timeout.isInfinite ? .distantFuture : Date().addingTimeInterval(timeout)
     self.silenceTimeout = silenceTimeout
   }
 

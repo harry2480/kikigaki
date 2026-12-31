@@ -88,6 +88,12 @@ public final class FakeVideoSite: VideoSite {
     return file
   }
 
+  public let isPlayableFromStart = Locked(true)
+
+  public func canPlayFromStart(_ link: VideoLink) async throws -> Bool {
+    isPlayableFromStart.current
+  }
+
   public let versions = Locked(["2026.01.01"])
   public let updateError = Locked<VideoSiteError?>(nil)
 

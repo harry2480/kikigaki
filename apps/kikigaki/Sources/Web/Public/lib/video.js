@@ -1,3 +1,10 @@
+/** 配信に追いつくまでの様子を伝える文。 @param {number | undefined} behind 残りの音の秒数 */
+export function behindText(behind) {
+	if (behind === undefined) return '';
+	const minutes = Math.ceil(behind / 60);
+	return `配信の最初から受け取り中（残り約${minutes}分ぶん）`;
+}
+
 /**
  * yt-dlpの版か、更新の結果を伝える文。
  * @param {{version?: string, problem?: string}} tool @param {string} [before] 更新する前の版

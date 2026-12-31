@@ -132,6 +132,7 @@ struct ExtrasRoutes {
         let url: String
         let name: String
         let language: SpeechLanguage
+        let fromStart: Bool?
       }
       struct Answer: Encodable { let started: VideoStart }
       let body = try await request.decode(as: Body.self, context: context)
@@ -139,7 +140,8 @@ struct ExtrasRoutes {
       return try json(
         Answer(
           started: try await service.openVideo(
-            body.url, .init(name: body.name, language: body.language))))
+            body.url, .init(name: body.name, language: body.language),
+            isFromStart: body.fromStart ?? false)))
     }
     router.delete("/api/videos") { [service] _, _ in
       await service.cancelVideo()

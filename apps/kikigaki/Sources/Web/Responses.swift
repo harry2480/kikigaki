@@ -66,6 +66,8 @@ struct LiveResponse: Encodable, Equatable {
   let preparation: Preparation?
   let video: Video?
   let isSuspended: Bool
+  /// 配信に追いつくまでに受け取る、音のおよその長さ(秒)。追いついていればnil。
+  let behindSeconds: Int?
 
   init(_ live: LiveState) {
     let recorder = live.recorder
@@ -93,6 +95,10 @@ struct LiveResponse: Encodable, Equatable {
     }
     video = live.video.map(Video.init)
     isSuspended = live.isSuspended
+    behindSeconds =
+      isStopped || !recorder.isCatchingUp
+      ? nil
+      : recorder.broadcastTime.map { max(0, Int(Date().timeIntervalSince($0))) }
   }
 }
 

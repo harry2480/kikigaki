@@ -10,6 +10,10 @@ public struct AudioSource: Identifiable, Hashable, Sendable, Codable {
     case system
     /// YouTubeのライブ配信。`id` は動画の番号。録る音の一覧には出ない。
     case broadcast
+    /// 上と同じ配信を、最初から受け取る。追いつくまでは、実際より速く届く。
+    case broadcastFromStart
+
+    public var isBroadcast: Bool { self == .broadcast || self == .broadcastFromStart }
   }
 
   public let id: String

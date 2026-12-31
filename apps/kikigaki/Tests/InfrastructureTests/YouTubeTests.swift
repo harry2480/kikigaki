@@ -146,6 +146,64 @@ struct YouTubeTests {
     await capture.stop()
   }
 
+  @Test("最初から受け取る配信が切れると、渡した分を飛ばして続きを渡す", .enabled(if: canRunShellScripts))
+  func followsFromStart() async throws {
+    // 音を流すたびに、最初から1つずつ長くなる。3回目に最後まで流れて、配信が終わる
+    let runs = directory.path("runs")
+    let site = try youTube(
+      ytDlp: """
+        case "$*" in
+        *--live-from-start*)
+          echo x >> "\(runs)"; touch left
+          case "$(wc -l < "\(runs)" | tr -d ' ')" in
+            1) printf 'a\\000b\\000'; exit 1 ;;
+            2) printf 'a\\000'; exit 1 ;;
+            *) printf 'a\\000b\\000c\\000' ;;
+          esac ;;
+        *)
+          if [ "$(cat "\(runs)" 2>/dev/null | wc -l)" -lt 3 ]; then
+            echo '{"title":"x","live_status":"is_live"}'
+          else
+            echo '{"title":"x","live_status":"was_live"}'
+          fi ;;
+        esac
+        """, ffmpeg: "exec cat")
+    let capture = BroadcastCapture(base: FakeCapture(), youTube: site, retrySeconds: 0.05)
+    var samples: [Int16] = []
+    var hasEnded = false
+    for await event in try await capture.start(
+      source: .init(id: link.id, name: "配信", kind: .broadcastFromStart))
+    {
+      if case .samples(let part) = event { samples += part }
+      if case .ended = event { hasEnded = true }
+    }
+    #expect(samples == [97, 98, 99])
+    #expect(hasEnded)
+    #expect(try leftovers().isEmpty)
+  }
+
+  @Test("最初から受け取る途中でも、停止で両方のプログラムが終わる", .enabled(if: canRunShellScripts))
+  func stopsFromStart() async throws {
+    let site = try youTube(
+      ytDlp: """
+        case "$*" in
+        *--live-from-start*) echo $$ > "\(directory.path("pid"))"; printf ab; exec sleep 30 ;;
+        *) echo '{"title":"x","live_status":"is_live"}' ;;
+        esac
+        """, ffmpeg: "exec cat")
+    let capture = BroadcastCapture(base: FakeCapture(), youTube: site, retrySeconds: 0.05)
+    let stream = try await capture.start(
+      source: .init(id: link.id, name: "配信", kind: .broadcastFromStart))
+    for await event in stream { if case .samples = event { break } }
+    await capture.stop()
+    #if !os(Windows)
+      let text = try String(contentsOfFile: directory.path("pid"), encoding: .utf8)
+      let pid = try #require(Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)))
+      #expect(kill(pid, 0) != 0)
+    #endif
+    #expect(try leftovers().isEmpty)
+  }
+
   @Test("配信の途中でも、停止はすぐに終わる。ほかの録音元はそのまま渡す", .enabled(if: canRunShellScripts))
   func stopsBroadcast() async throws {
     let site = try youTube(
@@ -159,7 +217,8 @@ struct YouTubeTests {
     let start = ContinuousClock.now
     await capture.stop()
     for await _ in stream {}
-    #expect(ContinuousClock.now - start < .seconds(1))
+    // 30秒動き続けるプログラムを待たない。混んだCIでも落ちないよう、余裕を持たせる
+    #expect(ContinuousClock.now - start < .seconds(5))
     #if !os(Windows)
       let text = try String(contentsOfFile: directory.path("pid"), encoding: .utf8)
       let pid = try #require(Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)))

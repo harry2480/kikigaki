@@ -30,7 +30,7 @@ public struct YouTube: VideoSite {
   private static let marker = "KIKIGAKI"
 
   let findPrograms: @Sendable () -> Programs
-  private let folder: URL
+  let folder: URL
 
   public init() {
     self.init(
@@ -56,6 +56,27 @@ public struct YouTube: VideoSite {
       throw VideoSiteError.notInstalled("ffmpeg")
     }
     return video
+  }
+
+  /// 最初から受け取れる形の音。
+  static let fromStart = [
+    "--live-from-start", "-f", "ba[ext=m4a][protocol=http_dash_segments_generator]",
+  ]
+
+  public func canPlayFromStart(_ link: VideoLink) async throws -> Bool {
+    let result = try await run(
+      Self.fromStart + ["--skip-download", "--print", "%(format_id)s"], link, timeout: 60)
+    return result.exitCode == 0 && !result.output.isEmpty
+  }
+
+  /// 配信の最初からの音を、標準出力に流す。
+  func feederFromStart(_ link: VideoLink) -> Feeder? {
+    findPrograms().ytDlp.map {
+      // 並べて受け取ると、追いつくまで何も出てこない。1つずつ受け取る
+      Feeder(
+        executable: $0,
+        arguments: Self.common + Self.fromStart + ["-N", "1", "-o", "-", "--", link.url])
+    }
   }
 
   func look(_ link: VideoLink) async throws -> Listing {

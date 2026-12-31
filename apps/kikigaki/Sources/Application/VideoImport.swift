@@ -23,8 +23,14 @@ public struct VideoImport: Equatable, Sendable {
 
 // YouTubeの動画と配信。
 extension KikigakiService {
-  /// 配信中なら今からの音を録音し、終わったものなら裏で取り込む。
-  public func openVideo(_ url: String, _ info: TalkInfo) async throws -> VideoStart {
+  /// 最初から受け取れる、配信の始まりからの長さ(秒)。
+  static let longestFromStart = 12.0 * 3_600
+
+  /// 配信中なら録音し、終わったものなら裏で取り込む。
+  /// - Parameter isFromStart: 配信中のとき、今からではなく最初から録音する。
+  public func openVideo(
+    _ url: String, _ info: TalkInfo, isFromStart: Bool = false
+  ) async throws -> VideoStart {
     guard let link = VideoLink(url) else {
       throw ServiceError.invalid("YouTubeの動画か配信のURLを入れてください")
     }
@@ -38,6 +44,21 @@ extension KikigakiService {
     switch video.state {
     case .upcoming:
       throw ServiceError.invalid("まだ始まっていない配信です。始まってから、もう一度入れてください")
+    case .live where isFromStart:
+      let startedAt = video.startedAt ?? parts.now()
+      let elapsed = max(0, parts.now().timeIntervalSince(startedAt))
+      guard elapsed <= Self.longestFromStart else {
+        throw ServiceError.invalid("始まってから12時間を超えた配信は、最初から受け取れません。「今から」を選んでください")
+      }
+      try checkFreeSpace(for: Int64(elapsed) * Int64(AudioPosition.sampleRate) * 2)
+      guard try await parts.videoSite.canPlayFromStart(link) else {
+        throw ServiceError.invalid("この配信は、最初から受け取れません。「今から」を選んでください")
+      }
+      try checkVideoToolIsReady()
+      try await start(
+        info, from: AudioSource(id: link.id, name: title, kind: .broadcastFromStart),
+        broadcastStart: startedAt)
+      return .recording
     case .live:
       try await start(info, from: AudioSource(id: link.id, name: title, kind: .broadcast))
       return .recording

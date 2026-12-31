@@ -436,12 +436,12 @@ public actor KikigakiService {
       if snapshot.isSourceUnavailable {
         let message =
           switch source?.kind {
-          case .broadcast: "配信につないでいます。つながると録音に戻ります"
+          case .broadcast, .broadcastFromStart: "配信につないでいます。つながると録音に戻ります"
           case .app, .system: "「\(source?.name ?? "")」の音を待っています。鳴り始めると録音に戻ります"
           default: "使えるマイクがありません。つなぐと録音に戻ります"
           }
         warn("source", message)
-      } else if source?.kind != .broadcast, let heardAt = snapshot.heardAt,
+      } else if source?.kind.isBroadcast != true, let heardAt = snapshot.heardAt,
         // 配信の音は数秒ぶんずつ届く。途切れは取り込みの側で見分ける
         parts.now().timeIntervalSince(heardAt) >= Self.noSoundSeconds
       {
@@ -490,7 +490,9 @@ public actor KikigakiService {
     try await start(talk, from: try source(sourceID))
   }
 
-  func start(_ talk: TalkInfo, from source: AudioSource) async throws {
+  func start(
+    _ talk: TalkInfo, from source: AudioSource, broadcastStart: Date? = nil
+  ) async throws {
     let state = await recorder.snapshot().state
     guard state == .stopped else { throw RecorderError.notAllowed(.start, state) }
     guard let bytes = try? parts.device.freeBytes(), DeviceRules.canStart(freeBytes: bytes) else {
@@ -498,20 +500,35 @@ public actor KikigakiService {
     }
     await monitor.stop()
     deviceCheckedAt = .distantPast
-    try await recorder.start(talk: talk, source: source)
+    try await recorder.start(talk: talk, source: source, broadcastStart: broadcastStart)
     parts.log.record("録音を開始")
   }
 
-  public func pause() async throws { try await recorder.pause() }
+  public func pause() async throws {
+    try await checkCaughtUp()
+    try await recorder.pause()
+  }
+
+  /// 配信に追いつく前は、押した位置と聞いている位置が合わず、止めた間の音も大きく抜ける。
+  private func checkCaughtUp() async throws {
+    let snapshot = await recorder.snapshot()
+    guard snapshot.state == .stopped || !snapshot.isCatchingUp else {
+      throw ServiceError.busy("配信の最初から受け取っている途中です。追いついてから、もう一度押してください")
+    }
+  }
 
   public func resume() async throws { try await recorder.resume() }
 
   /// 「次の講演」を押した位置を覚える。返す位置を `next` か `unmark` に渡す。
-  public func mark() async throws -> AudioPosition { try await recorder.mark() }
+  public func mark() async throws -> AudioPosition {
+    try await checkCaughtUp()
+    return try await recorder.mark()
+  }
 
   public func unmark(_ position: AudioPosition) async { await recorder.unmark(position) }
 
   public func next(_ talk: TalkInfo, at position: AudioPosition? = nil) async throws {
+    if position == nil { try await checkCaughtUp() }
     try await recorder.next(talk: talk, at: position)
   }
 
