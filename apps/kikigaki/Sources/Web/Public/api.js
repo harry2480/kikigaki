@@ -14,7 +14,7 @@
  *   sources: AudioSource[],
  *   languages: {id: string, label: string}[],
  *   checks: {id: string, label: string, ok: boolean | undefined, message: string}[],
- *   isOwnerRegistered: boolean, isLocal: boolean}} State
+ *   isOwnerRegistered: boolean, host: string, isLocal: boolean}} State
  * @typedef {{id: number, talkId: number, position: number, at: string, text: string | undefined,
  *   original: string | undefined, speaker: number | undefined, status: Status, translation: string | undefined, translationStatus: Status | undefined,
  *   doubts: Doubt[]}} Segment
@@ -37,6 +37,8 @@
  */
 
 /** サーバーが断った要求。 */
+import { host } from './lib/host.js';
+
 export class ApiError extends Error {
 	/** @param {string} message @param {number} status */
 	constructor(message, status) {
@@ -59,7 +61,7 @@ async function call(method, path, body) {
 			body: body === undefined || isFile ? body : JSON.stringify(body),
 		});
 	} catch {
-		throw new Error('Macにつながりません');
+		throw new Error(`${host.name}につながりません`);
 	}
 	if (response.status === 204) return null;
 	const result = await response.json().catch(() => null);
@@ -85,8 +87,8 @@ function upload(path, body, onSent) {
 			if (status >= 200 && status < 300) resolve(response);
 			else reject(new ApiError(response?.message ?? '処理に失敗しました', status));
 		});
-		request.addEventListener('error', () => reject(new Error('Macにつながりません')));
-		request.addEventListener('abort', () => reject(new Error('Macにつながりません')));
+		request.addEventListener('error', () => reject(new Error(`${host.name}につながりません`)));
+		request.addEventListener('abort', () => reject(new Error(`${host.name}につながりません`)));
 		request.send(body);
 	});
 }

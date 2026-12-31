@@ -16,3 +16,10 @@ public final class TemporaryDirectory: Sendable {
 
   public func path(_ name: String) -> String { url.appendingPathComponent(name).path }
 }
+
+/// 外のプログラムの代わりに、シェルスクリプトを動かせるか。Windowsではできない。
+#if os(Windows)
+  public let canRunShellScripts = false
+#else
+  public let canRunShellScripts = true
+#endif

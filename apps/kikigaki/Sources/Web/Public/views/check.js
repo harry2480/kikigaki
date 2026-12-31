@@ -9,6 +9,7 @@ import {
 	textField,
 } from '../dom.js';
 import { LevelBars } from '../level-bars.js';
+import { host } from '../lib/host.js';
 import { noSoundMessage, sourceChoices, sourceHint } from '../lib/sources.js';
 
 /** 開始前の点検。 @param {import("../api.js").State} state @returns {import("../main.js").View} */
@@ -110,7 +111,7 @@ export function checkView(state) {
 			element(
 				'p',
 				{},
-				'このMacでTailscaleにログインしている人を、本人として登録します。登録した人だけがスマホから使えます。',
+				`この${host.name}でTailscaleにログインしている人を、本人として登録します。登録した人だけがスマホから使えます。`,
 			),
 			actionButton('本人を登録する', async () => {
 				await api.registerOwner();

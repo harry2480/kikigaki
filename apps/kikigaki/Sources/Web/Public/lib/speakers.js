@@ -1,3 +1,5 @@
+import { canTellSpeakers } from './host.js';
+
 /** @typedef {import("../api.js").Speaker} Speaker */
 /** @typedef {import("../api.js").Segment} Segment */
 
@@ -21,6 +23,7 @@ export function speakerMessage(talk) {
 		case 'processing':
 			return '話者を見分けています。終わると、名前がここに付きます。';
 		case 'failed':
+			if (!canTellSpeakers()) return '';
 			return '話者を見分けられませんでした。「話者を付ける」でやり直せます。';
 		default:
 			return '';

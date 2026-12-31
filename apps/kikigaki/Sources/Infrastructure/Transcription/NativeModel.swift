@@ -1,4 +1,4 @@
-#if os(macOS)
+#if os(macOS) || os(Windows)
   import CTranscribe
   import Domain
   import Foundation
@@ -11,6 +11,7 @@
     init(path: String) throws {
       // 部品のログには文章が含まれうるため、出さない
       _ = Self.silenceLogs
+      _ = Self.loadBackends
       guard FileManager.default.fileExists(atPath: path) else {
         throw TranscriberError.unavailable(
           "モデルがありません: \(URL(fileURLWithPath: path).lastPathComponent)")
@@ -28,6 +29,8 @@
     deinit { transcribe_model_free(pointer) }
 
     private static let silenceLogs: Void = transcribe_log_set({ _, _, _ in }, nil)
+    /// Windowsの部品は、CPU用とGPU用の計算が別のファイルに分かれている。Macでは何もしない。
+    private static let loadBackends: Void = { _ = transcribe_init_backends_default() }()
   }
 
   func describe(_ status: transcribe_status) -> String {

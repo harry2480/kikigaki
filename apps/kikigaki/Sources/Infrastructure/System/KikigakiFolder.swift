@@ -1,6 +1,10 @@
 import Domain
 import Foundation
 
+#if os(Windows)
+  import CWindows
+#endif
+
 /// 保存先のフォルダ。初期値は `~/Kikigaki`。
 public struct KikigakiFolder: Sendable {
   public let root: URL
@@ -106,6 +110,8 @@ public struct TrashDiscarder: FileDiscarder {
   public static func trash(_ url: URL) throws {
     #if os(macOS)
       try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+    #elseif os(Windows)
+      guard kk_recycle(url.path) else { throw CocoaError(.fileWriteUnknown) }
     #else
       throw CocoaError(.featureUnsupported)
     #endif
@@ -129,7 +135,10 @@ public struct FileOwnerStore: OwnerStore {
 
   public func save(_ login: String) throws {
     try Data(login.utf8).write(to: url, options: .atomic)
-    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    // Windowsでは、利用者のフォルダの中はほかの利用者から読めない
+    #if !os(Windows)
+      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    #endif
   }
 }
 

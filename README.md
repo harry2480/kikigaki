@@ -31,7 +31,7 @@
 
 ## 使い始める
 
-macOS 14.2以降のMac、Xcode、pnpm、ログイン済みのClaude Codeを使います。動くことを確かめたのは、Apple SiliconのMacだけです。
+macOS 14.2以降のMac、Xcode、pnpm、ログイン済みのClaude Codeを使います。動くことを確かめたのは、Apple SiliconのMacだけです。Windows 11でも、一部の機能を除いて動くように作ってありますが、実物のPCではまだ確かめていません。手順は [Windowsで使う](docs/Windowsで使う.md) にあります。
 
 1. 依存を入れて組み立てる
 

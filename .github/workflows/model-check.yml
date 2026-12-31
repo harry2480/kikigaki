@@ -11,6 +11,7 @@ on:
       - apps/kikigaki/scripts/fetch-speaker-model.sh
       - apps/kikigaki/Tests/InfrastructureTests/ModelTests.swift
       - apps/kikigaki/Package.swift
+      - apps/kikigaki/scripts/windows.ps1
       - .github/workflows/model-check.yml
 
 permissions:
@@ -62,3 +63,59 @@ jobs:
 
       - name: 実物のモデルでのテスト
         run: swift test --package-path apps/kikigaki --filter ModelTests
+
+  windows:
+    name: モデルの確認（Windows）
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      KIKIGAKI_TEST_MODELS: ${{ github.workspace }}\test-models
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: compnerd/gha-setup-swift@eeda069c5bc95ac8a9ac5cea7d4f588ae5420ca5 # v0.4.0
+        with:
+          swift-version: swift-6.4.3-release
+          swift-build: 6.4.3-RELEASE
+
+      - uses: actions/cache@v6
+        with:
+          path: test-models/*.gguf
+          key: models-windows-nano-Q8_0-silero-v6.2
+
+      - name: モデルと音声の用意
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"
+          New-Item -ItemType Directory -Force test-models | Out-Null
+          Set-Location test-models
+          $base = "https://huggingface.co/handy-computer"
+          if (-not (Test-Path transcribe.gguf)) {
+            curl.exe -fsSL --retry 3 -o transcribe.gguf "$base/cohere-transcribe-2.0-nano-gguf/resolve/main/cohere-transcribe-2.0-nano-Q8_0.gguf"
+          }
+          if (-not (Test-Path vad.gguf)) {
+            curl.exe -fsSL --retry 3 -o vad.gguf "$base/silero-vad-v6.2-gguf/resolve/main/silero-vad-v6.2-F32.gguf"
+          }
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono
+          $sound = New-Object System.IO.MemoryStream
+          $voice.SetOutputToAudioStream($sound, $format)
+          $voice.Speak("The weather is very nice today, so let us go for a walk.")
+          # アプリと同じ44バイトの先頭部分を付ける
+          $data = $sound.ToArray()
+          $writer = New-Object System.IO.BinaryWriter ([System.IO.File]::Create("$PWD\en.wav"))
+          $ascii = [System.Text.Encoding]::ASCII
+          $writer.Write($ascii.GetBytes("RIFF")); $writer.Write([int](36 + $data.Length))
+          $writer.Write($ascii.GetBytes("WAVEfmt ")); $writer.Write([int]16)
+          $writer.Write([int16]1); $writer.Write([int16]1)
+          $writer.Write([int]16000); $writer.Write([int]32000)
+          $writer.Write([int16]2); $writer.Write([int16]16)
+          $writer.Write($ascii.GetBytes("data")); $writer.Write([int]$data.Length)
+          $writer.Write($data); $writer.Close()
+          Get-ChildItem
+
+      - name: 実物のモデルでのテスト
+        shell: pwsh
+        run: apps/kikigaki/scripts/windows.ps1 test -Filter ModelTests

@@ -1,0 +1,46 @@
+name: Windows
+
+on:
+  push:
+    branches: ["**"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windowsの${{ matrix.name }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ビルドとテスト
+            task: test
+          - name: 組み立てと起動
+            task: pack
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: compnerd/gha-setup-swift@eeda069c5bc95ac8a9ac5cea7d4f588ae5420ca5 # v0.4.0
+        with:
+          swift-version: swift-6.4.3-release
+          swift-build: 6.4.3-RELEASE
+
+      - name: ビルド
+        shell: pwsh
+        run: apps/kikigaki/scripts/windows.ps1 ${{ matrix.task }}
+
+      - name: 起動の確認
+        if: matrix.task == 'pack'
+        shell: pwsh
+        run: apps/kikigaki/scripts/check-launch.ps1
+
+      # 利用者は、組み立てたものをここから取得する
+      - uses: actions/upload-artifact@v6
+        if: matrix.task == 'pack'
+        with:
+          name: Kikigaki-windows
+          path: apps/kikigaki/windows/build/Kikigaki
+          if-no-files-found: error

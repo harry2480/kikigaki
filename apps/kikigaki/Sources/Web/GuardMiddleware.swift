@@ -63,7 +63,7 @@ struct GuardMiddleware: RouterMiddleware {
     switch reason {
     case .funnel: "インターネットからは使えません"
     case .unknownHost: "この名前では開けません。http://127.0.0.1:8787 を開いてください"
-    case .notOwner: "登録された本人だけが使えます。Macの点検の画面で本人を登録してください"
+    case .notOwner: "登録された本人だけが使えます。\(HostComputer.name)の点検の画面で本人を登録してください"
     case .foreignOrigin: "別のWebサイトからの操作は受け付けません"
     }
   }

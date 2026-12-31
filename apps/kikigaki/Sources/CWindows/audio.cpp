@@ -1,0 +1,283 @@
+#define NOMINMAX
+#include "text.h"
+
+#include <initguid.h>
+// initguid.hの後に読むと、GUIDの実体も作られる
+#include <audioclient.h>
+#include <mmdeviceapi.h>
+// 機器の名前の定義。mmdeviceapi.hの後に読む
+#include <functiondiscoverykeys_devpkey.h>
+#include <mmreg.h>
+#include <ks.h>
+#include <ksmedia.h>
+
+#include <algorithm>
+#include <vector>
+
+#include "CWindows.h"
+
+#pragma comment(lib, "ole32.lib")
+
+namespace {
+
+constexpr int sampleRate = 16000;
+/// 100ナノ秒を単位とした1秒。
+constexpr int64_t second = 10'000'000;
+
+template <class T>
+class Com {
+ public:
+  Com() = default;
+  Com(const Com &) = delete;
+  Com &operator=(const Com &) = delete;
+  ~Com() { reset(); }
+  void reset() {
+    if (pointer) pointer->Release();
+    pointer = nullptr;
+  }
+  T **out() {
+    reset();
+    return &pointer;
+  }
+  void **raw() { return reinterpret_cast<void **>(out()); }
+  T *operator->() const { return pointer; }
+  T *get() const { return pointer; }
+
+ private:
+  T *pointer = nullptr;
+};
+
+/// COMを使う間だけ持つ。
+class Apartment {
+ public:
+  Apartment() : result(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) {}
+  ~Apartment() {
+    if (SUCCEEDED(result)) CoUninitialize();
+  }
+
+ private:
+  HRESULT result;
+};
+
+HRESULT makeEnumerator(Com<IMMDeviceEnumerator> &enumerator) {
+  return CoCreateInstance(
+      __uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator),
+      enumerator.raw());
+}
+
+std::wstring identifier(IMMDevice *device) {
+  LPWSTR text = nullptr;
+  if (FAILED(device->GetId(&text)) || !text) return {};
+  std::wstring result = text;
+  CoTaskMemFree(text);
+  return result;
+}
+
+std::string name(IMMDevice *device) {
+  Com<IPropertyStore> properties;
+  if (FAILED(device->OpenPropertyStore(STGM_READ, properties.out()))) return {};
+  PROPVARIANT value;
+  PropVariantInit(&value);
+  std::string result;
+  if (SUCCEEDED(properties->GetValue(PKEY_Device_FriendlyName, &value)) && value.vt == VT_LPWSTR) {
+    result = utf8(value.pwszVal);
+  }
+  PropVariantClear(&value);
+  return result;
+}
+
+int64_t now() {
+  LARGE_INTEGER count, frequency;
+  QueryPerformanceCounter(&count);
+  QueryPerformanceFrequency(&frequency);
+  // 起動から長くたっていても、掛け算であふれないようにする
+  return count.QuadPart / frequency.QuadPart * second +
+         count.QuadPart % frequency.QuadPart * second / frequency.QuadPart;
+}
+
+int32_t code(HRESULT status) {
+  switch (status) {
+    case E_ACCESSDENIED: return KK_DENIED;
+    case E_NOTFOUND: return KK_NOT_FOUND;
+    case AUDCLNT_E_DEVICE_INVALIDATED: return KK_LOST;
+    default: return FAILED(status) ? static_cast<int32_t>(status) : KK_LOST;
+  }
+}
+
+}  // namespace
+
+struct kk_capture {
+  Apartment apartment;
+  Com<IMMDeviceEnumerator> enumerator;
+  Com<IAudioClient> client;
+  Com<IAudioCaptureClient> reader;
+  std::wstring device;
+  int channels = 0;
+  bool isLoopback = false;
+  /// 次に届くはずの音の時刻。
+  int64_t expected = 0;
+  int64_t receivedAt = 0;
+  int64_t checkedAt = 0;
+  std::vector<float> ready;
+
+  HRESULT open(const char *id);
+  int32_t receive();
+  void fill(int64_t until);
+};
+
+HRESULT kk_capture::open(const char *id) {
+  isLoopback = !id;
+  HRESULT status = makeEnumerator(enumerator);
+  if (FAILED(status)) return status;
+  Com<IMMDevice> endpoint;
+  status = isLoopback ? enumerator->GetDefaultAudioEndpoint(eRender, eConsole, endpoint.out())
+                      : enumerator->GetDevice(wide(id).c_str(), endpoint.out());
+  if (FAILED(status)) return status == E_ACCESSDENIED ? status : E_NOTFOUND;
+  DWORD state = 0;
+  if (FAILED(endpoint->GetState(&state)) || state != DEVICE_STATE_ACTIVE) return E_NOTFOUND;
+  device = identifier(endpoint.get());
+
+  status = endpoint->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, client.raw());
+  if (FAILED(status)) return status;
+  WAVEFORMATEX *format = nullptr;
+  status = client->GetMixFormat(&format);
+  if (FAILED(status)) return status;
+  // 共有して使うときの形は、いつも32ビットの小数。違えば、間違った音を録るより失敗させる
+  bool isFloat =
+      format->wBitsPerSample == 32 &&
+      (format->wFormatTag == WAVE_FORMAT_IEEE_FLOAT ||
+       (format->wFormatTag == WAVE_FORMAT_EXTENSIBLE &&
+        reinterpret_cast<WAVEFORMATEXTENSIBLE *>(format)->SubFormat ==
+            KSDATAFORMAT_SUBTYPE_IEEE_FLOAT));
+  if (!isFloat || format->nChannels == 0) {
+    CoTaskMemFree(format);
+    return AUDCLNT_E_UNSUPPORTED_FORMAT;
+  }
+  channels = format->nChannels;
+  // 標本化周波数だけをWindowsに変えさせる
+  format->nSamplesPerSec = sampleRate;
+  format->nAvgBytesPerSec = sampleRate * format->nBlockAlign;
+  DWORD flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
+  if (isLoopback) flags |= AUDCLNT_STREAMFLAGS_LOOPBACK;
+  // 読むのが遅れても音を落とさないよう、2秒ぶんをためさせる
+  status = client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2 * second, 0, format, nullptr);
+  CoTaskMemFree(format);
+  if (FAILED(status)) return status;
+  status = client->GetService(__uuidof(IAudioCaptureClient), reader.raw());
+  if (FAILED(status)) return status;
+  status = client->Start();
+  expected = receivedAt = checkedAt = now();
+  return status;
+}
+
+/// `until` までを無音で埋める。
+void kk_capture::fill(int64_t until) {
+  if (until <= expected) return;
+  ready.insert(ready.end(), static_cast<size_t>((until - expected) * sampleRate / second), 0.0f);
+  expected = until;
+}
+
+/// Windowsがためている音を、すべて `ready` に移す。
+int32_t kk_capture::receive() {
+  while (true) {
+    UINT32 waiting = 0;
+    HRESULT status = reader->GetNextPacketSize(&waiting);
+    if (FAILED(status)) return code(status);
+    if (waiting == 0) break;
+    BYTE *data = nullptr;
+    UINT32 frames = 0;
+    DWORD flags = 0;
+    UINT64 position = 0, time = 0;
+    status = reader->GetBuffer(&data, &frames, &flags, &position, &time);
+    if (FAILED(status)) return code(status);
+    if (status == AUDCLNT_S_BUFFER_EMPTY) break;
+    receivedAt = now();
+    int64_t start = (flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR) ? expected
+                                                                  : static_cast<int64_t>(time);
+    // 何も鳴っていない間は、音が届かない。前後の時刻がずれないように無音を足す
+    if (isLoopback && start > expected + second / 20) fill(std::min(start, receivedAt));
+    const float *samples = reinterpret_cast<const float *>(data);
+    for (UINT32 frame = 0; frame < frames; frame++) {
+      float sum = 0;
+      if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT)) {
+        for (int channel = 0; channel < channels; channel++) {
+          sum += samples[frame * channels + channel];
+        }
+      }
+      ready.push_back(sum / channels);
+    }
+    expected = std::max(expected, start) + static_cast<int64_t>(frames) * second / sampleRate;
+    status = reader->ReleaseBuffer(frames);
+    if (FAILED(status)) return code(status);
+  }
+
+  int64_t time = now();
+  if (isLoopback) {
+    if (expected + second / 5 < time) fill(time - second / 10);
+    // 出力先が変わったら(イヤホンをつないだときなど)、新しい方を録り直す
+    if (checkedAt + second < time) {
+      checkedAt = time;
+      Com<IMMDevice> current;
+      if (FAILED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, current.out())) ||
+          identifier(current.get()) != device) {
+        return KK_LOST;
+      }
+    }
+  } else if (receivedAt + 3 * second < time) {
+    // マイクは、静かでも音が届き続ける。届かなければ止まっている
+    return KK_LOST;
+  }
+  return KK_OK;
+}
+
+void kk_microphones(void (*found)(void *, const char *, const char *), void *context) {
+  Apartment apartment;
+  Com<IMMDeviceEnumerator> enumerator;
+  if (FAILED(makeEnumerator(enumerator))) return;
+  std::wstring usual;
+  Com<IMMDevice> first;
+  if (SUCCEEDED(enumerator->GetDefaultAudioEndpoint(eCapture, eConsole, first.out()))) {
+    usual = identifier(first.get());
+    found(context, utf8(usual.c_str()).c_str(), name(first.get()).c_str());
+  }
+  Com<IMMDeviceCollection> devices;
+  UINT count = 0;
+  if (FAILED(enumerator->EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE, devices.out())) ||
+      FAILED(devices->GetCount(&count))) {
+    return;
+  }
+  for (UINT index = 0; index < count; index++) {
+    Com<IMMDevice> device;
+    if (FAILED(devices->Item(index, device.out()))) continue;
+    std::wstring id = identifier(device.get());
+    if (id.empty() || id == usual) continue;
+    found(context, utf8(id.c_str()).c_str(), name(device.get()).c_str());
+  }
+}
+
+int32_t kk_capture_open(const char *id, kk_capture **capture) {
+  auto *opened = new kk_capture;
+  HRESULT status = opened->open(id);
+  if (FAILED(status)) {
+    delete opened;
+    return code(status);
+  }
+  *capture = opened;
+  return KK_OK;
+}
+
+int32_t kk_capture_read(kk_capture *capture, float *samples, int32_t capacity) {
+  int32_t status = capture->receive();
+  auto &ready = capture->ready;
+  size_t count = std::min(ready.size(), static_cast<size_t>(capacity));
+  // 使えなくなる前に届いていた音は、先に渡す
+  if (count == 0) return status;
+  std::copy_n(ready.begin(), count, samples);
+  ready.erase(ready.begin(), ready.begin() + count);
+  return static_cast<int32_t>(count);
+}
+
+void kk_capture_close(kk_capture *capture) {
+  if (capture->client.get()) capture->client->Stop();
+  delete capture;
+}

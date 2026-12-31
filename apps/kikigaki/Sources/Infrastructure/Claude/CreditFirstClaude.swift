@@ -1,6 +1,10 @@
 import Domain
 import Foundation
 
+#if os(Windows)
+  import CWindows
+#endif
+
 /// 月次のAPIクレジットを先に使い、使えなければサブスクで呼び直す。
 ///
 /// キーが無ければ、いつもサブスクで呼ぶ。
@@ -73,20 +77,29 @@ public actor CreditFirstClaude: LanguageModel {
   }
 }
 
-/// macOSのキーチェーンに、利用者が自分で入れたAPIキー。
+/// 利用者が自分で入れたAPIキー。macOSではキーチェーン、Windowsでは資格情報マネージャーに置く。
 enum APIKeychain {
   static let service = "kikigaki-anthropic-api-key"
 
-  /// `security` を通して読む。アプリから直接読むと、組み立て直すたびに許可を求められる。
-  static func find() async -> String? {
-    let result = try? await ProcessRunner.run(
-      URL(fileURLWithPath: "/usr/bin/security"),
-      arguments: ["find-generic-password", "-s", service, "-w"],
-      environment: ExecutableFinder.environment(),
-      directory: FileManager.default.temporaryDirectory, timeout: 5)
-    guard let result, !result.isTimedOut, result.exitCode == 0 else { return nil }
-    let key = String(decoding: result.output, as: UTF8.self)
-      .trimmingCharacters(in: .whitespacesAndNewlines)
-    return key.isEmpty ? nil : key
-  }
+  #if os(Windows)
+    static func find() async -> String? {
+      guard let text = kk_credential(service) else { return nil }
+      defer { kk_free(text) }
+      let key = String(cString: text).trimmingCharacters(in: .whitespacesAndNewlines)
+      return key.isEmpty ? nil : key
+    }
+  #else
+    /// `security` を通して読む。アプリから直接読むと、組み立て直すたびに許可を求められる。
+    static func find() async -> String? {
+      let result = try? await ProcessRunner.run(
+        URL(fileURLWithPath: "/usr/bin/security"),
+        arguments: ["find-generic-password", "-s", service, "-w"],
+        environment: ExecutableFinder.environment(),
+        directory: FileManager.default.temporaryDirectory, timeout: 5)
+      guard let result, !result.isTimedOut, result.exitCode == 0 else { return nil }
+      let key = String(decoding: result.output, as: UTF8.self)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      return key.isEmpty ? nil : key
+    }
+  #endif
 }

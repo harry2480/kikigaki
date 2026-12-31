@@ -34,7 +34,8 @@ struct ClaudeCLITests {
     func value(_ name: String) -> String? {
       arguments.firstIndex(of: name).map { arguments[$0 + 1] }
     }
-    #expect(value("--tools") == "")
+    #expect(arguments.contains("--tools="))
+    #expect(!arguments.contains(""))
     #expect(value("--disallowedTools") == "mcp__*")
     #expect(value("--model") == "haiku")
     #expect(value("--json-schema") == "{}")
@@ -44,7 +45,7 @@ struct ClaudeCLITests {
     #expect(!arguments.contains { $0.contains("本文") })
   }
 
-  @Test("文章は標準入力で渡り、APIの鍵は渡らない")
+  @Test("文章は標準入力で渡り、APIの鍵は渡らない", .enabled(if: canRunShellScripts))
   func inputAndEnvironment() async throws {
     let cli = try cli(
       #"""
@@ -59,7 +60,7 @@ struct ClaudeCLITests {
   func inheritedEnvironment() {
     let environment = ExecutableFinder.environment(from: [
       "ANTHROPIC_BASE_URL": "https://example.com", "ANTHROPIC_AUTH_TOKEN": "t",
-      "CLAUDE_CODE_ENTRYPOINT": "x", "CLAUDECODE": "1", "HOME": "/h",
+      "CLAUDE_CODE_ENTRYPOINT": "x", "CLAUDECODE": "1", "HOME": "/h", "PATH": "/bin",
     ])
     #expect(Set(environment.keys) == ["HOME", "PATH", "TAILSCALE_BE_CLI"])
   }
@@ -77,7 +78,7 @@ struct ClaudeCLITests {
     return CreditFirstClaude(cli: cli, findKey: { key }, now: now)
   }
 
-  @Test("キーがあればAPIを使い、無ければサブスクを使う")
+  @Test("キーがあればAPIを使い、無ければサブスクを使う", .enabled(if: canRunShellScripts))
   func creditFirst() async throws {
     let script = #"echo '{"result":"API"}'"#
     let withKey = try creditFirst(withKey: script)
@@ -90,6 +91,7 @@ struct ClaudeCLITests {
 
   @Test(
     "APIが使えなければサブスクで呼び直す",
+    .enabled(if: canRunShellScripts),
     arguments: [
       ("Credit balance is too low", "null", CreditFirstClaude.CreditStatus.exhausted),
       ("", "429", .exhausted),
@@ -109,7 +111,7 @@ struct ClaudeCLITests {
     #expect(await claude.creditStatus() == expected)
   }
 
-  @Test("クレジットが切れたら15分はサブスクだけを使い、その後にまたAPIを試す")
+  @Test("クレジットが切れたら15分はサブスクだけを使い、その後にまたAPIを試す", .enabled(if: canRunShellScripts))
   func creditRest() async throws {
     let date = Locked(Date(timeIntervalSince1970: 0))
     let calls = directory.path("calls")
@@ -128,7 +130,7 @@ struct ClaudeCLITests {
     #expect(await claude.creditStatus() == .ready)
   }
 
-  @Test("APIの時間切れは待ちを重ねずに失敗とし、やり直しはサブスクで呼ぶ")
+  @Test("APIの時間切れは待ちを重ねずに失敗とし、やり直しはサブスクで呼ぶ", .enabled(if: canRunShellScripts))
   func creditTimeout() async throws {
     let claude = try creditFirst(withKey: "exec sleep 30")
     await #expect(throws: LanguageModelError.timedOut) {
@@ -148,14 +150,14 @@ struct ClaudeCLITests {
     #expect(!result(false, .ready).isOK)
   }
 
-  @Test("大きな文章を渡しても詰まらない")
+  @Test("大きな文章を渡しても詰まらない", .enabled(if: canRunShellScripts))
   func largeInput() async throws {
     let cli = try cli(#"n=$(wc -c); printf '{"result":"%s"}' "$(echo $n)""#)
     let input = String(repeating: "a", count: 1_000_000)
     #expect(try await cli.respond(to: request(input: input)) == "1000000")
   }
 
-  @Test("終わらない処理は時間切れで止める")
+  @Test("終わらない処理は時間切れで止める", .enabled(if: canRunShellScripts))
   func timeout() async throws {
     // TERMを無視しても止める
     let cli = try cli("trap '' TERM\nwhile true; do sleep 0.1; done")
@@ -166,7 +168,7 @@ struct ClaudeCLITests {
     #expect(Date().timeIntervalSince(started) < 8)
   }
 
-  @Test("決まった形の結果を取り出す")
+  @Test("決まった形の結果を取り出す", .enabled(if: canRunShellScripts))
   func structured() async throws {
     let cli = try cli(#"echo '{"result":"","structured_output":{"translations":[]}}'"#)
     #expect(try await cli.respond(to: request(schema: "{}")) == #"{"translations":[]}"#)
@@ -174,6 +176,7 @@ struct ClaudeCLITests {
 
   @Test(
     "失敗の種類を分ける",
+    .enabled(if: canRunShellScripts),
     arguments: [
       (#"{"is_error":true,"result":"You've hit your limit · resets 3pm"}"#, "limit"),
       (#"{"is_error":true,"api_error_status":429,"result":""}"#, "limit"),
@@ -297,7 +300,10 @@ struct SystemTests {
     #expect(store.load() == nil)
     try store.save("owner@example.com")
     #expect(store.load() == "owner@example.com")
-    let attributes = try FileManager.default.attributesOfItem(atPath: directory.path("owner.txt"))
-    #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+    #if !os(Windows)
+      let attributes = try FileManager.default.attributesOfItem(
+        atPath: directory.path("owner.txt"))
+      #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+    #endif
   }
 }

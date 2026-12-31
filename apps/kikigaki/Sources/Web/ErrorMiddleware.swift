@@ -56,7 +56,8 @@ struct ErrorMiddleware: RouterMiddleware {
   private static func message(_ error: AudioImportError) -> String {
     switch error {
     case .unreadable: "音声として読めないファイルです"
-    case .needsConverter: "macOSでは読めないファイルです。音声や動画なら、Macにffmpegを入れると読めます"
+    case .needsConverter:
+      "そのままでは読めないファイルです。音声や動画なら、\(HostComputer.name)にffmpegを入れると読めます"
     case .tooLong: "音声が長すぎます。分けてから取り込んでください"
     case .inFile(let number, let reason): "上から\(number)つ目のファイル: \(message(reason))"
     }
@@ -65,7 +66,11 @@ struct ErrorMiddleware: RouterMiddleware {
   private static func message(_ error: CaptureError) -> String {
     switch error {
     case .permissionDenied:
-      "マイクが許可されていません。システム設定の「プライバシーとセキュリティ」で許可してください"
+      #if os(Windows)
+        "マイクが許可されていません。設定の「プライバシーとセキュリティ」の「マイク」で、デスクトップアプリに許可してください"
+      #else
+        "マイクが許可されていません。システム設定の「プライバシーとセキュリティ」で許可してください"
+      #endif
     case .sourceNotFound: "選んだ録音元が見つかりません"
     case .failed: "音の取り込みを始められません"
     }

@@ -1,4 +1,5 @@
 import { dayWithWeekday } from './format.js';
+import { host } from './host.js';
 
 /** @typedef {import("../api.js").Talk} Talk */
 
@@ -55,7 +56,6 @@ export function deleteMessage(talks) {
 			: `${talks.length}件の講演を削除しますか`;
 	return {
 		title,
-		message:
-			'文字起こし、日本語訳、質問、話者の名前は元に戻せません。音声、ノート、写真のファイルはMacのゴミ箱に入ります。同じ録音の講演がほかに残っている間、音声は消しません。',
+		message: `文字起こし、日本語訳、質問、話者の名前は元に戻せません。音声、ノート、写真のファイルは${host.name}のゴミ箱に入ります。同じ録音の講演がほかに残っている間、音声は消しません。`,
 	};
 }

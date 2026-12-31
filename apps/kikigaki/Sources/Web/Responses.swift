@@ -106,6 +106,8 @@ struct StateResponse: Encodable {
   let languages: [Language]
   let checks: [Check]
   let isOwnerRegistered: Bool
+  /// 動かしているコンピューターの呼び名。
+  let host = HostComputer.name
   /// Mac自身のブラウザか。
   let isLocal: Bool
 }

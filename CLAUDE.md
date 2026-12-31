@@ -54,6 +54,7 @@ Loopを使う場合は [docs/loop-engineering.md](docs/loop-engineering.md) の�
 - docs/要件定義.md — 要件の正。ほかの文書と食い違えばこれに従う
 - docs/実装計画.md — 段階と残作業
 - docs/使い方.md — 導入、スマホからの接続、当日の使い方
+- docs/Windowsで使う.md — Windows版の導入と、Mac版との違い
 - docs/段階0測定手順.md — 文字起こし部品の比べ方
 - docs/サービスコンセプト.md — 目的と考え方の要約
 - docs/アーキテクチャ.md — Swiftアプリの層・依存方向・処理の分離

@@ -63,12 +63,12 @@
       }
     }
   }
-#else
-  /// macOS以外では、層のビルドとテストだけを確かめる。
+#elseif !os(Windows)
+  /// ほかのOSでは、層のビルドとテストだけを確かめる。
   @main
   enum KikigakiApp {
     static func main() {
-      print("KikigakiはmacOS専用です")
+      print("KikigakiはmacOSとWindowsで動きます")
     }
   }
 #endif
