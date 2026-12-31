@@ -33,11 +33,20 @@ struct GRDBDoubtRepository: DoubtRepository {
     }
   }
 
-  func complete(talkID: Talk.ID, doubts: [Doubt.Content]) async throws {
+  func complete(talkID: Talk.ID, doubts: [Doubt.Content]) async throws -> Set<Segment.ID> {
     try await writer.write { db in
       try db.executeExpectingChange(
         sql: "UPDATE talks SET doubtStatus = 'done' WHERE id = ? AND doubtStatus = 'processing'",
         arguments: [talkID])
+      var changed = Set(
+        try Int64.fetchAll(
+          db,
+          sql: """
+            DELETE FROM doubts
+            WHERE isChecked = 0 AND segmentId IN (SELECT id FROM segments WHERE talkId = ?)
+            RETURNING segmentId
+            """,
+          arguments: [talkID]))
       for doubt in doubts {
         let candidates = String(decoding: try JSONEncoder().encode(doubt.candidates), as: UTF8.self)
         try db.execute(
@@ -51,7 +60,9 @@ struct GRDBDoubtRepository: DoubtRepository {
             "phrase": doubt.phrase, "candidates": candidates, "reason": doubt.reason,
             "segment": doubt.segmentID, "talk": talkID,
           ])
+        if db.changesCount > 0 { changed.insert(doubt.segmentID) }
       }
+      return changed
     }
   }
 

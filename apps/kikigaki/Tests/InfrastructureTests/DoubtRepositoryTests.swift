@@ -57,12 +57,38 @@ struct DoubtRepositoryTests {
     }
     // ほかの講演の文には付けない
     let stranger = Doubt.Content(segmentID: 999, phrase: "x", candidates: [], reason: "")
-    try await database.doubts.complete(
+    _ = try await database.doubts.complete(
       talkID: talk.id, doubts: segments.map { content($0) } + [stranger])
     let saved = try await database.doubts.all(talkID: talk.id)
     #expect(saved.map(\.content) == segments.map { content($0) })
     #expect(try await database.doubts.find(segmentIDs: [segments[1].id]) == [saved[1]])
     #expect(try await database.talks.find(talk.id)?.doubtStatus == .done)
+  }
+
+  @Test("探し直すと、確かめていない所だけを入れ替える")
+  func replacesUnchecked() async throws {
+    let (talk, segments) = try await makeTalk(3)
+    _ = try await database.doubts.claimNext(excluding: [])
+    let first = try await database.doubts.complete(
+      talkID: talk.id, doubts: [content(segments[0]), content(segments[1])])
+    #expect(first == [segments[0].id, segments[1].id])
+    let checked = try await database.doubts.all(talkID: talk.id)[0]
+    _ = try await database.doubts.apply(
+      .init(edits: [], checked: [checked.id]), talkID: talk.id,
+      isTranslationNeeded: TranslationRules.isNeeded)
+
+    try await database.doubts.request(talkID: talk.id)
+    // 探し終えるまでは、前の候補を使える
+    #expect(try await database.doubts.all(talkID: talk.id).count == 2)
+    _ = try await database.doubts.claimNext(excluding: [])
+    let changed = try await database.doubts.complete(
+      talkID: talk.id, doubts: [content(segments[0]), content(segments[2], "code")])
+    // 候補が消えた文も、画面を直すために返す
+    #expect(changed == [segments[1].id, segments[2].id])
+    let doubts = try await database.doubts.all(talkID: talk.id)
+    #expect(doubts.map(\.content.segmentID) == [segments[0].id, segments[2].id])
+    #expect(doubts.map(\.isChecked) == [true, false])
+    #expect(doubts[0].id == checked.id)
   }
 
   @Test("途中で落ちたら順番待ちに戻し、探している間は分割も削除もしない")
@@ -83,7 +109,7 @@ struct DoubtRepositoryTests {
   func followsSegments() async throws {
     let (talk, segments) = try await makeTalk()
     _ = try await database.doubts.claimNext(excluding: [])
-    try await database.doubts.complete(talkID: talk.id, doubts: segments.map { content($0) })
+    _ = try await database.doubts.complete(talkID: talk.id, doubts: segments.map { content($0) })
     let later = try await database.talks.split(talk.id, from: segments[1].id)
     #expect(later.doubtStatus == .done)
     #expect(try await database.doubts.all(talkID: talk.id).count == 1)

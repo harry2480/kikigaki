@@ -9,7 +9,7 @@ public actor DoubtWorker {
   private let gate: LanguageModelGate
   private let log: any ActivityLog
   private let now: @Sendable () -> Date
-  /// 探し始めたときと、終わったときに呼ぶ。印の付いた文も渡す。
+  /// 探し始めたときと、終わったときに呼ぶ。印の変わった文も渡す。
   private let onChange: @Sendable (Talk.ID, Set<Segment.ID>) -> Void
 
   private var retries = RetryBook<Talk.ID>()
@@ -40,7 +40,7 @@ public actor DoubtWorker {
     if !suspended { wake() }
   }
 
-  /// 探していない講演か、探し終えた講演を、もう一度探す。確かめ終えた所はそのまま残る。
+  /// 探していない講演か、探し終えた講演を、もう一度探す。まだ確かめていない所は、探し終えたときに入れ替わる。
   public func request(_ id: Talk.ID) async throws {
     try await doubts.request(talkID: id)
     retries.clear(id)
@@ -61,15 +61,14 @@ public actor DoubtWorker {
     guard let talk = try? await doubts.claimNext(excluding: retries.resting(at: now()))
     else { return false }
     onChange(talk.id, [])
-    var marked: Set<Segment.ID> = []
-    defer { onChange(talk.id, marked) }
+    var changed: Set<Segment.ID> = []
+    defer { onChange(talk.id, changed) }
     do {
       let found = try await find(in: talk)
       // 探している間に直された文には、印を付けない
       let texts = Self.texts(try await segments.all(talkID: talk.id))
       let contents = DoubtRules.match(found, texts: texts)
-      try await doubts.complete(talkID: talk.id, doubts: contents)
-      marked = Set(contents.map(\.segmentID))
+      changed = try await doubts.complete(talkID: talk.id, doubts: contents)
       retries.clear(talk.id)
       answered[talk.id] = nil
       log.record("怪しい所を確認: 講演\(talk.id)、\(contents.count)か所")
@@ -92,7 +91,7 @@ public actor DoubtWorker {
     let terms = try await terms.all()
     var found: [DoubtRules.Found] = []
     for group in NoteRules.split(spoken, from: talk.start) {
-      let input = Prompts.doubtsInput(group, terms: terms)
+      let input = Prompts.doubtsInput(group, title: talk.name, terms: terms, found: found)
       if let known = answered[talk.id]?[input] {
         found += known
         continue

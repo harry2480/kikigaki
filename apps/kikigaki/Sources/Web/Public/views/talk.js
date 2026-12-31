@@ -221,6 +221,19 @@ export function talkView(state, id, onDeleted) {
 		if (node.dataset.tab !== 'translation') pick('original');
 		await load();
 	});
+	const findAgain = actionButton('怪しい所を探し直す', async () =>
+		confirmSheet(
+			'怪しい所を探し直しますか',
+			'まだ確かめていない候補を、新しく見つけたものに入れ替えます。直した文と、確かめ終わった所は変わりません。',
+			{ yes: '探し直す', no: '戻る' },
+			async () => {
+				await api.findDoubts(id);
+				// 様子と結果は、原文の上の帯に出る
+				pick('original');
+				await load();
+			},
+		),
+	);
 	const reprocess = actionButton('文字起こしし直す', async () => {
 		if (detail) openReprocess(detail.talk, state);
 	});
@@ -245,6 +258,7 @@ export function talkView(state, id, onDeleted) {
 		photo,
 		split,
 		identify,
+		findAgain,
 		reprocess,
 		saveAudio,
 		remove,
@@ -278,6 +292,8 @@ export function talkView(state, id, onDeleted) {
 		remove.hidden = !isEnded;
 		identify.hidden =
 			!isEnded || (talk.speakerStatus !== undefined && talk.speakerStatus !== 'failed');
+		// 初めて探すボタンと、失敗したときのボタンは、原文の上の帯に出る
+		findAgain.hidden = !isEnded || talk.doubtStatus !== 'done';
 		speakerState.textContent = speakerMessage(talk);
 		speakerState.hidden = speakerState.textContent === '';
 		// 音声はMacの外に出さないので、Macのブラウザでだけ保存できる

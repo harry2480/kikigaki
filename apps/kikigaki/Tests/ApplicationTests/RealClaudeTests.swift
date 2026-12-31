@@ -92,10 +92,10 @@ func realClaudeFindsDoubts() async throws {
     base: ClaudeCLI(findExecutable: { URL(fileURLWithPath: path) }), network: FakeNetwork())
   let start = Date(timeIntervalSince1970: 1_700_000_000)
   let texts = [
-    "今日はコンテナの運用について話します。私たちはクーバネキスを三年使っています。",
+    "架空商事の佐東です。コンテナの運用について話します。私たちはクーバネキスを三年使っています。",
     "障害のときはポッドを最起動すれば、たいてい直ります。",
     "クーバネキスの設定は、すべてリポジトリで管理しています。",
-    "質問があれば、最後にまとめて受け付けます。",
+    "質問があれば、最後にまとめて受け付けます。クロードコードの話もします。",
   ]
   let session = try await database.sessions.create(
     startedAt: start, microphone: "m", audioFile: "a.wav")
@@ -106,7 +106,7 @@ func realClaudeFindsDoubts() async throws {
     return (range: range, startedAt: start.addingTimeInterval(position))
   }
   let talk = try await database.talks.add(
-    sessionID: session.id, name: "コンテナの運用", language: .japanese, start: .zero,
+    sessionID: session.id, name: "佐藤さんに聞くコンテナの運用", language: .japanese, start: .zero,
     end: .init(seconds: 80), startedAt: start, segments: segments)
   try await database.sessions.end(session.id, at: start.addingTimeInterval(80))
   let saved = try await database.segments.all(talkID: talk.id)
@@ -124,5 +124,8 @@ func realClaudeFindsDoubts() async throws {
   let names = doubts.filter { $0.phrase == "クーバネキス" }
   #expect(names.map(\.segmentID) == [saved[0].id, saved[2].id])
   #expect(doubts.contains { $0.phrase.contains("最起動") && $0.segmentID == saved[1].id })
+  // 講演名の書き方に合わせ、表記だけの違いは挙げない
+  #expect(
+    doubts.contains { $0.phrase.contains("佐東") && $0.candidates.first?.contains("佐藤") == true })
   #expect(!doubts.contains { $0.segmentID == saved[3].id })
 }

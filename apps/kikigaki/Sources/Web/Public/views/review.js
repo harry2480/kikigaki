@@ -61,11 +61,12 @@ export class Review {
 		const isAnyChecked = this.view
 			?.segments()
 			.some(({ doubts }) => doubts.some((doubt) => doubt.isChecked));
+		const isFinding = talk?.doubtStatus === 'pending' || talk?.doubtStatus === 'processing';
 		const state = !talk
 			? ''
 			: count > 0
-				? `left ${count} ${this.current !== null}`
-				: talk.doubtStatus === 'pending' || talk.doubtStatus === 'processing'
+				? `left ${count} ${this.current !== null} ${talk.doubtStatus}`
+				: isFinding
 					? 'finding'
 					: talk.doubtStatus === 'failed'
 						? 'failed'
@@ -119,7 +120,14 @@ export class Review {
 				];
 			default:
 				return [
-					text(`怪しい所 残り${count}件`, '印の付いた語句を押すか、順に確かめます'),
+					text(
+						`怪しい所 残り${count}件`,
+						state.endsWith('done')
+							? '印の付いた語句を押すか、順に確かめます'
+							: state.endsWith('failed')
+								? '探し直せませんでした。前の候補が残っています'
+								: '探し直しています。終わると、残りの候補が入れ替わります',
+					),
 					button(this.current === null ? '順に確かめる' : '次へ', async () => {
 						const list = this.#places();
 						const now = list.find(({ doubt }) => doubt.id === this.current);
