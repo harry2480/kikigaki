@@ -5,19 +5,22 @@ public struct Question: Identifiable, Equatable, Sendable {
   public let id: Int64
   public let talkID: Talk.ID
   public let text: String
-  /// できるまではnil。
+  /// できるまではnil。答え直している間は、前の答え。
   public let answer: String?
+  /// 途中で止めた答えか。1文字もできていなければ、`answer` はnil。
+  public let isStopped: Bool
   public let createdAt: Date
   public let status: ProcessingStatus
 
   public init(
-    id: Int64, talkID: Talk.ID, text: String, answer: String?, createdAt: Date,
-    status: ProcessingStatus
+    id: Int64, talkID: Talk.ID, text: String, answer: String?, isStopped: Bool = false,
+    createdAt: Date, status: ProcessingStatus
   ) {
     self.id = id
     self.talkID = talkID
     self.text = text
     self.answer = answer
+    self.isStopped = isStopped
     self.createdAt = createdAt
     self.status = status
   }

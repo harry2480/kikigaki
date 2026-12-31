@@ -1,11 +1,12 @@
 // 画面の、DOMに触れない規則のテスト。pnpm test:web で動かす。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isSend } from '../../Sources/Web/Public/lib/chat.js';
+import { isSend, stoppable } from '../../Sources/Web/Public/lib/chat.js';
 import {
 	citations,
 	segmentHash,
 	talkPath,
+	withoutCitationIds,
 	withoutOpenCitation,
 } from '../../Sources/Web/Public/lib/cite.js';
 import {
@@ -51,6 +52,21 @@ import {
 import { speakerChange, speakerMessage } from '../../Sources/Web/Public/lib/speakers.js';
 import { byDay, deleteMessage, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
 import { behindText, toolText } from '../../Sources/Web/Public/lib/video.js';
+
+test('止める質問は、答えている途中のものが先', () => {
+	const question = (/** @type {number} */ id, /** @type {any} */ status) => ({ id, status });
+	const waiting = [question(1, 'done'), question(2, 'pending'), question(3, 'pending')];
+	assert.equal(stoppable(waiting)?.id, 2);
+	assert.equal(stoppable([...waiting, question(4, 'processing')])?.id, 4);
+	assert.equal(stoppable([question(1, 'done'), question(2, 'failed')]), undefined);
+});
+
+test('コピーする答えから、文の番号を除く', () => {
+	assert.equal(
+		withoutCitationIds('6月です [10:05 #123]。[10:05 #1, 10:06 #2] #3 [注 #4]'),
+		'6月です [10:05]。[10:05, 10:06] #3 [注 #4]',
+	);
+});
 
 test('時間の表し方', () => {
 	assert.equal(clock(3723.9), '01:02:03');

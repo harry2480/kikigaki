@@ -24,8 +24,8 @@
  * @typedef {{id: number, position: number, takenAt: string}} Photo
  * @typedef {{number: number, name: string, displayName: string}} Speaker
  * @typedef {{id: string, name: string, kind: 'builtInMicrophone' | 'microphone' | 'app' | 'system' | 'broadcast' | 'broadcastFromStart'}} AudioSource
- * @typedef {{id: number, text: string, answer: string | undefined, createdAt: string,
- *   status: Status}} Question
+ * @typedef {{id: number, text: string, answer: string | undefined, isStopped: boolean,
+ *   createdAt: string, status: Status}} Question
  * @typedef {{id: number, name: string, displayName: string, language: string,
  *   languageLabel: string, startedAt: string, seconds: number | undefined, noteStatus: Status | undefined,
  *   noteStatusLabel: string, hasNote: boolean, isNoteOutdated: boolean,
@@ -185,6 +185,14 @@ export const api = {
 	questions: (id) => call('GET', `/api/talks/${id}/questions`),
 	/** @param {number} id @param {string} text @returns {Promise<Question>} */
 	ask: (id, text) => call('POST', `/api/talks/${id}/questions`, { text }),
+	/** 講演の質問と答えをすべて消す。 @param {number} id */
+	clearQuestions: (id) => call('DELETE', `/api/talks/${id}/questions`),
+	/** 答えるのをやめる。 @param {number} questionId @returns {Promise<Question>} */
+	stopQuestion: (questionId) => call('POST', `/api/questions/${questionId}/stop`),
+	/** もう一度答える。 @param {number} questionId @returns {Promise<Question>} */
+	redoQuestion: (questionId) => call('POST', `/api/questions/${questionId}/redo`),
+	/** 最後の質問を書き直す。 @param {number} questionId @param {string} text @returns {Promise<Question>} */
+	rewriteQuestion: (questionId, text) => call('PATCH', `/api/questions/${questionId}`, { text }),
 	/** @param {number} id @param {File} file @param {Date} takenAt @returns {Promise<Photo>} */
 	addPhoto: (id, file, takenAt) =>
 		call('POST', `/api/talks/${id}/photos?takenAt=${takenAt.getTime()}`, file),

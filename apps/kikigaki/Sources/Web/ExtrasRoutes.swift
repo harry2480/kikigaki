@@ -112,6 +112,22 @@ struct ExtrasRoutes {
       let body = try await request.decode(as: Body.self, context: context)
       return try json(QuestionResponse(try await service.ask(try id(context), body.text)))
     }
+    router.delete("/api/talks/:id/questions") { [service] _, context in
+      try await service.clearQuestions(try id(context))
+      return Response(status: .noContent)
+    }
+    router.post("/api/questions/:id/stop") { [service] _, context in
+      try json(QuestionResponse(try await service.stopQuestion(try id(context))))
+    }
+    router.post("/api/questions/:id/redo") { [service] _, context in
+      try json(QuestionResponse(try await service.redoQuestion(try id(context))))
+    }
+    router.patch("/api/questions/:id") { [service] request, context in
+      struct Body: Decodable { let text: String }
+      let body = try await request.decode(as: Body.self, context: context)
+      return try json(
+        QuestionResponse(try await service.rewriteQuestion(try id(context), body.text)))
+    }
     router.get("/api/talks/:id/audio") { [service] request, context in
       // 音声はMacの外に出さない。登録された本人のスマホにも渡さない
       guard context.isLocal else {

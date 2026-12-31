@@ -195,9 +195,21 @@ public protocol QuestionRepository: Sendable {
   func create(talkID: Talk.ID, text: String, at date: Date) async throws -> Question
   /// 順番待ちのうち、一番古いものを「処理中」にする。
   func claimNext(excluding: Set<Question.ID>) async throws -> Question?
+  /// 「処理中」のものだけを変える。止められていれば何もしない。
   func setStatus(_ status: ProcessingStatus, id: Question.ID) async throws
+  /// 「処理中」のものだけに答えを入れる。止められていれば何もしない。
   func complete(_ id: Question.ID, answer: String) async throws
   func retryFailed(talkID: Talk.ID) async throws
+  /// 答えるのをやめ、できた所までを答えにする。答え直していたときは、前の答えに戻す。
+  /// 答え終わっていればnil。
+  func stop(_ id: Question.ID, partial: String?) async throws -> Question?
+  /// もう一度答える順番に入れる。前の答えは、次の答えができるまで残す。答えている途中ならnil。
+  func redo(_ id: Question.ID) async throws -> Question?
+  /// 最後の質問を書き直し、答えを消して順番に入れる。答えている途中か、後に質問があればnil。
+  func rewrite(_ id: Question.ID, text: String) async throws -> Question?
+  func find(_ id: Question.ID) async throws -> Question?
+  /// 講演の質問と答えをすべて消し、消した番号を返す。
+  func deleteAll(talkID: Talk.ID) async throws -> [Question.ID]
   /// 古い順。
   func all(talkID: Talk.ID) async throws -> [Question]
 }

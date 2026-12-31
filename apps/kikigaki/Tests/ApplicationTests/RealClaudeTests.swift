@@ -67,7 +67,10 @@ func realClaude() async throws {
   print("ノート:\n\(note)")
   #expect(note.contains("AcmeQueue"))
 
-  for text in ["デプロイは何分から何分に縮みましたか", "使ったデータベースの名前は何ですか"] {
+  for text in [
+    "デプロイは何分から何分に縮みましたか", "使ったデータベースの名前は何ですか",
+    "1つ目の質問の答えで、短い方の時間は何分でしたか",
+  ] {
     _ = try await database.questions.create(talkID: talk.id, text: text, at: start)
   }
   let drafts = Locked<[AnswerDraft]>([])
@@ -80,6 +83,8 @@ func realClaude() async throws {
   print("答え:", answers)
   #expect(answers[0].contains("40") && answers[0].contains("6"))
   #expect(answers[1].contains("触れられていません"))
+  // 前のやり取りを引き継ぐ
+  #expect(answers[2].contains("6") && !answers[2].contains("触れられていません"))
   // 根拠の印から、時間を短くした話の文へ移れる
   let ids = try await database.segments.all(talkID: talk.id).map(\.id)
   let cited = answers[0].matches(of: /\[\d\d:\d\d #(\d+)\]/).compactMap { Int64($0.1) }

@@ -22,6 +22,14 @@ export function withoutOpenCitation(text) {
 	return text.replace(/\[[\d:#,、~〜–\s-]*$/, '');
 }
 
+/** コピーする答え。根拠の印から、このアプリでしか使わない文の番号を除く。 @param {string} text */
+export function withoutCitationIds(text) {
+	return text
+		.split(group)
+		.map((part, index) => (index % 2 === 0 ? part : `[${part.replace(/\s*#\d+/g, '')}]`))
+		.join('');
+}
+
 /** 発言へのリンク。 @param {number} talkId @param {number} segmentId */
 export const segmentHash = (talkId, segmentId) => `#/talks/${talkId}/segments/${segmentId}`;
 

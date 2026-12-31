@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { actionButton, confirmSheet, element, run, showError } from '../dom.js';
+import { actionButton, confirmSheet, copyText, element, run, showError } from '../dom.js';
 import { takenAt } from '../lib/exif.js';
 import { audioFileName, dateTime, duration, time } from '../lib/format.js';
 import { isMostlyForeign } from '../lib/japanese.js';
@@ -278,11 +278,7 @@ export function talkView(state, id, onDeleted) {
 	const copy = actionButton('文章をコピー', async () => {
 		const text = shownText();
 		if (text === '') throw new Error('コピーする文章がまだありません');
-		try {
-			await navigator.clipboard.writeText(text);
-		} catch {
-			throw new Error('コピーできませんでした。文章を選んでコピーしてください');
-		}
+		await copyText(text);
 		flash(copy, 'コピーしました', '文章をコピー');
 	});
 	const remake = actionButton('ノートを作り直す', async () => {

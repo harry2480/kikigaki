@@ -25,10 +25,7 @@ extension KikigakiService {
   }
 
   public func ask(_ id: Talk.ID, _ text: String) async throws -> Question {
-    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !text.isEmpty, text.count <= 1_000 else {
-      throw ServiceError.invalid("質問は1文字から1000文字までで入れてください")
-    }
+    let text = try Self.questionText(text)
     guard try await parts.talks.find(id) != nil else { throw RepositoryError.notFound }
     guard
       try await parts.segments.all(talkID: id).contains(where: { $0.currentText?.isEmpty == false })
@@ -37,6 +34,61 @@ extension KikigakiService {
     board.add(.questions(id))
     question.wake()
     return created
+  }
+
+  /// 答えるのをやめる。できた所までは残す。すでに終わっていれば、そのまま返す。
+  public func stopQuestion(_ id: Question.ID) async throws -> Question {
+    let partial = board.answer.flatMap { $0.questionID == id && !$0.text.isEmpty ? $0.text : nil }
+    guard let stopped = try await parts.questions.stop(id, partial: partial) else {
+      return try await foundQuestion(id)
+    }
+    // 記録を変えてからやめさせ、やめた仕事が後から書き換えないようにする
+    question.stop(id)
+    board.add(.questions(stopped.talkID))
+    return stopped
+  }
+
+  /// 同じ質問に、もう一度答える。
+  public func redoQuestion(_ id: Question.ID) async throws -> Question {
+    guard let redone = try await parts.questions.redo(id) else {
+      _ = try await foundQuestion(id)
+      throw ServiceError.invalid("この質問には、今答えています。終わるか、止めてからやり直してください")
+    }
+    board.add(.questions(redone.talkID))
+    await question.restart(id)
+    return redone
+  }
+
+  /// 最後の質問を書き直して、答え直す。後に続くやり取りを消さないよう、最後の質問だけに限る。
+  public func rewriteQuestion(_ id: Question.ID, _ text: String) async throws -> Question {
+    let text = try Self.questionText(text)
+    guard let rewritten = try await parts.questions.rewrite(id, text: text) else {
+      _ = try await foundQuestion(id)
+      throw ServiceError.invalid("書き直せるのは、答え終わった最後の質問だけです")
+    }
+    board.add(.questions(rewritten.talkID))
+    await question.restart(id)
+    return rewritten
+  }
+
+  /// 質問と答えをすべて消す。答えている途中なら、それもやめる。
+  public func clearQuestions(_ id: Talk.ID) async throws {
+    guard try await parts.talks.find(id) != nil else { throw RepositoryError.notFound }
+    for deleted in try await parts.questions.deleteAll(talkID: id) { question.stop(deleted) }
+    board.add(.questions(id))
+  }
+
+  private func foundQuestion(_ id: Question.ID) async throws -> Question {
+    guard let found = try await parts.questions.find(id) else { throw RepositoryError.notFound }
+    return found
+  }
+
+  private static func questionText(_ text: String) throws -> String {
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty, text.count <= 1_000 else {
+      throw ServiceError.invalid("質問は1文字から1000文字までで入れてください")
+    }
+    return text
   }
 
   // MARK: 音声の再生
