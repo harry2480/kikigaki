@@ -59,7 +59,8 @@ struct ErrorMiddleware: RouterMiddleware {
     switch error {
     case .notInstalled(let program): "\(HostComputer.name)に\(program)を入れると使えます"
     case .unavailable:
-      "動画を開けません。URLと、公開されているかを確かめてください。開けるはずの動画なら、yt-dlpを新しくしてください"
+      "動画を開けません。URLと、公開されているかを確かめてください。開けるはずの動画なら、「yt-dlpを更新」を押してください"
+    case .notUpdated: "yt-dlpを更新できませんでした"
     }
   }
 

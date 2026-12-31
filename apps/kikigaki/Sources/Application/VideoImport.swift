@@ -28,9 +28,12 @@ extension KikigakiService {
     guard let link = VideoLink(url) else {
       throw ServiceError.invalid("YouTubeの動画か配信のURLを入れてください")
     }
+    try checkVideoToolIsReady()
     try await checkCanPrepare()
     let video = try await parts.videoSite.find(link)
     let title = String(video.title.prefix(200))
+    // 調べている間に、更新が始まっていることがある
+    try checkVideoToolIsReady()
     let info = info.name.isEmpty ? TalkInfo(name: title, language: info.language) : info
     switch video.state {
     case .upcoming:

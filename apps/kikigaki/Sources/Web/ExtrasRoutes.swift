@@ -145,6 +145,13 @@ struct ExtrasRoutes {
       await service.cancelVideo()
       return Response(status: .noContent)
     }
+    router.get("/api/videos/tool") { [service] _, _ in
+      try json(VideoToolResponse(await service.videoTool()))
+    }
+    router.post("/api/videos/tool") { [service] _, _ in
+      try await service.updateVideoTool()
+      return Response(status: .accepted)
+    }
     router.post("/api/talks/:id/photos") { [service] request, context in
       let takenAt = try Self.date(request, "takenAt")
       var data = Data()

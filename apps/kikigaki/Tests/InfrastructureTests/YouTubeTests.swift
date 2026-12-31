@@ -173,6 +173,42 @@ struct YouTubeTests {
     #expect(base.stopCount.current == 1)
   }
 
+  @Test("入れたときと同じ方法で更新する", .enabled(if: canRunShellScripts))
+  func updates() async throws {
+    // Homebrewと同じ置き方。yt-dlpは、置かれた版を答える
+    let bin = directory.url.appendingPathComponent("bin")
+    let cellar = directory.url.appendingPathComponent("Cellar/yt-dlp/1/bin")
+    for folder in [bin, cellar] {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    }
+    func script(_ url: URL, _ body: String) throws {
+      try Data("#!/bin/sh\n\(body)\n".utf8).write(to: url)
+      try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+    }
+    let version = directory.path("version")
+    try Data("2026.01.01\n".utf8).write(to: URL(fileURLWithPath: version))
+    try script(cellar.appendingPathComponent("yt-dlp"), "cat '\(version)'")
+    let link = bin.appendingPathComponent("yt-dlp")
+    try FileManager.default.createSymbolicLink(
+      at: link, withDestinationURL: cellar.appendingPathComponent("yt-dlp"))
+    let brew = bin.appendingPathComponent("brew")
+    try script(brew, "[ \"$*\" = 'upgrade --formula yt-dlp' ] && echo 2026.02.02 > '\(version)'")
+    let site = YouTube { .init(ytDlp: link, ffmpeg: nil) }
+    #expect(try await site.version() == "2026.01.01")
+    try await site.update()
+    #expect(try await site.version() == "2026.02.02")
+    try script(brew, "exit 1")
+    await #expect(throws: VideoSiteError.notUpdated("brew upgrade yt-dlp")) {
+      try await site.update()
+    }
+
+    let single = YouTube.updater(for: directory.url.appendingPathComponent("yt-dlp"))
+    #expect(single.arguments == ["--ignore-config", "--update"])
+    let winget = YouTube.updater(
+      for: URL(fileURLWithPath: "/x/Microsoft/WinGet/Links/yt-dlp.exe"))
+    #expect(winget.program.lastPathComponent == "winget.exe")
+  }
+
   @Test("配信を読むffmpegには、手元のファイルを読ませない")
   func ffmpegArguments() throws {
     let sound = try #require(URL(string: "https://a.googlevideo.com/x"))

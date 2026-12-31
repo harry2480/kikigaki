@@ -122,6 +122,10 @@ export const api = {
 	suspend: (suspended) => call('POST', '/api/suspend', { suspended }),
 	/** @param {{url: string, name: string, language: string}} input @returns {Promise<{started: "recording" | "importing"}>} */
 	openVideo: (input) => call('POST', '/api/videos', input),
+	/** @returns {Promise<{version: string | undefined, isUpdating: boolean, problem: string | undefined}>} */
+	videoTool: () => call('GET', '/api/videos/tool'),
+	/** 裏で始めるだけで、終わるのを待たない。 @returns {Promise<void>} */
+	updateVideoTool: () => call('POST', '/api/videos/tool'),
 	/** @returns {Promise<void>} */
 	cancelVideo: () => call('DELETE', '/api/videos'),
 	/** @returns {Promise<Talk[]>} */

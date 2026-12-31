@@ -1,0 +1,14 @@
+/**
+ * yt-dlpの版か、更新の結果を伝える文。
+ * @param {{version?: string, problem?: string}} tool @param {string} [before] 更新する前の版
+ */
+export function toolText({ version, problem }, before) {
+	if (problem !== undefined) return problem;
+	if (version === undefined) return 'yt-dlpが入っていません。入れると使えます';
+	if (before === undefined) {
+		return `yt-dlp ${version}。開けるはずの動画が開けないときは、更新してください`;
+	}
+	return before === version
+		? `yt-dlpは、すでに最新です（${version}）`
+		: `yt-dlpを${version}に更新しました`;
+}

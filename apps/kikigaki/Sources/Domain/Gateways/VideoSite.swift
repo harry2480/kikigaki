@@ -29,6 +29,8 @@ public enum VideoSiteError: Error, Equatable {
   case notInstalled(String)
   /// 見つからないか、見る権利が無いか、つながらない。
   case unavailable
+  /// 新しい版にできない。自分で行うときのコマンドを持つ。
+  case notUpdated(String)
 }
 
 /// YouTube。
@@ -39,4 +41,8 @@ public protocol VideoSite: Sendable {
   func download(_ link: VideoLink, onProgress: @escaping @Sendable (Double?) -> Void) async throws
     -> URL
   func discard(_ file: URL)
+  /// 使うプログラムの版。
+  func version() async throws -> String
+  /// 使うプログラムを新しい版にする。すでに新しければ、何も変えずに終わる。
+  func update() async throws
 }

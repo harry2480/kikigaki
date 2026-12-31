@@ -111,6 +111,38 @@ struct VideoTests {
     }
   }
 
+  @Test("yt-dlpの版を出し、裏で更新する。その間は動画を始めず、録音はできる")
+  func updatesTool() async throws {
+    let fixture = try WebFixture()
+    fixture.videoSite.isHeld.withLock { $0 = true }
+    try await fixture.run { client async throws -> Void in
+      @Sendable func tool() async throws -> [String: Any] {
+        try #require(try await client.send(.get, "/api/videos/tool").json as? [String: Any])
+      }
+      #expect(try await tool()["version"] as? String == "2026.01.01")
+      #expect(try await client.send(.post, "/api/videos/tool").status == .accepted)
+      #expect(try await tool()["isUpdating"] as? Bool == true)
+      #expect(try await open(client, link) == 409)
+      let body = #"{"name":"","language":"auto","source":"builtin"}"#
+      #expect(try await client.send(.post, "/api/record/start", body).status == .ok)
+      fixture.videoSite.isHeld.withLock { $0 = false }
+      #expect(try await eventually { try await tool()["isUpdating"] as? Bool == false })
+      #expect(try await tool()["version"] as? String == "2026.02.02")
+
+      // 録音中は、新しく始めない
+      #expect(try await client.send(.post, "/api/videos/tool").status == .conflict)
+      #expect(try await client.send(.post, "/api/record/stop").status == .ok)
+      fixture.videoSite.updateError.withLock { $0 = .notUpdated("brew upgrade yt-dlp") }
+      #expect(try await client.send(.post, "/api/videos/tool").status == .accepted)
+      #expect(
+        try await eventually {
+          (try await tool()["problem"] as? String)?.contains("brew upgrade yt-dlp") == true
+        })
+      fixture.videoSite.versions.withLock { $0 = [] }
+      #expect(try await tool()["version"] == nil)
+    }
+  }
+
   @Test("URLの誤り、これからの配信、足りないプログラムを知らせる")
   func rejects() async throws {
     let fixture = try WebFixture()

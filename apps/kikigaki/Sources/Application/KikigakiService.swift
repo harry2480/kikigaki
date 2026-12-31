@@ -195,6 +195,9 @@ public actor KikigakiService {
   var isPreparing = false
   /// 裏で動画を取り込む処理。
   var videoTask: Task<Void, Never>?
+  /// 動画を受け取るプログラムを更新している。
+  var isUpdatingVideoTool = false
+  var videoToolProblem: String?
 
   private var tasks: [Task<Void, Never>] = []
   private var transcriptionTask: Task<Void, Never>?
