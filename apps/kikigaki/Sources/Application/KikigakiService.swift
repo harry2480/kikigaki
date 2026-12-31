@@ -130,6 +130,9 @@ public actor KikigakiService {
     }
   }
 
+  /// 録音中に音がこれだけ届かなければ警告する(秒)。静かな場所でも、動いていれば音は届く。
+  static let noSoundSeconds = 5.0
+
   let parts: Dependencies
   let board = ActivityBoard()
   let recorder: Recorder
@@ -333,6 +336,10 @@ public actor KikigakiService {
       if snapshot.isFileFailing { warn("file", "音声をファイルに書けません。空き容量を確かめてください") }
       if snapshot.isMicrophoneUnavailable {
         warn("microphone", "使えるマイクがありません。つなぐと録音に戻ります")
+      } else if let heardAt = snapshot.heardAt,
+        parts.now().timeIntervalSince(heardAt) >= Self.noSoundSeconds
+      {
+        warn("noSound", "マイクから音が届かず、録音できていません。停止して、始め直してください")
       } else if snapshot.isMicrophoneSwitched {
         warn("switched", "マイクが外れたため「\(snapshot.microphone?.name ?? "")」に切り替えました")
       }

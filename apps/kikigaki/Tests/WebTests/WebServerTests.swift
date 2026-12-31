@@ -318,6 +318,27 @@ struct WebServerTests {
     }
   }
 
+  @Test("録音中に音が届かなければ警告し、届くと消える")
+  func noSound() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      @Sendable func isWarned() async -> Bool {
+        await fixture.service.live().warnings.contains { $0.id == "noSound" }
+      }
+      _ = try await client.send(.post, "/api/record/start", Client.startBody)
+      #expect(await !isWarned())
+      fixture.elapsed.withLock { $0 += 5 }
+      #expect(await isWarned())
+      // 声が無くても、音が届いていればよい
+      fixture.play(Sound.silence(1))
+      #expect(await eventually { await !isWarned() })
+      fixture.elapsed.withLock { $0 += 5 }
+      #expect(await isWarned())
+      _ = try await client.send(.post, "/api/record/stop")
+      #expect(await !isWarned())
+    }
+  }
+
   @Test("終了すると、処理中の区間を保存してからモデルを手放す")
   func shutdownReleasesModel() async throws {
     let fixture = try WebFixture()
