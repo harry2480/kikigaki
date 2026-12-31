@@ -28,7 +28,8 @@ public struct WebServer: Sendable {
     {
       return url
     }
-    return Bundle.module.bundleURL.appendingPathComponent("Public")
+    // Swiftの版によって、bundleの直下かContents/Resourcesに入る
+    return (Bundle.module.resourceURL ?? Bundle.module.bundleURL).appendingPathComponent("Public")
   }
 
   /// 取り消されるまで動き続ける。受け付け番号が使われていれば失敗する。
