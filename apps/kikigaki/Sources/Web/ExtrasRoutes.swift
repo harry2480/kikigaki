@@ -114,7 +114,7 @@ struct ExtrasRoutes {
     router.get("/api/talks/:id/audio") { [service] request, context in
       // 音声はMacの外に出さない。登録された本人のスマホにも渡さない
       guard context.isLocal else {
-        return try errorResponse(.forbidden, "音声はMacのブラウザでだけ再生できます")
+        return try errorResponse(.forbidden, "音声は\(HostComputer.name)のブラウザでだけ再生できます")
       }
       return WAVResponse(audio: try await service.audio(try id(context)))
         .make(range: request.headers[.range])

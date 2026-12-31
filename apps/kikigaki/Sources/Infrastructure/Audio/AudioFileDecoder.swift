@@ -85,7 +85,7 @@ enum AudioFileDecoder {
       }
     }
   #else
-    /// 開発用。録音と同じ形のWAVだけを読む。
+    /// 録音と同じ形のWAVだけを読む。ほかの形式は、下のffmpegに任せる。
     static func decode(
       _ url: URL, onProgress: (Double?) -> Void = { _ in }, _ receive: ([Int16]) throws -> Void
     ) throws {
@@ -106,7 +106,7 @@ enum AudioFileDecoder {
     }
   #endif
 
-  /// macOSが読めない形式(MKV、WebM、WMAなど)を、導入済みのffmpegで変えて渡す。
+  /// OSの部品で読めない形式(MacならMKV、WebM、WMAなど)を、導入済みのffmpegで変えて渡す。
   static func decode(
     _ url: URL, with ffmpeg: URL, timeout: TimeInterval = 1_800,
     _ receive: ([Int16]) throws -> Void
@@ -276,9 +276,13 @@ extension WAVFileStore: AudioImporter {
     defer { try? file.close() }
     let head = try file.read(upToCount: AudioFormatRules.headBytes) ?? Data()
     guard !AudioFormatRules.isCutShortByMac(head: head) else { throw AudioImportError.unreadable }
-    guard let matching = AudioFormatRules.fileExtension(head: head),
-      matching != upload.pathExtension
-    else { return try read(upload) }
+    #if os(macOS)
+      let matching = AudioFormatRules.fileExtension(head: head)
+    #else
+      // 名前を見ずに読むので、付け直さない
+      let matching: String? = nil
+    #endif
+    guard let matching, matching != upload.pathExtension else { return try read(upload) }
     let link = importing.appendingPathComponent("\(UUID().uuidString).\(matching)")
     try FileManager.default.linkItem(at: upload, to: link)
     defer { try? FileManager.default.removeItem(at: link) }

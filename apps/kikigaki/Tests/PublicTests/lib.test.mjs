@@ -21,6 +21,7 @@ import {
 	meterValue,
 	time,
 } from '../../Sources/Web/Public/lib/format.js';
+import { host } from '../../Sources/Web/Public/lib/host.js';
 import { byName, fileSize, moved, talkName } from '../../Sources/Web/Public/lib/imports.js';
 import { isJapanese, isMostlyForeign } from '../../Sources/Web/Public/lib/japanese.js';
 import { draftLabel, isAtBottom, isDraftShown, Lines } from '../../Sources/Web/Public/lib/lines.js';
@@ -233,6 +234,21 @@ test('録音元の名前と案内', () => {
 		assert.match(noSoundMessage(source), /許可/);
 	}
 	assert.equal(noSoundMessage(builtIn), '音が入っていません');
+});
+
+test('Windowsでは「PC」と呼び、Macだけの案内を出さない', () => {
+	const system = { id: 'system', name: 'PCの音すべて', kind: 'system' };
+	host.name = 'PC';
+	try {
+		assert.match(sourceHint(system), /^PCの中で/);
+		for (const text of [sourceHint(system), noSoundMessage(system)]) {
+			assert.doesNotMatch(text, /Mac|許可/);
+		}
+		assert.match(deleteMessage([{ displayName: 'a' }]).message, /PCのゴミ箱/);
+		assert.equal(speakerMessage({ speakerStatus: 'failed' }), '');
+	} finally {
+		host.name = 'Mac';
+	}
 });
 
 test('選んだアプリが無くなっても、マイクには変えずに残す', () => {

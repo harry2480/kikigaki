@@ -1,8 +1,6 @@
 #if os(macOS)
   import Application
   import Domain
-  import Foundation
-  import Infrastructure
   import Observation
   import Web
 
@@ -18,7 +16,7 @@
 
     func launch() {
       do {
-        let service = KikigakiService(try Self.makeDependencies())
+        let service = KikigakiService(try makeDependencies())
         self.service = service
         Task {
           await service.launch()
@@ -44,36 +42,6 @@
         if latest != recording { recording = latest }
         try? await Task.sleep(for: .milliseconds(500))
       }
-    }
-
-    private static func makeDependencies() throws -> KikigakiService.Dependencies {
-      let folder = try KikigakiFolder()
-      let database = try AppDatabase(path: folder.database.path)
-      let speechModel = folder.speechModel.path
-      let audio = try WAVFileStore(directory: folder.audio)
-      let claude = CreditFirstClaude()
-      return .init(
-        capture: MacCapture(), monitorCapture: MacCapture(),
-        audio: audio, importer: audio,
-        sleepPreventer: ActivitySleepPreventer(),
-        makeDetector: { try SileroSpeechDetector(modelPath: speechModel) },
-        transcriber: CohereTranscriber(modelPath: folder.transcriptionModel.path),
-        diarizer: FluidSpeakerDiarizer(model: folder.speakerModel),
-        languageModel: claude, network: PathNetworkStatus(),
-        device: MacStatus(folder: folder.root),
-        external: CommandLineServices(port: WebServer.defaultPort, claude: claude),
-        owner: FileOwnerStore(folder: folder),
-        noteStore: MarkdownNoteStore(directory: folder.notes),
-        log: FileActivityLog(directory: folder.logs),
-        sessions: database.sessions, talks: database.talks, segments: database.segments,
-        pauses: database.pauses, speakers: database.speakers,
-        doubts: database.doubts, terms: database.terms,
-        notes: database.notes,
-        translations: database.translations, digests: database.digests,
-        questions: database.questions, photos: database.photos,
-        photoStore: FilePhotoStore(directory: folder.photos),
-        discarder: TrashDiscarder(folder: folder),
-        interruptedWork: database.interruptedWork)
     }
   }
 #endif

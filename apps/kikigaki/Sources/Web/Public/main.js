@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { actionButton, closeSheets, element, showError } from './dom.js';
 import { listen } from './events.js';
 import { clock } from './lib/format.js';
+import { host } from './lib/host.js';
 import { checkView } from './views/check.js';
 import { acceptDrops, onPreparation } from './views/import.js';
 import { recordingView } from './views/recording.js';
@@ -125,6 +126,7 @@ function onLive(live) {
 async function reload() {
 	try {
 		state = await api.state();
+		host.name = state.host;
 		onLive(state.live);
 		// 抜けた変化があるかもしれないので、講演の画面も作り直す
 		view?.close?.();

@@ -246,7 +246,12 @@ struct WebServerTests {
       #expect(response.status == .ok)
       #expect(response.headers[.contentSecurityPolicy]?.contains("default-src 'self'") == true)
       #expect(String(buffer: response.body).contains("<title>Kikigaki</title>"))
-      for path in ["/../WebServer.swift", "/%2e%2e/%2e%2e/Package.swift", "/ない"] {
+      let script = try await client.send(.get, "/lib/host.js")
+      #expect(script.status == .ok)
+      for path in [
+        "/../WebServer.swift", "/%2e%2e/%2e%2e/Package.swift", "/ない", "/lib", "/lib%5Chost.js",
+        "/%2e%2e%5CWebServer.swift", "/C:/Windows/win.ini", "/%5CWindows%5Cwin.ini", "/NUL",
+      ] {
         #expect(try await client.send(.get, path).status != .ok)
       }
       #expect(try await client.send(.get, "/api/ない").status == .notFound)

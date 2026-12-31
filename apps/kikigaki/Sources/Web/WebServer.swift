@@ -21,11 +21,13 @@ public struct WebServer: Sendable {
     self.publicDirectory = publicDirectory ?? Self.bundledPublicDirectory()
   }
 
-  /// .appではResourcesの中、開発中はSwiftPMが置いた場所。
+  /// .appではResourcesの中、Windows版ではexeの隣、開発中はSwiftPMが置いた場所。
   private static func bundledPublicDirectory() -> URL {
-    if let url = Bundle.main.resourceURL?.appendingPathComponent("Public"),
-      FileManager.default.fileExists(atPath: url.appendingPathComponent("index.html").path)
-    {
+    let folders = [
+      Bundle.main.resourceURL, Bundle.main.executableURL?.deletingLastPathComponent(),
+    ]
+    for url in folders.compactMap({ $0?.appendingPathComponent("Public") })
+    where FileManager.default.fileExists(atPath: url.appendingPathComponent("index.html").path) {
       return url
     }
     // Swiftの版によって、bundleの直下かContents/Resourcesに入る
@@ -49,7 +51,9 @@ public struct WebServer: Sendable {
     let router = Router(context: AppContext.self)
     router.add(middleware: GuardMiddleware(port: port, owner: { [service] in service.owner }))
     router.add(middleware: ErrorMiddleware())
-    router.add(middleware: FileMiddleware(publicDirectory.path, searchForIndexHtml: true))
+    router.add(
+      middleware: FileMiddleware(
+        fileProvider: PublicFiles(publicDirectory), searchForIndexHtml: true))
     addStateRoutes(router)
     addRecordRoutes(router)
     addTalkRoutes(router)
@@ -81,7 +85,7 @@ public struct WebServer: Sendable {
     router.post("/api/owner") { [service] _, context in
       // 外からは、登録された本人でも登録を変えられない
       guard context.isLocal else {
-        return try errorResponse(.forbidden, "本人の登録はMacのブラウザでだけできます")
+        return try errorResponse(.forbidden, "本人の登録は\(HostComputer.name)のブラウザでだけできます")
       }
       try await service.registerOwner()
       return Response(status: .noContent)

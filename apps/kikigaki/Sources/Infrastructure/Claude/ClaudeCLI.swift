@@ -22,7 +22,8 @@ public struct ClaudeCLI: LanguageModel {
     var arguments = [
       "-p", "--model", request.model.rawValue,
       // 講演の文章に命令があっても実行できないよう、道具をすべて使えなくする
-      "--tools", "", "--strict-mcp-config", "--disallowedTools", "mcp__*",
+      // 空の値は、1つの引数にまとめて渡す。分けると、Windowsでは空の引数が消えて指定が効かない
+      "--tools=", "--strict-mcp-config", "--disallowedTools", "mcp__*",
       "--safe-mode", "--no-session-persistence", "--output-format", "json",
       "--system-prompt", request.instructions,
     ]

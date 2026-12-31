@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { actionButton, confirmSheet, element, run, showError } from '../dom.js';
 import { takenAt } from '../lib/exif.js';
 import { audioFileName, dateTime, duration } from '../lib/format.js';
+import { canTellSpeakers } from '../lib/host.js';
 import { isMostlyForeign } from '../lib/japanese.js';
 import { talkWorks, workText } from '../lib/progress.js';
 import { speakerMessage } from '../lib/speakers.js';
@@ -312,7 +313,9 @@ export function talkView(state, id, onDeleted) {
 		reprocess.hidden = !isEnded;
 		remove.hidden = !isEnded;
 		identify.hidden =
-			!isEnded || (talk.speakerStatus !== undefined && talk.speakerStatus !== 'failed');
+			!canTellSpeakers() ||
+			!isEnded ||
+			(talk.speakerStatus !== undefined && talk.speakerStatus !== 'failed');
 		// 初めて探すボタンと、失敗したときのボタンは、原文の上の帯に出る
 		findAgain.hidden = !isEnded || talk.doubtStatus !== 'done';
 		speakerState.textContent = speakerMessage(talk);
