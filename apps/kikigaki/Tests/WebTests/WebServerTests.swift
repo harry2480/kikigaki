@@ -38,12 +38,18 @@ struct WebFixture {
   let owner = FakeOwnerStore()
   /// 時計を進める秒数。
   let elapsed = Locked(0.0)
+  /// ゴミ箱の代わり。利用者のゴミ箱には入れない。
+  let trashed = Locked<[String]>([])
+  let isTrashFailing = Locked(false)
   let service: KikigakiService
 
   init() throws {
     directory = try TemporaryDirectory()
     database = try AppDatabase(path: directory.path("data.sqlite"))
     let elapsed = elapsed
+    let trashed = trashed
+    let isTrashFailing = isTrashFailing
+    let folder = try KikigakiFolder(root: directory.url)
     let audio = try WAVFileStore(directory: directory.url.appendingPathComponent("audio"))
     service = KikigakiService(
       .init(
@@ -53,13 +59,20 @@ struct WebFixture {
         transcriber: transcriber, diarizer: diarizer, languageModel: model, network: FakeNetwork(),
         device: device,
         external: FakeExternalServices(), owner: owner,
-        noteStore: MarkdownNoteStore(directory: directory.url), log: FakeLog(),
+        noteStore: MarkdownNoteStore(directory: folder.notes), log: FakeLog(),
         sessions: database.sessions, talks: database.talks, segments: database.segments,
         pauses: database.pauses, speakers: database.speakers, terms: database.terms,
         notes: database.notes,
         translations: database.translations, digests: database.digests,
         questions: database.questions, photos: database.photos,
-        photoStore: FilePhotoStore(directory: directory.url),
+        photoStore: FilePhotoStore(directory: folder.photos),
+        discarder: TrashDiscarder(folder: folder) { url in
+          if isTrashFailing.current, url.pathExtension == "wav" {
+            throw CocoaError(.fileNoSuchFile)
+          }
+          try FileManager.default.removeItem(at: url)
+          trashed.withLock { $0.append(url.lastPathComponent) }
+        },
         interruptedWork: database.interruptedWork,
         now: { Date().addingTimeInterval(elapsed.current) }))
   }

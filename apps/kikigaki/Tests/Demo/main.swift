@@ -68,6 +68,8 @@ let service = KikigakiService(
     translations: database.translations, digests: database.digests,
     questions: database.questions, photos: database.photos,
     photoStore: FilePhotoStore(directory: folder.photos),
+    // 利用者のゴミ箱には入れない
+    discarder: TrashDiscarder(folder: folder) { try FileManager.default.removeItem(at: $0) },
     interruptedWork: database.interruptedWork))
 await service.launch()
 try await WebServer(service: service, port: port).run {

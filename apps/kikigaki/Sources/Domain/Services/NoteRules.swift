@@ -144,6 +144,11 @@ public enum NoteRules {
     return "\(formatter.string(from: talk.startedAt)) \(name)\(suffix).md"
   }
 
+  /// 今の名前で作られたことがあり得るノートのファイル名。
+  public static func fileNames(for talk: Talk, timeZone: TimeZone = .current) -> [String] {
+    (1...50).map { fileName(for: talk, attempt: $0, timeZone: timeZone) }
+  }
+
   private static func singleLine(_ text: String) -> String {
     text.components(separatedBy: .newlines).joined(separator: " ")
       .trimmingCharacters(in: .whitespaces)

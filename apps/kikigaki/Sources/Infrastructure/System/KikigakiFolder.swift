@@ -78,6 +78,40 @@ public struct FilePhotoStore: PhotoStore {
   }
 }
 
+/// 消した講演のファイルを、Macのゴミ箱に入れる。
+public struct TrashDiscarder: FileDiscarder {
+  private let folder: KikigakiFolder
+  private let trash: @Sendable (URL) throws -> Void
+
+  public init(folder: KikigakiFolder, trash: @escaping @Sendable (URL) throws -> Void = Self.trash)
+  {
+    self.folder = folder
+    self.trash = trash
+  }
+
+  public func discard(_ files: DiscardedFiles) throws {
+    // 途中で失敗したときに一番大事なものが残るよう、音声を最後にする
+    for (directory, names) in [
+      (folder.notes, files.notes), (folder.photos, files.photos), (folder.audio, files.audio),
+    ] {
+      for name in names {
+        // 記録された名前だけを使い、フォルダの外に触れない
+        let url = directory.appendingPathComponent(URL(fileURLWithPath: name).lastPathComponent)
+        guard FileManager.default.fileExists(atPath: url.path) else { continue }
+        try trash(url)
+      }
+    }
+  }
+
+  public static func trash(_ url: URL) throws {
+    #if os(macOS)
+      try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+    #else
+      throw CocoaError(.featureUnsupported)
+    #endif
+  }
+}
+
 /// 本人のTailscaleの利用者名。自分だけが読めるファイルに置く。
 public struct FileOwnerStore: OwnerStore {
   private let url: URL

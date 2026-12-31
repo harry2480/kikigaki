@@ -22,7 +22,12 @@ import {
 	sourceLabel,
 } from '../../Sources/Web/Public/lib/sources.js';
 import { speakerChange, speakerMessage } from '../../Sources/Web/Public/lib/speakers.js';
-import { byDay, noteProgress, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
+import {
+	byDay,
+	deleteMessage,
+	noteProgress,
+	noteStatus,
+} from '../../Sources/Web/Public/lib/talks.js';
 
 test('時間の表し方', () => {
 	assert.equal(clock(3723.9), '01:02:03');
@@ -257,4 +262,10 @@ test('書きかけの文の終わりは、句点を外して「…」にする',
 	assert.equal(draftLabel('better or.'), 'better or…');
 	assert.equal(draftLabel('これから。'), 'これから…');
 	assert.equal(draftLabel('終わり？'), '終わり？…');
+});
+
+test('削除の確認には、1件なら名前、複数なら件数を出す', () => {
+	const talk = { displayName: '基調講演' };
+	assert.equal(deleteMessage([talk]).title, '「基調講演」を削除しますか');
+	assert.equal(deleteMessage([talk, talk]).title, '2件の講演を削除しますか');
 });

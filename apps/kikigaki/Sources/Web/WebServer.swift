@@ -184,6 +184,12 @@ public struct WebServer: Sendable {
         id, try await request.decode(as: TalkBody.self, context: context).info())
       return try json(TalkDetailResponse(try await service.talk(id)))
     }
+    router.post("/api/talks/delete") { [service] request, context in
+      struct Body: Decodable { let talkIds: Set<Int64> }
+      try await service.deleteTalks(
+        try await request.decode(as: Body.self, context: context).talkIds)
+      return Response(status: .noContent)
+    }
     router.post("/api/talks/:id/retry") { [service] request, context in
       struct Body: Decodable {
         /// trueならノートを最初から作り直す。falseなら失敗した分だけをやり直す。

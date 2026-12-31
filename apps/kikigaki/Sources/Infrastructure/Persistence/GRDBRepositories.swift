@@ -170,6 +170,90 @@ struct GRDBTalkRepository: TalkRepository {
     }
   }
 
+  func delete(
+    _ ids: Set<Talk.ID>, discard: @escaping @Sendable (DiscardedFiles) throws -> Void
+  ) async throws {
+    try await writer.write { db in
+      let talks = try ids.sorted().compactMap { id in
+        try Row.fetchOne(db, sql: "SELECT * FROM talks WHERE id = ?", arguments: [id])
+          .map(Talk.init(row:))
+      }
+      for talk in talks where try Self.isBusy(talk, db) { throw RepositoryError.notAllowed }
+
+      var files = DiscardedFiles()
+      for talk in talks {
+        files.notes += [talk.noteFile].compactMap { $0 } + NoteRules.fileNames(for: talk)
+        for sql in [
+          """
+          DELETE FROM translations WHERE segmentId IN (SELECT id FROM segments WHERE talkId = ?)
+          """,
+          "DELETE FROM segments WHERE talkId = ?",
+          "DELETE FROM speakers WHERE talkId = ?",
+          "DELETE FROM note_parts WHERE talkId = ?",
+          "DELETE FROM questions WHERE talkId = ?",
+          "DELETE FROM talks WHERE id = ?",
+        ] {
+          try db.execute(sql: sql, arguments: [talk.id])
+        }
+      }
+      for (sessionID, deleted) in Dictionary(grouping: talks, by: \.sessionID) {
+        try Self.discardSession(sessionID, deleted: deleted, db, into: &files)
+      }
+      let kept = Set(
+        try String.fetchAll(db, sql: "SELECT noteFile FROM talks WHERE noteFile IS NOT NULL"))
+      var seen = kept
+      files.notes = files.notes.filter { seen.insert($0).inserted }
+      // ここで失敗すると、上の記録の削除もすべて取り消される
+      try discard(files)
+    }
+  }
+
+  /// 録音中か、処理している途中か、まだできていないまとめに使っている。
+  private static func isBusy(_ talk: Talk, _ db: Database) throws -> Bool {
+    guard talk.end != nil, talk.noteStatus != .processing, talk.speakerStatus != .processing
+    else { return true }
+    return try Bool.fetchOne(
+      db,
+      sql: """
+        SELECT EXISTS (SELECT 1 FROM sessions WHERE id = :session AND endedAt IS NULL)
+          OR EXISTS (SELECT 1 FROM segments WHERE talkId = :id AND status = 'processing')
+          OR EXISTS (
+            SELECT 1 FROM translations JOIN segments ON segments.id = translations.segmentId
+            WHERE segments.talkId = :id AND translations.status = 'processing')
+          OR EXISTS (SELECT 1 FROM questions WHERE talkId = :id AND status = 'processing')
+          OR EXISTS (
+            SELECT 1 FROM digests, json_each(digests.talkIds)
+            WHERE json_each.value = :id AND digests.status IN ('pending', 'processing'))
+        """,
+      arguments: ["session": talk.sessionID, "id": talk.id]) ?? false
+  }
+
+  /// 残る講演が使わない写真を消す。残る講演が無ければ、録音の記録と音声も消す。
+  private static func discardSession(
+    _ id: Session.ID, deleted: [Talk], _ db: Database, into files: inout DiscardedFiles
+  ) throws {
+    let remaining = try Row.fetchAll(
+      db, sql: "SELECT * FROM talks WHERE sessionId = ?", arguments: [id]
+    ).map(Talk.init(row:))
+    let photos = try Row.fetchAll(
+      db, sql: "SELECT id, positionFrame, file FROM photos WHERE sessionId = ?", arguments: [id])
+    for photo in photos {
+      let position = AudioPosition(frames: photo["positionFrame"])
+      guard
+        remaining.isEmpty
+          || deleted.contains(where: { $0.contains(position) })
+            && !remaining.contains(where: { $0.contains(position) })
+      else { continue }
+      files.photos.append(photo["file"])
+      try db.execute(sql: "DELETE FROM photos WHERE id = ?", arguments: [photo["id"] as Int64])
+    }
+    guard remaining.isEmpty else { return }
+    files.audio += try String.fetchAll(
+      db, sql: "SELECT audioFile FROM sessions WHERE id = ?", arguments: [id])
+    try db.execute(sql: "DELETE FROM pauses WHERE sessionId = ?", arguments: [id])
+    try db.execute(sql: "DELETE FROM sessions WHERE id = ?", arguments: [id])
+  }
+
   func all() async throws -> [Talk] {
     try await writer.read { db in
       try Row.fetchAll(db, sql: "SELECT * FROM talks ORDER BY startedAt DESC, id DESC").map(

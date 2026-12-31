@@ -12,6 +12,15 @@ public enum RepositoryError: Error, Equatable {
   case editedElsewhere
 }
 
+/// 講演と一緒に消すファイルの名前。すでに無いものも含む。
+public struct DiscardedFiles: Equatable, Sendable {
+  public var audio: [String] = []
+  public var notes: [String] = []
+  public var photos: [String] = []
+
+  public init() {}
+}
+
 public protocol SessionRepository: Sendable {
   func create(startedAt: Date, microphone: String, audioFile: String) async throws -> Session
   func end(_ id: Session.ID, at date: Date) async throws
@@ -36,6 +45,14 @@ public protocol TalkRepository: Sendable {
   func find(_ id: Talk.ID) async throws -> Talk?
   /// `segmentID` から後ろを新しい講演に分け、両方のノートを順番待ちにする。音声、原文、話者は変えない。
   func split(_ id: Talk.ID, from segmentID: Segment.ID) async throws -> Talk
+  /// 講演と、それに付くすべての記録を消す。すでに無い講演は無視する。
+  ///
+  /// 録音中か、処理している途中か、作っているまとめに使っている講演が1つでもあれば `notAllowed` で失敗する。
+  /// 音声は、同じ録音の講演がほかに残っていれば消さない。
+  /// `discard` にはファイルを片付ける処理を渡す。失敗すると、記録も消さない。
+  func delete(
+    _ ids: Set<Talk.ID>, discard: @escaping @Sendable (DiscardedFiles) throws -> Void
+  ) async throws
   /// 新しい順。
   func all() async throws -> [Talk]
 }

@@ -49,6 +49,7 @@ public struct ServiceUpdates: Sendable {
   public var segments: [Segment] = []
   public var translations: [Segment.ID: Translation] = [:]
   public var talks: [Talk] = []
+  public var removedTalks: [Talk.ID] = []
   public var pauses: [Session.ID: [Pause]] = [:]
   public var speakers: [Talk.ID: [Speaker]] = [:]
   public var photos: [Session.ID: [Photo]] = [:]
@@ -88,6 +89,7 @@ public actor KikigakiService {
     public var questions: any QuestionRepository
     public var photos: any PhotoRepository
     public var photoStore: any PhotoStore
+    public var discarder: any FileDiscarder
     public var interruptedWork: any InterruptedWorkRepository
     public var now: @Sendable () -> Date
 
@@ -106,7 +108,7 @@ public actor KikigakiService {
       terms: any TermRepository, notes: any NoteRepository,
       translations: any TranslationRepository, digests: any DigestRepository,
       questions: any QuestionRepository, photos: any PhotoRepository,
-      photoStore: any PhotoStore,
+      photoStore: any PhotoStore, discarder: any FileDiscarder,
       interruptedWork: any InterruptedWorkRepository,
       now: @escaping @Sendable () -> Date = { Date() }
     ) {
@@ -137,6 +139,7 @@ public actor KikigakiService {
       self.questions = questions
       self.photos = photos
       self.photoStore = photoStore
+      self.discarder = discarder
       self.interruptedWork = interruptedWork
       self.now = now
     }
@@ -495,7 +498,10 @@ public actor KikigakiService {
         try await parts.translations.find(segmentIDs: segmentIDs))
     }
     for case .talk(let id) in unique {
-      guard let talk = try await parts.talks.find(id) else { continue }
+      guard let talk = try await parts.talks.find(id) else {
+        updates.removedTalks.append(id)
+        continue
+      }
       updates.talks.append(talk)
       updates.pauses[talk.sessionID] = try await parts.pauses.all(sessionID: talk.sessionID)
       updates.speakers[id] = try await parts.speakers.all(talkID: id)

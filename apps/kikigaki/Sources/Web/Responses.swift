@@ -244,6 +244,7 @@ struct TalkDetailResponse: Encodable {
 struct UpdatesResponse: Encodable {
   let segments: [SegmentResponse]
   let talks: [TalkResponse]
+  let removedTalks: [Int64]
   let hasDigests: Bool
   let questionTalks: [Int64]
 
@@ -254,11 +255,15 @@ struct UpdatesResponse: Encodable {
         $0, pauses: updates.pauses[$0.sessionID] ?? [], photos: updates.photos[$0.sessionID] ?? [],
         speakers: updates.speakers[$0.id] ?? [])
     }
+    removedTalks = updates.removedTalks
     questionTalks = updates.questionTalks
     hasDigests = updates.hasDigests
   }
 
-  var isEmpty: Bool { segments.isEmpty && talks.isEmpty && !hasDigests && questionTalks.isEmpty }
+  var isEmpty: Bool {
+    segments.isEmpty && talks.isEmpty && removedTalks.isEmpty && !hasDigests
+      && questionTalks.isEmpty
+  }
 }
 
 struct TermResponse: Encodable {
