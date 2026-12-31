@@ -19,6 +19,7 @@ public actor DoubtWorker {
   /// 探していない間はnil。15分ぶんずつを1つずつ数える。
   private(set) var progress: WorkProgress?
   private let loop = WorkLoop()
+  private let running = RunningWork()
 
   public init(
     doubts: any DoubtRepository, segments: any SegmentRepository, terms: any TermRepository,
@@ -51,6 +52,9 @@ public actor DoubtWorker {
     wake()
   }
 
+  /// 消した講演の仕事を、途中でもやめる。
+  public nonisolated func discard(_ ids: Set<Talk.ID>) { running.discard(ids) }
+
   public func run() async {
     await loop.run { await processAll() }
   }
@@ -62,6 +66,10 @@ public actor DoubtWorker {
   private func processNext() async -> Bool {
     guard let talk = try? await doubts.claimNext(excluding: retries.resting(at: now()))
     else { return false }
+    return await running.run(talk.id) { await self.process(talk) }
+  }
+
+  private func process(_ talk: Talk) async -> Bool {
     onChange(talk.id, [])
     var changed: Set<Segment.ID> = []
     defer {
@@ -77,6 +85,10 @@ public actor DoubtWorker {
       retries.clear(talk.id)
       answered[talk.id] = nil
       log.record("怪しい所を確認: 講演\(talk.id)、\(contents.count)か所")
+      return true
+    } catch  where running.isDiscarded(talk.id) {
+      retries.clear(talk.id)
+      answered[talk.id] = nil
       return true
     } catch let error as LanguageModelError where error.isTemporary {
       try? await doubts.setStatus(.pending, talkID: talk.id)

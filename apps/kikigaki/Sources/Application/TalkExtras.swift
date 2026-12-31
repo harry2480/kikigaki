@@ -166,6 +166,7 @@ extension KikigakiService {
   // MARK: 削除
 
   /// 講演を記録ごと消し、ファイルをゴミ箱に入れる。1つでも消せなければ、何も消さない。
+  /// 文字起こしやノート作成の途中なら、消してからやめさせる。
   public func deleteTalks(_ ids: Set<Talk.ID>) async throws {
     guard !ids.isEmpty else { throw ServiceError.invalid("消す講演を選んでください") }
     try await checkCanPrepare()
@@ -177,8 +178,9 @@ extension KikigakiService {
       try await parts.talks.delete(ids) { try discarder.discard($0) }
     } catch RepositoryError.notAllowed {
       throw ServiceError.busy(
-        "文字起こしやノート作成の途中の講演があるため、削除していません。終わってからやり直してください")
+        "録音中か、作っている途中のまとめに使う講演があるため、削除していません。終わってからやり直してください")
     }
+    discardWork(of: ids)
     for id in ids { board.add(.talk(id)) }
     parts.log.record("講演を削除: \(ids.sorted().map(String.init).joined(separator: "、"))")
   }

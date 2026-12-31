@@ -91,18 +91,23 @@ struct DoubtRepositoryTests {
     #expect(doubts[0].id == checked.id)
   }
 
-  @Test("途中で落ちたら順番待ちに戻し、探している間は分割も削除もしない")
+  @Test("途中で落ちたら順番待ちに戻し、探している間は分割しないが、削除はできる")
   func guardsWhileProcessing() async throws {
     let (talk, segments) = try await makeTalk()
     _ = try await database.doubts.claimNext(excluding: [])
     await #expect(throws: RepositoryError.notAllowed) {
       _ = try await database.talks.split(talk.id, from: segments[1].id)
     }
-    await #expect(throws: RepositoryError.notAllowed) {
-      try await database.talks.delete([talk.id]) { _ in }
-    }
     try await database.interruptedWork.requeueInterrupted()
     #expect(try await database.talks.find(talk.id)?.doubtStatus == .pending)
+
+    _ = try await database.doubts.claimNext(excluding: [])
+    try await database.talks.delete([talk.id]) { _ in }
+    // 後から届いた結果は残らない
+    await #expect(throws: RepositoryError.notFound) {
+      _ = try await database.doubts.complete(talkID: talk.id, doubts: segments.map { content($0) })
+    }
+    #expect(try await database.doubts.all(talkID: talk.id).isEmpty)
   }
 
   @Test("分割すると文と一緒に移り、講演を消すと一緒に消える")

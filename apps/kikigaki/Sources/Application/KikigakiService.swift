@@ -387,6 +387,14 @@ public actor KikigakiService {
     if await iterator.next() == nil { parts.log.record("終了時にモデルを手放せない") }
   }
 
+  /// 消した講演の、時間のかかる処理をやめさせる。短い文字起こしと翻訳は、書く先が無いので何も残さず終わる。
+  func discardWork(of ids: Set<Talk.ID>) {
+    speaker.discard(ids)
+    note.discard(ids)
+    doubt.discard(ids)
+    question.discard(ids)
+  }
+
   // MARK: 状態
 
   public func recordingState() async -> RecordingState { await recorder.snapshot().state }

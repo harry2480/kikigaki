@@ -15,15 +15,19 @@ struct DeleteTests {
   private func importTalk(_ client: Client, _ fixture: WebFixture, _ endedAt: Int = 1_700_000_000)
     async throws -> Int64
   {
+    let id = try await upload(client, endedAt)
+    try await finish(id, fixture)
+    return id
+  }
+
+  private func upload(_ client: Client, _ endedAt: Int = 1_700_000_000) async throws -> Int64 {
     let samples = Sound.voice(6) + Sound.silence(1) + Sound.voice(3)
     let data =
       WAVHeader.make(dataBytes: samples.count * 2)
       + samples.map(\.littleEndian).withUnsafeBytes { Data($0) }
     let result = try await client.upload(
       "/api/import?name=a&language=en&file=a.wav&endedAt=\(endedAt)000", data)
-    let id = try #require((result.json as? [String: Any])?["id"] as? Int64)
-    try await finish(id, fixture)
-    return id
+    return try #require((result.json as? [String: Any])?["id"] as? Int64)
   }
 
   private func finish(_ id: Int64, _ fixture: WebFixture) async throws {
@@ -123,7 +127,75 @@ struct DeleteTests {
     }
   }
 
-  @Test("処理の途中の講演が1つでもあるか、ファイルを片付けられなければ、何も消さない")
+  @Test("ノートを作っている途中でも消せて、残りは作らず、次の講演に進む")
+  func deletesDuringNote() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      fixture.model.isHeld.withLock { $0 = true }
+      let first = try await upload(client)
+      let second = try await upload(client, 1_700_100_000)
+      #expect(
+        try await eventually {
+          try await fixture.database.talks.find(first)?.noteStatus == .processing
+            && fixture.model.requests.current.contains { $0.schema == nil }
+        })
+
+      #expect(try await delete(client, [first]) == 204)
+      #expect(try await client.send(.get, "/api/talks/\(first)").status == .notFound)
+      // 答えを待ったままでも、消した講演のノートをやめて次に移る
+      #expect(
+        try await eventually {
+          try await fixture.database.talks.find(second)?.noteStatus == .processing
+        })
+      fixture.model.isHeld.withLock { $0 = false }
+      try await finish(second, fixture)
+      #expect(try files(fixture, "notes").count == 1)
+      #expect(try files(fixture, "audio").count == 1)
+      let works = await fixture.service.live().works
+      #expect(works.allSatisfy { $0.talkID != first })
+    }
+  }
+
+  @Test("話者の判定、質問、文字起こしの途中でも消せて、次の講演に進む")
+  func deletesDuringOtherWork() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      fixture.diarizer.isBlocked.withLock { $0 = true }
+      let judging = try await upload(client)
+      #expect(
+        try await eventually {
+          try await fixture.database.talks.find(judging)?.speakerStatus == .processing
+        })
+      #expect(try await delete(client, [judging]) == 204)
+      let asked = try await upload(client, 1_700_100_000)
+      #expect(
+        try await eventually {
+          try await fixture.database.talks.find(asked)?.speakerStatus == .processing
+        })
+      fixture.diarizer.isBlocked.withLock { $0 = false }
+      try await finish(asked, fixture)
+
+      fixture.model.isHeld.withLock { $0 = true }
+      _ = try await client.send(.post, "/api/talks/\(asked)/questions", #"{"text":"要点は?"}"#)
+      #expect(try await eventually { fixture.service.latestAnswer != nil })
+      #expect(try await delete(client, [asked]) == 204)
+      #expect(try await eventually { fixture.service.latestAnswer == nil })
+      fixture.model.isHeld.withLock { $0 = false }
+
+      let count = fixture.transcriber.count.current
+      fixture.transcriber.isBlocked.withLock { $0 = true }
+      let spoken = try await upload(client, 1_700_200_000)
+      #expect(try await eventually { fixture.transcriber.count.current > count })
+      let unloads = fixture.transcriber.unloadCount.current
+      #expect(try await delete(client, [spoken]) == 204)
+      fixture.transcriber.isBlocked.withLock { $0 = false }
+      _ = try await importTalk(client, fixture, 1_700_300_000)
+      // 消したことを、部品の失敗と取り違えない
+      #expect(fixture.transcriber.unloadCount.current == unloads)
+    }
+  }
+
+  @Test("録音中の講演が1つでもあるか、ファイルを片付けられなければ、何も消さない")
   func refuses() async throws {
     let fixture = try WebFixture()
     try await fixture.run { client async throws -> Void in
@@ -131,9 +203,6 @@ struct DeleteTests {
       let second = try await importTalk(client, fixture, 1_700_100_000)
       #expect(try await delete(client, []) == 400)
 
-      try await fixture.database.notes.setStatus(.processing, talkID: second)
-      #expect(try await delete(client, [first, second]) == 409)
-      try await fixture.database.notes.setStatus(.done, talkID: second)
       #expect(fixture.trashed.current.isEmpty)
 
       fixture.isTrashFailing.withLock { $0 = true }

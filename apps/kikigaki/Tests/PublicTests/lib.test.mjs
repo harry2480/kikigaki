@@ -321,6 +321,12 @@ test('削除の確認には、1件なら名前、複数なら件数を出す', (
 	const talk = { displayName: '基調講演' };
 	assert.equal(deleteMessage([talk]).title, '「基調講演」を削除しますか');
 	assert.equal(deleteMessage([talk, talk]).title, '2件の講演を削除しますか');
+	assert.doesNotMatch(deleteMessage([{ ...talk, noteStatus: 'done' }]).message, /途中でやめます/);
+	const working = { ...talk, noteStatus: 'done', doubtStatus: 'processing' };
+	assert.match(
+		deleteMessage([talk, working]).message,
+		/^終わっていないノート作成などの処理は、途中でやめます/,
+	);
 });
 
 test('怪しい語句の探し方と置き換え', () => {

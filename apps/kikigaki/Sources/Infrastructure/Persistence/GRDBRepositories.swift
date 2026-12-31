@@ -181,7 +181,7 @@ struct GRDBTalkRepository: TalkRepository {
         try Row.fetchOne(db, sql: "SELECT * FROM talks WHERE id = ?", arguments: [id])
           .map(Talk.init(row:))
       }
-      for talk in talks where try Self.isBusy(talk, db) { throw RepositoryError.notAllowed }
+      for talk in talks where try Self.isInUse(talk, db) { throw RepositoryError.notAllowed }
 
       var files = DiscardedFiles()
       for talk in talks {
@@ -212,20 +212,13 @@ struct GRDBTalkRepository: TalkRepository {
     }
   }
 
-  /// 録音中か、処理している途中か、まだできていないまとめに使っている。
-  private static func isBusy(_ talk: Talk, _ db: Database) throws -> Bool {
-    guard talk.end != nil, talk.noteStatus != .processing, talk.speakerStatus != .processing,
-      talk.doubtStatus != .processing
-    else { return true }
+  /// 録音中か、まだできていないまとめに使っている。
+  private static func isInUse(_ talk: Talk, _ db: Database) throws -> Bool {
+    guard talk.end != nil else { return true }
     return try Bool.fetchOne(
       db,
       sql: """
         SELECT EXISTS (SELECT 1 FROM sessions WHERE id = :session AND endedAt IS NULL)
-          OR EXISTS (SELECT 1 FROM segments WHERE talkId = :id AND status = 'processing')
-          OR EXISTS (
-            SELECT 1 FROM translations JOIN segments ON segments.id = translations.segmentId
-            WHERE segments.talkId = :id AND translations.status = 'processing')
-          OR EXISTS (SELECT 1 FROM questions WHERE talkId = :id AND status = 'processing')
           OR EXISTS (
             SELECT 1 FROM digests, json_each(digests.talkIds)
             WHERE json_each.value = :id AND digests.status IN ('pending', 'processing'))
