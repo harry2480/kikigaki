@@ -138,6 +138,8 @@ export const api = {
 	 * @param {number} id @param {{text?: string, base: string}} input `base` は直し始めたときの文
 	 */
 	editSegment: (id, input) => call('PATCH', `/api/segments/${id}`, input),
+	/** 文を消す。戻すには `editSegment` を使う。 @param {number} id @param {string} base 今の文 */
+	deleteSegment: (id, base) => call('DELETE', `/api/segments/${id}`, { base }),
 	/** 聞き取りが怪しい所を探す。 @param {number} id */
 	findDoubts: (id) => call('POST', `/api/talks/${id}/doubts`),
 	/**

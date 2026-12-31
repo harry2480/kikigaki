@@ -24,7 +24,7 @@ export class Lines {
 	/**
 	 * 入れるか置き換える。
 	 * @param {Kind} kind @param {any} value
-	 * @returns {{line: Line, index: number, isNew: boolean}}
+	 * @returns {{line: Line, index: number, isNew: boolean, before?: any}} `before` は置き換える前の中身
 	 */
 	put(kind, value) {
 		const line = {
@@ -36,8 +36,9 @@ export class Lines {
 		};
 		const found = this.items.findIndex((item) => item.key === line.key);
 		if (found >= 0) {
+			const before = this.items[found].value;
 			this.items[found] = line;
-			return { line, index: found, isNew: false };
+			return { line, index: found, isNew: false, before };
 		}
 		// ほとんどは末尾に足すので、後ろから場所を探す
 		let index = this.items.length;

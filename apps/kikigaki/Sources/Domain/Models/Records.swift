@@ -67,7 +67,7 @@ public struct Segment: Identifiable, Equatable, Sendable {
   public let startedAt: Date
   /// 機械が文字にした原文。一度入れたら変えない。
   public let text: String?
-  /// 本人が直した文。直していなければnil。
+  /// 本人が直した文。直していなければnil、消したなら空。
   public let editedText: String?
   /// 話者の番号。判定していないか、分からなければnil。
   public let speaker: Int?

@@ -73,6 +73,8 @@ export class LineEditor {
 		const { input } = this.current;
 		const cancel = plainButton('やめる', () => this.#finish(false));
 		cancel.classList.add('narrow');
+		const deletion = plainButton('この文を削除', () => this.#delete());
+		deletion.classList.add('bad');
 		return [
 			input,
 			element(
@@ -91,6 +93,7 @@ export class LineEditor {
 							input.value = segment.original ?? '';
 							input.dispatchEvent(new Event('input'));
 						}),
+				deletion,
 			),
 		];
 	}
@@ -182,6 +185,36 @@ export class LineEditor {
 		drafts.delete(current.id);
 		const text = normalize(current.input.value);
 		if (text !== '' && text !== normalize(current.base)) this.#save(current.id, text, current.base);
+	}
+
+	/** 書きかけは捨て、保存されている文を消す。 */
+	async #delete() {
+		const { current, view } = this;
+		const before = current && view.segment(current.id);
+		if (!before) return;
+		const { id } = before;
+		const base = before.text ?? '';
+		this.#finish(false);
+		view.put(edited(before, ''));
+		try {
+			await api.deleteSegment(id, base);
+		} catch (error) {
+			const isStale = error instanceof ApiError && error.status === 409;
+			const detail = isStale ? await api.talk(before.talkId).catch(() => null) : null;
+			view.put(detail?.segments.find((item) => item.id === id) ?? before);
+			this.toast.show(
+				`削除できませんでした。${error instanceof Error ? error.message : '処理に失敗しました'}`,
+			);
+			return;
+		}
+		this.toast.show('文を削除しました', async () => {
+			await api.editSegment(id, { text: textBefore(before), base: '' });
+			view.put({
+				...before,
+				translation: undefined,
+				translationStatus: isJapanese(base) ? 'done' : 'pending',
+			});
+		});
 	}
 
 	/** @param {number} id @param {string} text @param {string} base */

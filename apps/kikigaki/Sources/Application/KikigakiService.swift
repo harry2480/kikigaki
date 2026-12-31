@@ -578,9 +578,17 @@ public actor KikigakiService {
   ///
   /// 訳は自動で作り直す。ノートは作り直さない。
   public func edit(_ id: Segment.ID, text: String?, base: String) async throws {
+    try await save(id, text: try text.map(Self.normalize), base: base)
+  }
+
+  /// 文を消す。直した文を空にするだけなので、原文と音声は残り、`edit` で元に戻せる。
+  public func remove(_ id: Segment.ID, base: String) async throws {
+    try await save(id, text: "", base: base)
+  }
+
+  private func save(_ id: Segment.ID, text: String?, base: String) async throws {
     let segment = try await parts.segments.edit(
-      id, text: try text.map(Self.normalize), base: base,
-      isTranslationNeeded: TranslationRules.isNeeded)
+      id, text: text, base: base, isTranslationNeeded: TranslationRules.isNeeded)
     board.add(.segment(id))
     board.add(.talk(segment.talkID))
     await translation.edited(id)

@@ -893,6 +893,10 @@ textarea.inline-edit {
 	text-underline-offset: 4px;
 }
 
+.plain.bad {
+	color: var(--color-recording);
+}
+
 /* 聞き取りが怪しい所 */
 
 button.mark {

@@ -171,7 +171,7 @@ export class LinesView {
 
 	/** @param {import("./lib/lines.js").Kind} kind @param {any} value */
 	#put(kind, value) {
-		const { index, isNew } = this.lines.put(kind, value);
+		const { index, isNew, before } = this.lines.put(kind, value);
 		// 直している間に届いた変化は、直し終えたときに出す
 		if (!isNew && kind === 'segment' && this.#isHeld(value.id)) return;
 		const row =
@@ -182,6 +182,11 @@ export class LinesView {
 					: this.#segmentRow(value, index);
 		if (isNew) this.node.insertBefore(row, this.node.children[index] ?? null);
 		else this.#replace(index, row);
+		// 文が消えたり戻ったりすると、話者の名前を出す行が変わる
+		if (before && kind === 'segment' && (before.text === '') !== (value.text === '')) {
+			const next = this.lines.items.slice(index + 1).find((line) => line.value.text);
+			if (next && !this.#isHeld(next.id)) this.refresh(next.id);
+		}
 	}
 
 	/** @param {import("./api.js").Segment} segment */
