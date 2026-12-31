@@ -68,7 +68,7 @@ function preparationBar() {
 }
 
 /**
- * 画面のどこに落とした音声ファイルでも受け取る。落とし損ねて、画面がそのファイルに切り替わるのも防ぐ。
+ * 画面のどこに落とした音声や動画でも受け取る。落とし損ねて、画面がそのファイルに切り替わるのも防ぐ。
  * @param {() => import("../api.js").State | undefined} current
  */
 export function acceptDrops(current) {
@@ -377,7 +377,7 @@ export function openImport(state, first = []) {
 		if (isSending) event.preventDefault();
 	};
 	const dialog = openSheet(
-		'音声ファイルを取り込む',
+		'音声や動画を取り込む',
 		{
 			className: 'import',
 			isKept: () => items.length > 0,
@@ -389,7 +389,7 @@ export function openImport(state, first = []) {
 		element(
 			'p',
 			{},
-			'録音した講演と同じように、文字起こし、翻訳、ノート作成をします。開始時刻は、ファイルの更新日時から求めます。',
+			'録音した講演と同じように、文字起こし、翻訳、ノート作成をします。開始時刻は、ファイルの更新日時から求めます。動画は、音だけを取り出して残します。',
 		),
 		actionForm(
 			async ({ language }) => {
@@ -403,7 +403,7 @@ export function openImport(state, first = []) {
 			element(
 				'div',
 				{ className: 'drop' },
-				element('span', { className: 'wide-only' }, 'ここに音声ファイルをドロップ'),
+				element('span', { className: 'wide-only' }, 'ここに音声や動画をドロップ'),
 				choose,
 				input,
 			),
