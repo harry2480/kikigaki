@@ -15,6 +15,7 @@ public struct AppDatabase: Sendable {
   public var talks: some TalkRepository { GRDBTalkRepository(writer: writer) }
   public var segments: some SegmentRepository { GRDBSegmentRepository(writer: writer) }
   public var pauses: some PauseRepository { GRDBPauseRepository(writer: writer) }
+  public var speakers: some SpeakerRepository { GRDBSpeakerRepository(writer: writer) }
   public var terms: some TermRepository { GRDBTermRepository(writer: writer) }
   public var notes: some NoteRepository { GRDBNoteRepository(writer: writer) }
   public var digests: some DigestRepository { GRDBDigestRepository(writer: writer) }
@@ -133,6 +134,20 @@ public struct AppDatabase: Sendable {
       try db.alter(table: "segments") { t in t.add(column: "editedText", .text) }
       try db.alter(table: "talks") { t in
         t.add(column: "isEditedSinceNote", .boolean).notNull().defaults(to: false)
+      }
+    }
+    migrator.registerMigration("v5") { db in
+      // 前からある講演はNULLのままにし、頼まれるまで判定しない
+      try db.alter(table: "talks") { t in
+        t.add(column: "speakerStatus", .text)
+          .check(sql: "speakerStatus IN ('pending', 'processing', 'done', 'failed')")
+      }
+      try db.alter(table: "segments") { t in t.add(column: "speaker", .integer) }
+      try db.create(table: "speakers") { t in
+        t.belongsTo("talk", inTable: "talks").notNull()
+        t.column("number", .integer).notNull().check(sql: "number > 0")
+        t.column("name", .text).notNull()
+        t.primaryKey(["talkId", "number"])
       }
     }
     return migrator

@@ -65,8 +65,9 @@ struct GRDBTalkRepository: TalkRepository {
     try await writer.write { db in
       try db.execute(
         sql: """
-          INSERT INTO talks (sessionId, name, language, startFrame, endFrame, startedAt, noteStatus)
-          VALUES (?, ?, ?, ?, ?, ?, 'pending')
+          INSERT INTO talks (
+            sessionId, name, language, startFrame, endFrame, startedAt, noteStatus, speakerStatus)
+          VALUES (?, ?, ?, ?, ?, ?, 'pending', 'pending')
           """,
         arguments: [sessionID, name, language.rawValue, start.frames, end.frames, startedAt])
       let id = db.lastInsertedRowID
@@ -82,14 +83,18 @@ struct GRDBTalkRepository: TalkRepository {
       }
       return Talk(
         id: id, sessionID: sessionID, name: name, language: language, start: start, end: end,
-        startedAt: startedAt, noteStatus: .pending, noteFile: nil)
+        startedAt: startedAt, noteStatus: .pending, noteFile: nil,
+        speakerStatus: .pending)
     }
   }
 
   func end(_ id: Talk.ID, at position: AudioPosition) async throws {
     try await writer.write { db in
       try db.executeExpectingChange(
-        sql: "UPDATE talks SET endFrame = ?, noteStatus = 'pending' WHERE id = ?",
+        sql: """
+          UPDATE talks SET endFrame = ?, noteStatus = 'pending', speakerStatus = 'pending'
+          WHERE id = ?
+          """,
         arguments: [position.frames, id])
     }
   }
@@ -122,23 +127,38 @@ struct GRDBTalkRepository: TalkRepository {
       let hasEarlier = try Bool.fetchOne(
         db, sql: "SELECT EXISTS (SELECT 1 FROM segments WHERE talkId = ? AND startFrame < ?)",
         arguments: [id, segment.range.start.frames])
-      // 作っている途中のノートが、分ける前の中身で「完了」にならないようにする
-      guard let end = talk.end, talk.noteStatus != .processing, hasEarlier == true else {
+      // 作っている途中のノートや話者が、分ける前の中身で「完了」にならないようにする
+      guard let end = talk.end, talk.noteStatus != .processing,
+        talk.speakerStatus != .processing, hasEarlier == true
+      else {
         throw RepositoryError.notAllowed
       }
       try db.execute(
         sql: """
-          INSERT INTO talks (sessionId, name, language, startFrame, endFrame, startedAt, noteStatus)
-          VALUES (?, ?, ?, ?, ?, ?, 'pending')
+          INSERT INTO talks (
+            sessionId, name, language, startFrame, endFrame, startedAt, noteStatus, speakerStatus)
+          VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
           """,
         arguments: [
           talk.sessionID, talk.name.isEmpty ? "" : "\(talk.name) (後半)", talk.language.rawValue,
           segment.range.start.frames, end.frames, segment.startedAt,
+          talk.speakerStatus?.rawValue,
         ])
       let newID = db.lastInsertedRowID
       try db.execute(
         sql: "UPDATE segments SET talkId = ? WHERE talkId = ? AND startFrame >= ?",
         arguments: [newID, id, segment.range.start.frames])
+      try db.execute(
+        sql: "INSERT INTO speakers SELECT ?, number, name FROM speakers WHERE talkId = ?",
+        arguments: [newID, id])
+      for talkID in [id, newID] {
+        try db.execute(
+          sql: """
+            DELETE FROM speakers WHERE talkId = :id AND number NOT IN (
+              SELECT speaker FROM segments WHERE talkId = :id AND speaker IS NOT NULL)
+            """,
+          arguments: ["id": talkID])
+      }
       try db.execute(
         sql: "UPDATE talks SET endFrame = ?, noteStatus = 'pending' WHERE id = ?",
         arguments: [segment.range.start.frames, id])
@@ -311,6 +331,7 @@ struct GRDBInterruptedWorkRepository: InterruptedWorkRepository {
         sql: """
           UPDATE segments SET status = 'pending' WHERE status = 'processing';
           UPDATE talks SET noteStatus = 'pending' WHERE noteStatus = 'processing';
+          UPDATE talks SET speakerStatus = 'failed' WHERE speakerStatus = 'processing';
           UPDATE translations SET status = 'pending' WHERE status = 'processing';
           UPDATE digests SET status = 'pending' WHERE status = 'processing';
           UPDATE questions SET status = 'pending' WHERE status = 'processing';

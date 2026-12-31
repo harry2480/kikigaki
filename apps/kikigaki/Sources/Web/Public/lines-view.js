@@ -2,6 +2,7 @@ import { element } from './dom.js';
 import { time } from './lib/format.js';
 import { isJapanese } from './lib/japanese.js';
 import { Lines } from './lib/lines.js';
+import { speakerChange } from './lib/speakers.js';
 
 /** 原文と訳の一覧。新しい分だけを足し、全体を描き直さない。 */
 export class LinesView {
@@ -10,9 +11,12 @@ export class LinesView {
 	 * @param {{extra?: (segment: import("./api.js").Segment) => Node | null,
 	 *   edit?: (segment: import("./api.js").Segment) => void,
 	 *   play?: (position: number) => void,
+	 *   speakers?: import("./api.js").Speaker[],
+	 *   nameSpeaker?: (speaker: import("./api.js").Speaker) => void,
 	 *   deletePhoto?: (photo: import("./api.js").Photo) => void}} [options]
 	 *   `extra` は各行に足すもの。`edit` があれば、文を直すボタンを
-	 *   付ける。`play` があれば、時刻を押すとその位置を渡す
+	 *   付ける。`play` があれば、時刻を押すとその位置を渡す。`speakers` があれば、話者が変わる所に
+	 *   名前を出し、押すと `nameSpeaker` に渡す
 	 */
 	constructor(language, options = {}) {
 		this.node = element('ol', { className: 'lines' });
@@ -60,7 +64,7 @@ export class LinesView {
 				? pauseRow(value)
 				: kind === 'photo'
 					? this.#photoRow(value)
-					: this.#segmentRow(value);
+					: this.#segmentRow(value, index);
 		const current = this.node.children[index];
 		if (isNew) this.node.insertBefore(row, current ?? null);
 		else current.replaceWith(row);
@@ -119,8 +123,27 @@ export class LinesView {
 		);
 	}
 
-	/** @param {import("./api.js").Segment} segment */
-	#segmentRow(segment) {
+	/** 話者が変わる所にだけ出す名前。 @param {import("./api.js").Segment} segment @param {number} index */
+	#speaker(segment, index) {
+		const { speakers = [], nameSpeaker } = this.options;
+		const before = this.lines.items
+			.slice(0, index)
+			.findLast((line) => line.kind === 'segment' && line.value.text !== '');
+		const change = speakerChange(speakers, before?.value, segment);
+		if (!change) return null;
+		const { label, speaker } = change;
+		if (!speaker || !nameSpeaker) return element('p', { className: 'speaker' }, label);
+		const button = element(
+			'button',
+			{ type: 'button', className: 'text', 'aria-label': `${label}の名前を変更` },
+			label,
+		);
+		button.addEventListener('click', () => nameSpeaker(speaker));
+		return element('p', { className: 'speaker' }, button);
+	}
+
+	/** @param {import("./api.js").Segment} segment @param {number} index */
+	#segmentRow(segment, index) {
 		const { text } = segment;
 		const hasFailed = segment.status === 'failed';
 		// 日本語の文は訳さないので、原文だけを読む文として出す
@@ -133,10 +156,12 @@ export class LinesView {
 						hasFailed ? '文字起こしに失敗しました' : '文字起こし中',
 					)
 				: element('p', { className: 'original', lang: isOnly ? 'ja' : this.language }, text);
+		const speaker = this.#speaker(segment, index);
 		// 文字にした結果が空の区間は、声ではなかったとみなして隠す
 		return element(
 			'li',
-			{ hidden: text === '', className: isOnly ? 'only' : '' },
+			{ hidden: text === '', className: `${isOnly ? 'only' : ''} ${speaker ? 'has-speaker' : ''}` },
+			speaker,
 			this.#head(segment),
 			original,
 			text === undefined || isOnly ? null : translation(segment),

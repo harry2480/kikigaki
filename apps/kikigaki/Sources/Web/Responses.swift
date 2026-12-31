@@ -97,6 +97,8 @@ struct SegmentResponse: Encodable {
   let text: String?
   /// 機械が文字にした文。文を直したときだけ返す。
   let original: String?
+  /// 話者の番号。判定していないか、分からなければnil。
+  let speaker: Int?
   let status: ProcessingStatus
   let translation: String?
   let translationStatus: ProcessingStatus?
@@ -108,6 +110,7 @@ struct SegmentResponse: Encodable {
     at = segment.startedAt
     text = segment.currentText
     original = segment.editedText == nil ? nil : segment.text
+    speaker = segment.speaker
     status = segment.status
     self.translation = translation?.text
     translationStatus = translation?.status
@@ -122,6 +125,13 @@ struct TalkResponse: Encodable {
     let resumedAt: Date?
   }
 
+  struct SpeakerName: Encodable {
+    let number: Int
+    /// 付けていなければ空。
+    let name: String
+    let displayName: String
+  }
+
   let id: Int64
   let name: String
   let displayName: String
@@ -133,8 +143,12 @@ struct TalkResponse: Encodable {
   let noteStatus: ProcessingStatus?
   let noteStatusLabel: String
   let hasNote: Bool
-  /// 直した文が、今のノートに入っていない。
+  /// 直した文か話者が、今のノートに入っていない。
   let isNoteOutdated: Bool
+  /// 話者の判定の状態。判定していなければnil。
+  let speakerStatus: ProcessingStatus?
+  /// 一覧では空。
+  let speakers: [SpeakerName]
   /// 音声ファイルの中の、講演の始まり(秒)。
   let start: Double
   /// 一覧では空。
@@ -142,7 +156,9 @@ struct TalkResponse: Encodable {
   /// 一覧では空。
   let photos: [PhotoResponse]
 
-  init(_ talk: Talk, pauses: [Pause] = [], photos: [Photo] = []) {
+  init(
+    _ talk: Talk, pauses: [Pause] = [], photos: [Photo] = [], speakers: [Speaker] = []
+  ) {
     id = talk.id
     name = talk.name
     displayName = talk.displayName
@@ -154,6 +170,10 @@ struct TalkResponse: Encodable {
     noteStatusLabel = talk.noteStatus?.label ?? "録音中"
     hasNote = talk.noteFile != nil
     isNoteOutdated = talk.noteStatus == .done && talk.isEditedSinceNote
+    speakerStatus = talk.speakerStatus
+    self.speakers = speakers.map {
+      .init(number: $0.number, name: $0.name, displayName: $0.displayName)
+    }
     start = talk.start.seconds
     self.pauses =
       pauses
@@ -202,7 +222,8 @@ struct TalkDetailResponse: Encodable {
   let note: String?
 
   init(_ detail: TalkDetail) {
-    talk = TalkResponse(detail.talk, pauses: detail.pauses, photos: detail.photos)
+    talk = TalkResponse(
+      detail.talk, pauses: detail.pauses, photos: detail.photos, speakers: detail.speakers)
     segments = detail.segments.map { SegmentResponse($0, detail.translations[$0.id]) }
     note = detail.note
   }
@@ -218,7 +239,8 @@ struct UpdatesResponse: Encodable {
     segments = updates.segments.map { SegmentResponse($0, updates.translations[$0.id]) }
     talks = updates.talks.map {
       TalkResponse(
-        $0, pauses: updates.pauses[$0.sessionID] ?? [], photos: updates.photos[$0.sessionID] ?? [])
+        $0, pauses: updates.pauses[$0.sessionID] ?? [], photos: updates.photos[$0.sessionID] ?? [],
+        speakers: updates.speakers[$0.id] ?? [])
     }
     questionTalks = updates.questionTalks
     hasDigests = updates.hasDigests

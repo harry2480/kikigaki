@@ -31,6 +31,7 @@ struct KnowledgeRepositoryTests {
       if let text { try await database.segments.complete(segment.id, text: text) }
     }
     try await database.talks.end(talk.id, at: .init(seconds: Double(texts.count * 10)))
+    try await database.speakers.skipNext()
     return (
       try #require(try await database.talks.find(talk.id)),
       try await database.segments.all(talkID: talk.id)
@@ -56,6 +57,7 @@ struct KnowledgeRepositoryTests {
     let (talk, segments) = try await makeTalk(["a", nil])
     #expect(try await database.notes.claimNext(excluding: []) == nil)
     try await database.segments.complete(segments[1].id, text: "b")
+    try await database.speakers.skipNext()
     #expect(try await database.notes.claimNext(excluding: [talk.id]) == nil)
     #expect(try await database.notes.claimNext(excluding: [])?.id == talk.id)
     #expect(try await database.notes.claimNext(excluding: []) == nil)

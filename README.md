@@ -11,6 +11,7 @@
 - 講演を区切りながら最長6時間録音し、途中で落ちても直前の数秒を除いて残す
 - 話の切れ目ごとに原文を、約1分ごとに日本語訳を表示する
 - 講演ごとに、要約、要点、まとめ、キーワード、日本語訳、整えた原文をMarkdownにまとめる
+- 講演が終わると、誰の発言かを付け、名前を変えられる
 - 通信がなくても録音と文字起こしを続け、戻ったら翻訳とノートを作る
 
 詳しくは [要件定義](docs/要件定義.md)、進み具合は [実装計画](docs/実装計画.md) を参照してください。
@@ -22,6 +23,7 @@
 | アプリ | Swift 6、macOS 14以降 |
 | 録音 | AVAudioEngine |
 | 文字起こし | transcribe.cpp + Cohere Transcribe 2（予備: FluidAudio） |
+| 話者の識別 | FluidAudio（pyannote community-1） |
 | 翻訳とノート | Claude Codeの `claude -p` |
 | 画面 | Hummingbird、HTMLとJavaScript、Server-Sent Events |
 | 保存 | SQLite（GRDB）、WAV、Markdown |

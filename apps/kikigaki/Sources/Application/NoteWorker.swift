@@ -13,6 +13,7 @@ public actor NoteWorker {
   private let notes: any NoteRepository
   private let talks: any TalkRepository
   private let segments: any SegmentRepository
+  private let speakers: any SpeakerRepository
   private let terms: any TermRepository
   private let store: any NoteStore
   private let gate: LanguageModelGate
@@ -28,13 +29,14 @@ public actor NoteWorker {
 
   public init(
     notes: any NoteRepository, talks: any TalkRepository, segments: any SegmentRepository,
-    terms: any TermRepository, store: any NoteStore, gate: LanguageModelGate,
-    log: any ActivityLog, now: @escaping @Sendable () -> Date = { Date() },
+    speakers: any SpeakerRepository, terms: any TermRepository, store: any NoteStore,
+    gate: LanguageModelGate, log: any ActivityLog, now: @escaping @Sendable () -> Date = { Date() },
     onChange: @escaping @Sendable (Talk.ID) -> Void = { _ in }
   ) {
     self.notes = notes
     self.talks = talks
     self.segments = segments
+    self.speakers = speakers
     self.terms = terms
     self.store = store
     self.gate = gate
@@ -115,6 +117,7 @@ public actor NoteWorker {
       talk.language == .japanese
       || texts.filter(JapaneseText.isJapanese).count * 2 > texts.count
     let terms = try await terms.all()
+    let names = SpeakerRules.names(try await speakers.all(talkID: talk.id))
     let done = Dictionary(
       uniqueKeysWithValues: try await notes.parts(talkID: talk.id).map { ($0.index, $0.content) })
 
@@ -130,7 +133,8 @@ public actor NoteWorker {
         let result = try await part(
           index, of: talk.id, done: done[index],
           instructions: Prompts.noteBody(isJapanese: isJapanese),
-          input: Prompts.noteBodyInput(group, from: talk.start, terms: terms),
+          input: Prompts.noteBodyInput(
+            group, from: talk.start, speakers: names, terms: terms),
           sections: Prompts.bodySections)
         bodies.append(.init(original: result[0], translation: result[1], doubts: result[2]))
         report(index + 1)

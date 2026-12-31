@@ -15,6 +15,7 @@ import { isJapanese } from '../../Sources/Web/Public/lib/japanese.js';
 import { isAtBottom, Lines } from '../../Sources/Web/Public/lib/lines.js';
 import { bolds, parse } from '../../Sources/Web/Public/lib/markdown.js';
 import { isNone, items, sections } from '../../Sources/Web/Public/lib/note.js';
+import { speakerChange, speakerMessage } from '../../Sources/Web/Public/lib/speakers.js';
 import { byDay, noteProgress, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
 
 test('時間の表し方', () => {
@@ -173,4 +174,32 @@ test('写真の撮影時刻を読み、読めなければnullにする', () => {
 	assert.equal(takenAt(jpeg('2027:01:15 10:20:30', '', true).slice(0, 40)), null);
 	assert.equal(takenAt(new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer), null);
 	assert.equal(takenAt(new ArrayBuffer(0)), null);
+});
+
+test('話者は、変わる所にだけ出す', () => {
+	const speakers = [
+		{ number: 1, name: '', displayName: '話者1' },
+		{ number: 2, name: '司会', displayName: '司会' },
+	];
+	const said = (speaker, text = 'a') => ({ speaker, text });
+	assert.equal(speakerChange(speakers, undefined, said(1)).label, '話者1');
+	assert.equal(speakerChange(speakers, said(1), said(1)), null);
+	assert.deepEqual(speakerChange(speakers, said(1), said(2)), {
+		label: '司会',
+		speaker: speakers[1],
+	});
+	assert.deepEqual(speakerChange(speakers, said(1), said(undefined)), {
+		label: '不明',
+		speaker: undefined,
+	});
+	assert.equal(speakerChange(speakers, said(1), said(undefined, '')), null);
+	// 話者を付けていない講演
+	assert.equal(speakerChange([], undefined, said(undefined)), null);
+});
+
+test('話者の判定の様子', () => {
+	assert.equal(speakerMessage({}), '');
+	assert.equal(speakerMessage({ speakerStatus: 'done' }), '');
+	assert.match(speakerMessage({ speakerStatus: 'pending' }), /見分けています/);
+	assert.match(speakerMessage({ speakerStatus: 'failed' }), /話者を付ける/);
 });

@@ -107,6 +107,38 @@ public final class FakeTranscriber: Transcriber {
   public func unload() async { unloadCount.withLock { $0 += 1 } }
 }
 
+/// 10秒ごとに2人が代わる代わる話しているとみなす。
+public final class FakeDiarizer: SpeakerDiarizer {
+  public let error = Locked<SpeakerDiarizerError?>(nil)
+  public let count = Locked(0)
+  /// trueの間は、判定が終わらない。
+  public let isBlocked = Locked(false)
+
+  public init() {}
+
+  public func turns(
+    in range: AudioRange, read: @escaping @Sendable (AudioRange) throws -> [Int16]
+  ) async throws -> [SpeakerTurn] {
+    count.withLock { $0 += 1 }
+    while isBlocked.current { try await Task.sleep(for: .milliseconds(1)) }
+    if let error = error.current { throw error }
+    return stride(from: 0.0, to: range.seconds, by: 10).enumerated().compactMap { index, offset in
+      AudioRange(
+        start: .init(seconds: range.start.seconds + offset),
+        end: min(range.end, .init(seconds: range.start.seconds + offset + 10))
+      ).map { SpeakerTurn(voice: index.isMultiple(of: 2) ? "A" : "B", range: $0) }
+    }
+  }
+}
+
+extension SpeakerRepository {
+  /// 一番古い講演の話者を、判定できなかったことにする。ノートだけを試すときに使う。
+  public func skipNext() async throws {
+    guard let talk = try await claimNext() else { return }
+    try await setStatus(.failed, talkID: talk.id)
+  }
+}
+
 /// 頼まれた形で返事をするClaudeの代わり。
 public final class FakeLanguageModel: LanguageModel {
   public let error = Locked<LanguageModelError?>(nil)

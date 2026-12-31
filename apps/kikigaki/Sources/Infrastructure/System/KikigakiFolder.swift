@@ -22,6 +22,7 @@ public struct KikigakiFolder: Sendable {
     models.appendingPathComponent("cohere-transcribe-2.0-Q8_0.gguf")
   }
   public var speechModel: URL { models.appendingPathComponent("silero-vad-v6.2-F32.gguf") }
+  public var speakerModel: URL { models.appendingPathComponent("speaker-diarization") }
 }
 
 /// ノートのMarkdown。

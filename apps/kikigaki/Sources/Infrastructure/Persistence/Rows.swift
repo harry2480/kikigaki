@@ -22,13 +22,15 @@ extension Talk {
   init(row: Row) throws {
     let end: Int64? = row["endFrame"]
     let noteStatus: String? = row["noteStatus"]
+    let speakerStatus: String? = row["speakerStatus"]
     self.init(
       id: row["id"], sessionID: row["sessionId"], name: row["name"],
       language: try decode(row["language"], SpeechLanguage.self),
       start: AudioPosition(frames: row["startFrame"]), end: end.map(AudioPosition.init(frames:)),
       startedAt: row["startedAt"],
       noteStatus: try noteStatus.map { try decode($0, ProcessingStatus.self) },
-      noteFile: row["noteFile"], isEditedSinceNote: row["isEditedSinceNote"])
+      noteFile: row["noteFile"], isEditedSinceNote: row["isEditedSinceNote"],
+      speakerStatus: try speakerStatus.map { try decode($0, ProcessingStatus.self) })
   }
 }
 
@@ -41,7 +43,7 @@ extension Segment {
     }
     self.init(
       id: row["id"], talkID: row["talkId"], range: range, startedAt: row["startedAt"],
-      text: row["text"], editedText: row["editedText"],
+      text: row["text"], editedText: row["editedText"], speaker: row["speaker"],
       status: try decode(row["status"], ProcessingStatus.self),
       failureCount: row["failureCount"])
   }
