@@ -252,8 +252,8 @@ public actor KikigakiService {
     ) { board.add(.digests) }
     question = QuestionWorker(
       questions: parts.questions, segments: parts.segments, speakers: parts.speakers,
-      terms: parts.terms, gate: gate, log: parts.log, now: parts.now
-    ) { board.add(.questions($0)) }
+      terms: parts.terms, gate: gate, log: parts.log, now: parts.now,
+      onDraft: { board.answer = $0 }, onChange: { board.add(.questions($0)) })
     ledger = RecordLedger(
       repositories: .init(
         sessions: parts.sessions, talks: parts.talks, segments: parts.segments,
@@ -392,6 +392,9 @@ public actor KikigakiService {
 
   /// 書きかけの文だけを、ほかの処理を待たずに読む。変わったかを調べるために使う。
   public nonisolated var latestDraft: TranscriptDraft? { board.draft }
+
+  /// 作っている途中の答え。
+  public nonisolated var latestAnswer: AnswerDraft? { board.answer }
 
   public func live() async -> LiveState {
     let snapshot = await recorder.snapshot()

@@ -56,6 +56,43 @@ struct ClaudeCLITests {
     #expect(try await cli.respond(to: request(), apiKey: "k") == "本文|k|yes")
   }
 
+  /// `stream-json` の1行。
+  private static func delta(_ text: String) -> String {
+    #"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"\#(text)"}}}"#
+  }
+
+  @Test("逐次の返事は、できた所までの文章を渡し、最後に全体を返す", .enabled(if: canRunShellScripts))
+  func streaming() async throws {
+    let cli = try cli(
+      """
+      echo '{"type":"system","subtype":"init"}'
+      echo '{"type":"stream_event","event":{"type":"message_start","message":{}}}'
+      echo '\(Self.delta("答えは"))'
+      sleep 0.3
+      echo '\(Self.delta("42"))'
+      echo '{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"}}}'
+      echo '{"type":"result","subtype":"success","is_error":false,"result":"答えは42"}'
+      """)
+    let texts = Locked<[String]>([])
+    let request = LanguageModelRequest(
+      model: .sonnet, instructions: "指示", input: "本文", timeout: 10,
+      onText: { text in texts.withLock { $0.append(text) } })
+    #expect(ClaudeCLI.arguments(for: request).contains("stream-json"))
+    #expect(try await cli.respond(to: request) == "答えは42")
+    #expect(texts.current == ["答えは", "答えは42"])
+  }
+
+  @Test("文字の途中で切れて届いても読め、途中で終わったときは答えを失敗の理由に使わない")
+  func partialText() {
+    let texts = Locked<[String]>([])
+    let partial = PartialText { text in texts.withLock { $0.append(text) } }
+    let output = Data((Self.delta("network") + "\n" + Self.delta("の話") + "\n").utf8)
+    for byte in output { partial.append(Data([byte])) }
+    #expect(texts.current == ["network", "networkの話"])
+    #expect(PartialText.result(in: output).isEmpty)
+    #expect(PartialText.result(in: output + Data("usage limit\n".utf8)) == Data("usage limit".utf8))
+  }
+
   @Test("Claude Codeの中から起動しても、その設定を引き継がない")
   func inheritedEnvironment() {
     let environment = ExecutableFinder.environment(from: [

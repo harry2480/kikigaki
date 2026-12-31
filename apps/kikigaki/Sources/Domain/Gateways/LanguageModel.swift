@@ -15,16 +15,19 @@ public struct LanguageModelRequest: Sendable {
   /// 決まった形で受け取るときのJSON Schema。
   public let schema: String?
   public let timeout: TimeInterval
+  /// 返事ができるたびに、初めからそこまでの文章を渡す。呼び直したときは、初めからになる。
+  public let onText: (@Sendable (String) -> Void)?
 
   public init(
     model: Model, instructions: String, input: String, schema: String? = nil,
-    timeout: TimeInterval
+    timeout: TimeInterval, onText: (@Sendable (String) -> Void)? = nil
   ) {
     self.model = model
     self.instructions = instructions
     self.input = input
     self.schema = schema
     self.timeout = timeout
+    self.onText = onText
   }
 }
 

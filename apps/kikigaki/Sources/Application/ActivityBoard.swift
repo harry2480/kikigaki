@@ -21,6 +21,7 @@ final class ActivityBoard: @unchecked Sendable {
   private var firstNumber = 0
   private var talkID: Talk.ID?
   private var latestDraft: TranscriptDraft?
+  private var latestAnswer: AnswerDraft?
   private var preparationProgress: PreparationProgress?
   private var databaseFailing = false
   private var transcriptionUnavailable = false
@@ -63,6 +64,12 @@ final class ActivityBoard: @unchecked Sendable {
   var draft: TranscriptDraft? {
     get { lock.withLock { latestDraft } }
     set { lock.withLock { latestDraft = newValue } }
+  }
+
+  /// 作っている途中の答え。
+  var answer: AnswerDraft? {
+    get { lock.withLock { latestAnswer } }
+    set { lock.withLock { latestAnswer = newValue } }
   }
 
   /// 音声の準備の進み具合。

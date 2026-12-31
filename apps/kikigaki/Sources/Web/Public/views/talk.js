@@ -88,6 +88,7 @@ export function talkView(state, id, onDeleted) {
 		tabs.forEach((button, index) => {
 			button.setAttribute('aria-pressed', String(TABS[index].id === tab));
 		});
+		if (tab === 'question') questions.opened();
 	}
 
 	/** 日本語の講演では訳のタブを出さず、文字起こしを1つにまとめる。 */
@@ -509,6 +510,9 @@ export function talkView(state, id, onDeleted) {
 	return {
 		node,
 		live: showProgress,
+		answer: (answer) => {
+			if (answer.talkId === id) questions.answer(answer);
+		},
 		updates: (updates) => {
 			if (updates.questionTalks.includes(id)) questions.reload().then(showTalk);
 			if (!detail) return;

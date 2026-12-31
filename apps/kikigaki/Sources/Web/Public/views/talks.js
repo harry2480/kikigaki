@@ -343,6 +343,7 @@ export function talksView(state, picked) {
 			showDetail();
 			loadList();
 		},
+		answer: (answer) => detail?.view.answer?.(answer),
 		updates: (updates) => {
 			forget(updates.removedTalks);
 			detail?.view.updates?.(updates);

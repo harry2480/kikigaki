@@ -163,6 +163,8 @@ public final class FakeLanguageModel: LanguageModel {
   public let requests = Locked<[LanguageModelRequest]>([])
   /// 訳を返さない区間。
   public let omitted = Locked<Set<Int64>>([])
+  /// 途中まで答えた所で待たせる。
+  public let isHeld = Locked(false)
   /// 聞き取りが怪しい所として挙げる語句と候補。
   public let doubts = Locked<[String: [String]]>([:])
 
@@ -188,6 +190,11 @@ public final class FakeLanguageModel: LanguageModel {
       return #"{"translations":[\#(items.joined(separator: ","))]}"#
     }
     let sections = request.instructions.matches(of: /@@@(.+?)@@@/).map { String($0.1) }
+    if let onText = request.onText {
+      onText("答えの途中")
+      while isHeld.current { try await Task.sleep(for: .milliseconds(10)) }
+      return "答えの途中と、終わり"
+    }
     guard !sections.isEmpty else { return "## 全体のまとめ\n\n- まとめの本文" }
     return sections.map { "@@@\($0)@@@\n- \($0)の中身" }.joined(separator: "\n")
   }
