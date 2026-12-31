@@ -15,6 +15,8 @@ struct PublicFiles: FileProvider {
   }
 
   private let files: [String: URL]
+  /// 中身が変わると変わる印。開いたままの画面が、古くなったことに気付くために使う。
+  let version: String
 
   init(_ directory: URL) {
     let names = (try? FileManager.default.subpathsOfDirectory(atPath: directory.path)) ?? []
@@ -25,6 +27,15 @@ struct PublicFiles: FileProvider {
     }
     files["/"] = directory
     self.files = files
+    // FNV-1a。起動し直しても同じ中身なら同じ値になるよう、SwiftのHasherは使わない
+    var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+    for (name, url) in files.sorted(by: { $0.key < $1.key }) {
+      for byte in name.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3 }
+      for byte in (try? Data(contentsOf: url)) ?? Data() {
+        hash = (hash ^ UInt64(byte)) &* 0x100_0000_01b3
+      }
+    }
+    version = String(hash, radix: 16)
   }
 
   func getFileIdentifier(_ path: String) -> URL? { files[path] }
