@@ -88,13 +88,7 @@ export class LinesView {
 			'編集',
 		);
 		button.addEventListener('click', () => edit(segment));
-		return element(
-			'div',
-			{ className: 'line-head' },
-			this.#time(segment),
-			segment.original === undefined ? null : element('span', { className: 'edited' }, '編集済み'),
-			button,
-		);
+		return element('div', { className: 'line-head' }, this.#time(segment), button);
 	}
 
 	/** @param {import("./api.js").Photo} photo */

@@ -681,11 +681,6 @@ button.latest {
 	font-weight: 400;
 }
 
-.edited {
-	color: var(--color-muted);
-	font-size: 11px;
-}
-
 .lines .original {
 	margin: 6px 0;
 	color: var(--color-muted);
