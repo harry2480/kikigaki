@@ -1,7 +1,7 @@
 import { api } from '../api.js';
 import { actionButton, confirmSheet, element, run, showError, wide } from '../dom.js';
 import { takenAt } from '../lib/exif.js';
-import { dateTime, duration } from '../lib/format.js';
+import { audioFileName, dateTime, duration } from '../lib/format.js';
 import { noteMessage } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
 import { noteView } from '../note-view.js';
@@ -17,6 +17,7 @@ const TABS = [
 
 /** 1つの講演。 @param {import("../api.js").State} state @param {number} id @returns {import("../main.js").View} */
 export function talkView(state, id) {
+	const audioURL = `/api/talks/${id}/audio`;
 	const title = element('h1');
 	const facts = element('p', { className: 'hint' });
 	const note = element('section', { className: 'talk-note', 'aria-label': '講演ノート' });
@@ -83,7 +84,7 @@ export function talkView(state, id) {
 	/** @param {number} position 録音の中の位置(秒) */
 	function play(position) {
 		if (!detail) return;
-		if (!player.src) player.src = `/api/talks/${id}/audio`;
+		if (!player.src) player.src = audioURL;
 		player.hidden = false;
 		player.currentTime = Math.max(0, position - detail.talk.start);
 		player.play().catch((error) => {
@@ -164,7 +165,13 @@ export function talkView(state, id) {
 	const reprocess = actionButton('文字起こしし直す', async () => {
 		if (detail) openReprocess(detail.talk, state);
 	});
-	actions.append(copy, photo, remake, retry, split, reprocess, photoInput);
+	// 長い録音でもメモリに載せないよう、ブラウザのダウンロードに任せる
+	const saveAudio = actionButton('音声を保存（WAV）', async () => {
+		if (!detail) return;
+		const { startedAt, displayName } = detail.talk;
+		element('a', { href: audioURL, download: audioFileName(startedAt, displayName) }).click();
+	});
+	actions.append(copy, photo, remake, retry, split, reprocess, saveAudio, photoInput);
 
 	/** @type {Map<HTMLButtonElement, number>} */
 	const timers = new Map();
@@ -190,6 +197,8 @@ export function talkView(state, id) {
 		const isEnded = talk.seconds !== undefined;
 		remake.hidden = !isEnded;
 		reprocess.hidden = !isEnded;
+		// 音声はMacの外に出さないので、Macのブラウザでだけ保存できる
+		saveAudio.hidden = !isEnded || !state.isLocal;
 		split.hidden = !isEnded || segments.length < 2;
 		retry.hidden =
 			!questions.hasFailed &&
