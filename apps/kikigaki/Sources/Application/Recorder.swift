@@ -45,6 +45,8 @@ public struct RecorderSnapshot: Equatable, Sendable {
   /// 選んだマイクが外れて切り替わった。
   public var isMicrophoneSwitched = false
   public var isMicrophoneUnavailable = false
+  /// 最後に音が届いた時刻。一時停止中も進む。まだ届いていなければ、録音を始めた時刻。
+  public var heardAt: Date?
   /// 音声ファイルに書き込めず、音を持ち続けている。
   public var isFileFailing = false
 
@@ -110,6 +112,7 @@ public actor Recorder {
     current.talk = talk
     current.microphone = microphone
     current.startedAt = startedAt
+    current.heardAt = startedAt
     output.yield(
       .started(
         talk: talk, microphone: microphone.name, audioFile: writer.name, at: startedAt))
@@ -203,6 +206,7 @@ public actor Recorder {
     switch event {
     case .samples(let samples):
       current.isMicrophoneUnavailable = false
+      current.heardAt = now()
       // 一時停止中の音は、保存も後ろへの受け渡しもしない
       guard current.state == .recording, let writer, !samples.isEmpty else { return }
       let position = current.length
