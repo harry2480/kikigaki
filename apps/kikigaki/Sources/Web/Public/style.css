@@ -138,6 +138,119 @@ button:disabled {
 	color: var(--color-muted);
 }
 
+/* 待っている間の表示 */
+
+.loading,
+.busy {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+}
+
+.loading {
+	padding: 20px;
+	color: var(--color-muted);
+}
+
+.empty > .loading,
+.question > .loading,
+.questions .loading,
+.digests .loading,
+.review-bar > .loading {
+	padding: 0;
+}
+
+.loading::before,
+.busy::before {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	border: 2px solid var(--color-line);
+	border-top-color: var(--color-link);
+	border-radius: 50%;
+	animation: turn 0.9s linear infinite;
+	content: "";
+}
+
+/* ほかの要素を動かさないよう、線はボタンの中に重ねる */
+:where(button[aria-busy="true"]) {
+	position: relative;
+}
+
+button[aria-busy="true"]::after {
+	position: absolute;
+	inset: auto 0 0;
+	height: 3px;
+	background:
+		linear-gradient(90deg, transparent, currentcolor, transparent) 0 0 / 50% 100% no-repeat;
+	animation: pass 1.1s linear infinite;
+	content: "";
+}
+
+@keyframes turn {
+	to {
+		transform: rotate(1turn);
+	}
+}
+
+@keyframes pass {
+	from {
+		background-position: -100% 0;
+	}
+	to {
+		background-position: 200% 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.loading::before,
+	.busy::before {
+		animation-duration: 6s;
+	}
+
+	button[aria-busy="true"]::after {
+		background: currentcolor;
+		animation: none;
+	}
+}
+
+progress {
+	display: block;
+	width: 100%;
+	height: 8px;
+	accent-color: var(--color-link);
+}
+
+.progress {
+	display: grid;
+	gap: 4px;
+	color: var(--color-muted);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+}
+
+.progress.waiting progress {
+	display: none;
+}
+
+.works {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	gap: 10px 20px;
+	margin: 12px 0;
+	padding: 12px 14px;
+	background: var(--color-card);
+	border: 1px solid var(--color-line);
+	border-radius: 10px;
+}
+
+/* 読み終わるまで、空の見出しや押しても効かないボタンを出さない */
+.unread .talk-actions,
+.unread .tabs,
+.unread .talk-body {
+	display: none;
+}
+
 button.text {
 	min-height: 44px;
 	padding: 0 4px;
@@ -605,7 +718,7 @@ nav a[aria-current="page"] {
 	font-size: 21px;
 }
 
-.rec-lines > .empty {
+.rec-lines > .loading {
 	padding: 16px 0;
 }
 
@@ -953,6 +1066,7 @@ button.mark.now {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
+	align-items: center;
 }
 
 .digests-head {
@@ -1229,22 +1343,6 @@ body.dropping::after {
 
 .talk-note > .muted {
 	margin-top: 20px;
-}
-
-.note-progress {
-	display: flex;
-	gap: 12px;
-	align-items: center;
-	margin: 8px 0 20px;
-	color: var(--color-muted);
-	font-size: 13px;
-}
-
-.note-progress progress {
-	flex: 1;
-	max-width: 320px;
-	height: 8px;
-	accent-color: var(--color-text);
 }
 
 .words {

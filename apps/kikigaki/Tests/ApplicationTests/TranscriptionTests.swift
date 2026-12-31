@@ -79,6 +79,9 @@ struct TranscriptionTests {
     transcriber.failures.withLock { $0 = [TranscriberError.failed("x")] }
     await worker.processAll()
     #expect(try await segments(talk).map(\.text) == [nil, "2秒", "3秒"])
+    #expect(
+      try await fixture.database.segments.progress()
+        == [.init(talkID: talk.id, kind: .transcription, done: 2, total: 3)])
     #expect(try await segments(talk).first?.status == .pending)
     #expect(transcriber.unloadCount.current == 1)
 

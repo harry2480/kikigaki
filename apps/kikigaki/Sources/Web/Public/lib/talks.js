@@ -18,12 +18,6 @@ export function noteStatus(talk) {
 	}
 }
 
-/** この講演のノートの進み具合。作っていなければnull。 @param {Talk} talk @param {import("../api.js").Live} live */
-export function noteProgress(talk, live) {
-	const progress = live.noteProgress;
-	return talk.noteStatus === 'processing' && progress?.talkId === talk.id ? progress : null;
-}
-
 /** ノートが読めないときの説明。 @param {Talk} talk */
 export function noteMessage(talk) {
 	switch (talk.noteStatus) {

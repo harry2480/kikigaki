@@ -335,10 +335,19 @@ struct GRDBSegmentRepository: SegmentRepository {
     }
   }
 
-  func countUnfinished() async throws -> Int {
+  func progress() async throws -> [WorkProgress] {
     try await writer.read { db in
-      try Int.fetchOne(
-        db, sql: "SELECT COUNT(*) FROM segments WHERE status IN ('pending', 'processing')") ?? 0
+      try Row.fetchAll(
+        db,
+        sql: """
+          SELECT talkId, COUNT(*) AS total, SUM(status IN ('done', 'failed')) AS done
+          FROM segments WHERE talkId IN (
+            SELECT talkId FROM segments WHERE status IN ('pending', 'processing'))
+          GROUP BY talkId ORDER BY talkId
+          """
+      ).map {
+        .init(talkID: $0["talkId"], kind: .transcription, done: $0["done"], total: $0["total"])
+      }
     }
   }
 

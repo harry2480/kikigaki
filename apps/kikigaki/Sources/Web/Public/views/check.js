@@ -78,7 +78,7 @@ export function checkView(state) {
 				: isChecking
 					? `${items.length}項目を確認中`
 					: `${items.length}項目すべて良好`;
-		summary.className = bad > 0 ? 'bad' : '';
+		summary.className = bad > 0 ? 'bad' : isChecking ? 'busy' : '';
 		toggleLabel.textContent = isShown ? '閉じる' : '詳しく';
 		toggle.setAttribute('aria-expanded', String(isShown));
 		list.classList.toggle('closed', !isShown);

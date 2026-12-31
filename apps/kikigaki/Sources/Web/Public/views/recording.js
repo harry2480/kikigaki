@@ -16,6 +16,7 @@ import { LevelBars } from '../level-bars.js';
 import { clock, time } from '../lib/format.js';
 import { isAtBottom } from '../lib/lines.js';
 import { LinesView } from '../lines-view.js';
+import { loading } from '../progress-view.js';
 import { Toast } from '../toast.js';
 
 const SIZES = [
@@ -89,7 +90,7 @@ export function recordingView(state) {
 		view = null;
 		showLast();
 		waiting = [];
-		lines.replaceChildren(element('p', { className: 'empty' }, '読み込んでいます'));
+		lines.replaceChildren(loading());
 		try {
 			const detail = await api.talk(id);
 			if (isClosed || talkId !== id) return;

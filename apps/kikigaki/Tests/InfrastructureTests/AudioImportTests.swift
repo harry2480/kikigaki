@@ -48,6 +48,27 @@
     #expect(try store.repairAll().count == 3)
   }
 
+  @Test("変え終えた割合を0から1まで知らせ、長さが分からない間は知らせない")
+  func reportsProgress() throws {
+    let directory = try TemporaryDirectory()
+    let store = try WAVFileStore(directory: directory.url)
+    let first = try store.makeUpload(fileName: "1.m4a")
+    try writeStereo(to: first, seconds: 10)
+    let second = try store.makeUpload(fileName: "2.mkv")
+    try Data(repeating: 7, count: 5_000).write(to: second)
+    let silence = try script("head -c 32000 /dev/zero", "silence", directory)
+    let seen = Locked<[Double?]>([])
+    _ = try store.adopt(
+      [first, second, first], firstEndedAt: Date(), now: .distantFuture, ffmpeg: silence
+    ) { part in seen.withLock { $0.append(part) } }
+    let known = seen.current.compactMap { $0 }
+    #expect(known.first == 0)
+    #expect(known.count > 4)
+    #expect(known == known.sorted())
+    #expect(try #require(known.last) > 0.95 && known.allSatisfy { $0 <= 1 })
+    #expect(seen.current.contains(nil))
+  }
+
   @Test("44.1kHz、2チャンネルのAACを、録音と同じ形に変えて加える")
   func importsCompressedStereo() throws {
     let directory = try TemporaryDirectory()

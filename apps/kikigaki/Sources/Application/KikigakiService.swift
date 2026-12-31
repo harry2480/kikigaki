@@ -27,10 +27,26 @@ public struct LiveState: Equatable, Sendable {
   public let unfinishedSegments: Int
   public let unfinishedTranslations: Int
   public let unfinishedNotes: Int
-  /// 作っているノートの進み具合。作っていなければnil。
-  public let noteProgress: NoteProgress?
+  /// 途中の処理の進み具合。数えられるものだけ。
+  public let works: [WorkProgress]
+  /// 取り込みや文字起こしのし直しの準備。していなければnil。
+  public let preparation: PreparationProgress?
   /// 録音だけを続け、ほかの処理を後回しにしている。
   public let isSuspended: Bool
+}
+
+/// 音声を、文字起こしできる形に整えている間の進み具合。
+public struct PreparationProgress: Equatable, Sendable {
+  public enum Step: String, Sendable, Codable {
+    /// 録音と同じ形の音に変えている。
+    case converting
+    /// 話している所を探して、区切っている。
+    case cutting
+  }
+
+  public let step: Step
+  /// 0から1。長さが分からない形式ではnil。
+  public let fraction: Double?
 }
 
 public struct TalkDetail: Sendable {
@@ -379,15 +395,19 @@ public actor KikigakiService {
 
   public func live() async -> LiveState {
     let snapshot = await recorder.snapshot()
+    let segments = (try? await parts.segments.progress()) ?? []
+    let translations = (try? await parts.translations.progress()) ?? []
+    let others = [await note.progress, await doubt.progress].compactMap { $0 }
     return LiveState(
       recorder: snapshot,
       talkID: snapshot.state == .stopped ? nil : board.currentTalkID,
       draft: snapshot.state == .stopped || isSuspended ? nil : board.draft,
       warnings: await warnings(snapshot),
-      unfinishedSegments: (try? await parts.segments.countUnfinished()) ?? 0,
-      unfinishedTranslations: (try? await parts.translations.countUnfinished()) ?? 0,
+      unfinishedSegments: segments.reduce(0) { $0 + $1.unfinished },
+      unfinishedTranslations: translations.reduce(0) { $0 + $1.unfinished },
       unfinishedNotes: (try? await parts.notes.countUnfinished()) ?? 0,
-      noteProgress: await note.progress,
+      works: segments + translations + others,
+      preparation: board.preparation,
       isSuspended: isSuspended)
   }
 

@@ -1,10 +1,11 @@
 import { api } from '../api.js';
 import { actionForm, element, showError, submitButton } from '../dom.js';
 import { markdown } from '../markdown-view.js';
+import { loadFailed, loading } from '../progress-view.js';
 
 /** 講演への質問と答え。 @param {number} talkId */
 export function questionsView(talkId) {
-	const list = element('div');
+	const list = element('div', {}, loading('質問を読み込んでいます'));
 	const input = element('textarea', {
 		name: 'text',
 		rows: 3,
@@ -23,19 +24,28 @@ export function questionsView(talkId) {
 					{ className: 'question' },
 					element('h3', {}, question.text),
 					question.answer === undefined
-						? element(
-								'p',
-								{ className: question.status === 'failed' ? 'status bad' : 'muted' },
-								question.status === 'failed'
-									? '答えを作れませんでした。「失敗した分をやり直す」で、もう一度試せます。'
-									: '答えを作っています。',
-							)
+						? question.status === 'failed'
+							? element(
+									'p',
+									{ className: 'status bad' },
+									'答えを作れませんでした。「失敗した分をやり直す」で、もう一度試せます。',
+								)
+							: loading('答えを作っています')
 						: markdown(question.answer),
 				),
 			),
 		);
 		view.hasFailed = questions.some((question) => question.status === 'failed');
 	}
+
+	/** @returns {Promise<void>} */
+	const reload = () =>
+		load().catch((error) => {
+			if (isClosed) return;
+			showError(error.message);
+			if (list.querySelector('.question')) return;
+			list.replaceChildren(loadFailed(reload));
+		});
 
 	const view = {
 		hasFailed: false,
@@ -54,10 +64,7 @@ export function questionsView(talkId) {
 				submitButton('質問する'),
 			),
 		),
-		reload: () =>
-			load().catch((error) => {
-				if (!isClosed) showError(error.message);
-			}),
+		reload,
 		close: () => {
 			isClosed = true;
 		},

@@ -6,14 +6,39 @@ import TestSupport
 import Web
 
 // 偽のマイク、文字起こし、Claudeで、本物の画面とDBを動かす。
-// 使い方: swift run Demo [受け付け番号]
+// 使い方: swift run Demo [受け付け番号] [文字起こしとClaudeにかける秒数]
 let port = CommandLine.arguments.dropFirst().first.flatMap { Int($0) } ?? WebServer.defaultPort
+let delay = Duration.seconds(CommandLine.arguments.dropFirst(2).first.flatMap { Double($0) } ?? 0)
 let directory = try TemporaryDirectory()
 let folder = try KikigakiFolder(root: directory.url)
 let database = try AppDatabase(path: folder.database.path)
 
 struct BrokenDetector: SpeechDetector {
   func hasSpeech(_ samples: [Int16]) async throws -> Bool { throw CaptureError.failed("なし") }
+}
+
+/// 進み具合の表示を見られるように、返事を遅らせる。
+struct SlowModel: LanguageModel {
+  let base: FakeLanguageModel
+
+  func respond(to request: LanguageModelRequest) async throws -> String {
+    try await Task.sleep(for: delay)
+    return try await base.respond(to: request)
+  }
+}
+
+struct SlowTranscriber: Transcriber {
+  let base: FakeTranscriber
+
+  func prepare() async throws { try await base.prepare() }
+  func transcribe(_ samples: [Int16], language: SpeechLanguage) async throws -> String {
+    try await Task.sleep(for: delay)
+    return try await base.transcribe(samples, language: language)
+  }
+  func draft(_ samples: [Int16], language: SpeechLanguage) async throws -> String {
+    try await base.draft(samples, language: language)
+  }
+  func unload() async { await base.unload() }
 }
 
 /// 話し声の代わりの音を、実際の速さで流し続ける。
@@ -56,13 +81,14 @@ let service = KikigakiService(
     capture: LoopingCapture(), monitorCapture: LoopingCapture(),
     audio: audio, importer: audio, sleepPreventer: FakeSleepPreventer(),
     makeDetector: { BrokenDetector() },
-    transcriber: FakeTranscriber(sentences: [
-      "Thank you all for coming. Today I want to talk about building reliable agents.",
-      "The first thing we learned is that <b>evaluation</b> matters more than the model.",
-      "日本語の質問も受け付けます。",
-    ]),
+    transcriber: SlowTranscriber(
+      base: FakeTranscriber(sentences: [
+        "Thank you all for coming. Today I want to talk about building reliable agents.",
+        "The first thing we learned is that <b>evaluation</b> matters more than the model.",
+        "日本語の質問も受け付けます。",
+      ])),
     diarizer: FakeDiarizer(),
-    languageModel: model, network: FakeNetwork(), device: FakeDevice(),
+    languageModel: SlowModel(base: model), network: FakeNetwork(), device: FakeDevice(),
     external: FakeExternalServices(), owner: FakeOwnerStore(),
     noteStore: MarkdownNoteStore(directory: folder.notes),
     log: FileActivityLog(directory: folder.logs),

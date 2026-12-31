@@ -11,6 +11,7 @@ import {
 	textField,
 	wide,
 } from '../dom.js';
+import { loadFailed, loading } from '../progress-view.js';
 
 const ABOUT = '翻訳とノートの表記をそろえます。文字起こしの原文には反映されません。';
 
@@ -27,7 +28,11 @@ const rowField = (label, name, value = '') =>
 
 /** 用語の一覧。 @returns {import("../main.js").View} */
 export function termsView() {
-	const list = element('ul', { className: 'term-rows' });
+	const list = element(
+		'ul',
+		{ className: 'term-rows' },
+		element('li', { className: 'empty' }, loading('用語を読み込んでいます')),
+	);
 	const undo = element('div', { className: 'undo', role: 'status', hidden: true });
 	const rowForm = element('div', { className: 'term-form wide-only' });
 	let isClosed = false;
@@ -136,9 +141,14 @@ export function termsView() {
 	}
 
 	showRow();
-	load().catch((error) => {
-		if (!isClosed) showError(error.message);
-	});
+	/** @returns {Promise<void>} */
+	const reload = () =>
+		load().catch((error) => {
+			if (isClosed) return;
+			showError(error.message);
+			list.replaceChildren(element('li', { className: 'empty' }, loadFailed(reload)));
+		});
+	reload();
 
 	return {
 		node: element(

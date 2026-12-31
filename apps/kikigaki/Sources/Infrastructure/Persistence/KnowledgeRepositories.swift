@@ -276,11 +276,23 @@ struct GRDBTranslationRepository: TranslationRepository {
     }
   }
 
-  func countUnfinished() async throws -> Int {
+  func progress() async throws -> [WorkProgress] {
     try await writer.read { db in
-      try Int.fetchOne(
-        db, sql: "SELECT COUNT(*) FROM translations WHERE status IN ('pending', 'processing')")
-        ?? 0
+      try Row.fetchAll(
+        db,
+        sql: """
+          SELECT segments.talkId, COUNT(*) AS total,
+            SUM(translations.status IN ('done', 'failed')) AS done
+          FROM segments JOIN translations ON translations.segmentId = segments.id
+          WHERE segments.talkId IN (
+            SELECT segments.talkId FROM translations
+            JOIN segments ON segments.id = translations.segmentId
+            WHERE translations.status IN ('pending', 'processing'))
+          GROUP BY segments.talkId ORDER BY segments.talkId
+          """
+      ).map {
+        .init(talkID: $0["talkId"], kind: .translation, done: $0["done"], total: $0["total"])
+      }
     }
   }
 }

@@ -46,6 +46,30 @@ struct ExtrasTests {
     }
   }
 
+  @Test("取り込んだ講演の、文字にし終えた数を知らせ、準備の表示は残さない")
+  func reportsWorks() async throws {
+    let fixture = try WebFixture()
+    fixture.transcriber.isBlocked.withLock { $0 = true }
+    try await fixture.run { client async throws -> Void in
+      let id = try await importTalk(client)
+      @Sendable func live() async throws -> [String: Any]? {
+        (try await client.send(.get, "/api/state").json as? [String: Any])?["live"]
+          as? [String: Any]
+      }
+      let blocked = try await live()
+      let works = blocked?["works"] as? [[String: Any]]
+      #expect(works?.count == 1)
+      #expect(works?.first?["talkId"] as? Int64 == id)
+      #expect(works?.first?["kind"] as? String == "transcription")
+      #expect(works?.first?["done"] as? Int == 0)
+      #expect(works?.first?["total"] as? Int == 2)
+      #expect(blocked?["preparation"] == nil)
+      fixture.transcriber.isBlocked.withLock { $0 = false }
+      let isDone = try await eventually { (try await live()?["works"] as? [Any])?.isEmpty == true }
+      #expect(isDone)
+    }
+  }
+
   @Test("分かれたファイルを、1つの講演につなぐ")
   func joinsAudio() async throws {
     let fixture = try WebFixture()

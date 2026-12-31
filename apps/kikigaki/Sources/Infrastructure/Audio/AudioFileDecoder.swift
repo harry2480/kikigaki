@@ -11,7 +11,9 @@ enum AudioFileDecoder {
     /// macOSが読める形式(WAV、M4A、MP3、MP4など)を、少しずつ変えて渡す。
     ///
     /// `AVAudioFile` は、読めない中身のMP4でSwiftから受け止められない例外を出し、アプリごと落ちる。
-    static func decode(_ url: URL, _ receive: ([Int16]) throws -> Void) throws {
+    static func decode(
+      _ url: URL, onProgress: (Double?) -> Void = { _ in }, _ receive: ([Int16]) throws -> Void
+    ) throws {
       var opened: ExtAudioFileRef?
       guard ExtAudioFileOpenURL(url as CFURL, &opened) == noErr, let file = opened
       else { throw AudioImportError.unreadable }
@@ -36,6 +38,15 @@ enum AudioFileDecoder {
           file, kExtAudioFileProperty_ClientDataFormat,
           UInt32(MemoryLayout.size(ofValue: client)), &client) == noErr
       else { throw AudioImportError.unreadable }
+
+      // 表示に使うだけなので、分からなくても続ける
+      var length: Int64 = 0
+      size = UInt32(MemoryLayout.size(ofValue: length))
+      if ExtAudioFileGetProperty(file, kExtAudioFileProperty_FileLengthFrames, &size, &length)
+        != noErr
+      {
+        length = 0
+      }
 
       let capacity = 65_536
       var samples = [Float](repeating: 0, count: capacity * channels)
@@ -70,11 +81,14 @@ enum AudioFileDecoder {
         read += Int(frames)
         written += converted.count
         try receive(converted)
+        onProgress(length > 0 ? min(1, Double(read) / Double(length)) : nil)
       }
     }
   #else
     /// 開発用。録音と同じ形のWAVだけを読む。
-    static func decode(_ url: URL, _ receive: ([Int16]) throws -> Void) throws {
+    static func decode(
+      _ url: URL, onProgress: (Double?) -> Void = { _ in }, _ receive: ([Int16]) throws -> Void
+    ) throws {
       let file = try FileHandle(forReadingFrom: url)
       defer { try? file.close() }
       let expected = WAVHeader.make(dataBytes: 0)
@@ -156,23 +170,36 @@ extension WAVFileStore: AudioImporter {
     try? FileManager.default.removeItem(at: upload)
   }
 
-  public func adopt(_ uploads: [URL], firstEndedAt: Date, now: Date) throws -> StoredAudioFile {
+  public func adopt(
+    _ uploads: [URL], firstEndedAt: Date, now: Date, onProgress: (Double?) -> Void
+  ) throws -> StoredAudioFile {
     try adopt(
       uploads, firstEndedAt: firstEndedAt, now: now,
-      ffmpeg: ExecutableFinder.find(ExecutableFinder.ffmpegCandidates))
+      ffmpeg: ExecutableFinder.find(ExecutableFinder.ffmpegCandidates), onProgress: onProgress)
   }
 
-  func adopt(_ uploads: [URL], firstEndedAt: Date, now: Date, ffmpeg: URL?) throws
-    -> StoredAudioFile
-  {
+  func adopt(
+    _ uploads: [URL], firstEndedAt: Date, now: Date, ffmpeg: URL?,
+    onProgress: (Double?) -> Void = { _ in }
+  ) throws -> StoredAudioFile {
     let converted = importing.appendingPathComponent("\(UUID().uuidString).converted")
     try WAVHeader.make(dataBytes: 0).write(to: converted, options: .withoutOverwriting)
     defer { try? FileManager.default.removeItem(at: converted) }
     var bytes = 0
     var firstBytes = 0
+    // 大きいファイルほど時間がかかるとみなして、全体の割合を出す
+    let sizes = uploads.map {
+      Double((try? $0.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+    }
+    let whole = max(1, sizes.reduce(0, +))
+    var finished = 0.0
+    onProgress(0)
     for (index, upload) in uploads.enumerated() {
       do {
-        bytes += try convert(upload, to: converted, after: bytes, ffmpeg: ffmpeg)
+        bytes += try convert(upload, to: converted, after: bytes, ffmpeg: ffmpeg) { part in
+          onProgress(part.map { (finished + $0 * sizes[index]) / whole })
+        }
+        finished += sizes[index]
       } catch let error as AudioImportError where uploads.count > 1 {
         throw AudioImportError.inFile(index + 1, error)
       }
@@ -202,13 +229,18 @@ extension WAVFileStore: AudioImporter {
     }
   }
 
-  private func convert(_ upload: URL, to url: URL, after offset: Int, ffmpeg: URL?) throws -> Int {
+  private func convert(
+    _ upload: URL, to url: URL, after offset: Int, ffmpeg: URL?, onProgress: (Double?) -> Void
+  ) throws -> Int {
     do {
       return try write(to: url, after: offset) { receive in
-        try withMatchingExtension(upload) { try AudioFileDecoder.decode($0, receive) }
+        try withMatchingExtension(upload) {
+          try AudioFileDecoder.decode($0, onProgress: onProgress, receive)
+        }
       }
     } catch AudioImportError.unreadable {
       guard let ffmpeg else { throw AudioImportError.needsConverter }
+      onProgress(nil)
       return try write(to: url, after: offset) {
         try AudioFileDecoder.decode(upload, with: ffmpeg, $0)
       }

@@ -6,7 +6,9 @@
  *   talkName: string, language: string | undefined, source: string | undefined, seconds: number,
  *   level: number, draft: Draft | undefined, warnings: {id: string, message: string}[], unfinishedSegments: number,
  *   unfinishedTranslations: number, unfinishedNotes: number,
- *   noteProgress: {talkId: number, done: number, total: number} | undefined, isSuspended: boolean}} Live
+ *   works: {talkId: number, kind: string, done: number, total: number}[],
+ *   preparation: Preparation | undefined, isSuspended: boolean}} Live
+ * @typedef {{step: "converting" | "cutting", percent: number | undefined}} Preparation
  * @typedef {{talkId: number, position: number, at: string, text: string}} Draft
  * @typedef {{cursor: string, live: Live,
  *   sources: AudioSource[],
@@ -63,6 +65,30 @@ async function call(method, path, body) {
 	const result = await response.json().catch(() => null);
 	if (!response.ok) throw new ApiError(result?.message ?? '処理に失敗しました', response.status);
 	return result;
+}
+
+/**
+ * ファイルを送る。`fetch` では送った割合が分からないので、こちらを使う。
+ * @param {string} path @param {Blob} body @param {(percent: number) => void} onSent
+ * @returns {Promise<any>}
+ */
+function upload(path, body, onSent) {
+	return new Promise((resolve, reject) => {
+		const request = new XMLHttpRequest();
+		request.open('POST', path);
+		request.responseType = 'json';
+		request.upload.addEventListener('progress', (event) => {
+			if (event.lengthComputable) onSent(Math.floor((event.loaded / event.total) * 100));
+		});
+		request.addEventListener('load', () => {
+			const { status, response } = request;
+			if (status >= 200 && status < 300) resolve(response);
+			else reject(new ApiError(response?.message ?? '処理に失敗しました', status));
+		});
+		request.addEventListener('error', () => reject(new Error('Macにつながりません')));
+		request.addEventListener('abort', () => reject(new Error('Macにつながりません')));
+		request.send(body);
+	});
 }
 
 /** @typedef {{name: string, language: string}} TalkInput */
@@ -122,10 +148,13 @@ export const api = {
 	changeSegments: (id, input) => call('PATCH', `/api/talks/${id}/segments`, input),
 	/** @param {number} id @param {string} language @returns {Promise<Talk>} */
 	reprocess: (id, language) => call('POST', `/api/talks/${id}/reprocess`, { language }),
-	/** 並んだ順につなぎ、1つの講演にする。 @param {File[]} files @param {TalkInput} input @returns {Promise<Talk>} */
-	importAudio: (files, input) =>
-		call(
-			'POST',
+	/**
+	 * 並んだ順につなぎ、1つの講演にする。
+	 * @param {File[]} files @param {TalkInput} input @param {(percent: number) => void} onSent 送った割合
+	 * @returns {Promise<Talk>}
+	 */
+	importAudio: (files, input, onSent) =>
+		upload(
 			// サーバーは「+」を空白に戻さない
 			`/api/import?${String(
 				new URLSearchParams([
@@ -136,6 +165,7 @@ export const api = {
 				]),
 			).replaceAll('+', '%20')}`,
 			new Blob(files),
+			onSent,
 		),
 	/** @param {number} id @returns {Promise<Question[]>} */
 	questions: (id) => call('GET', `/api/talks/${id}/questions`),

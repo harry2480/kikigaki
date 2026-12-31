@@ -85,7 +85,7 @@ private struct WorkerFixture {
 /// 呼ばれるたびに、ノートの進み具合を書き留める。
 private final class ProgressProbe: LanguageModel {
   let worker = Locked<NoteWorker?>(nil)
-  let seen = Locked<[NoteProgress?]>([])
+  let seen = Locked<[WorkProgress?]>([])
   private let base = FakeLanguageModel()
 
   func respond(to request: LanguageModelRequest) async throws -> String {
@@ -131,7 +131,7 @@ struct NoteWorkerTests {
     await worker.processAll()
     #expect(
       model.seen.current
-        == (0...2).map { NoteProgress(talkID: talk.id, done: $0, total: 3) })
+        == (0...2).map { WorkProgress(talkID: talk.id, kind: .note, done: $0, total: 3) })
     #expect(await worker.progress == nil)
     #expect(try await fixture.noteStatus(talk) == .done)
   }
