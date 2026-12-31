@@ -119,6 +119,62 @@ struct EditTests {
     }
   }
 
+  @Test("文を消すと、訳とノートと質問から除かれ、原文と音声は残って元に戻せる")
+  func remove() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      _ = try await client.send(.post, "/api/record/start", Client.startBody)
+      fixture.play(Sound.voice(6) + Sound.silence(1) + Sound.voice(6))
+      _ = try await client.send(.post, "/api/record/stop")
+      func isSettled() async throws -> Bool {
+        try await eventually {
+          let isTranslated = try await fixture.database.translations.countUnfinished() == 0
+          return try await fixture.database.talks.find(1)?.noteStatus == .done && isTranslated
+        }
+      }
+      #expect(try await isSettled())
+      let path = "/api/segments/1"
+      _ = try await client.send(.patch, path, try body("Unwanted", base: base))
+      #expect(try await isSettled())
+      let audio = try await fixture.service.audio(1).range
+      fixture.model.requests.withLock { $0 = [] }
+
+      // 見えていた文と違えば消さない
+      #expect(try await client.send(.delete, path, try body(nil, base: base)).status == .conflict)
+      let deletion = try body(nil, base: "Unwanted")
+      #expect(try await client.send(.delete, path, deletion).status == .noContent)
+      #expect(try await client.send(.delete, path, deletion).status == .noContent)
+      #expect(try await segment(client)?["text"] as? String == "")
+      #expect(try await segment(client)?["translation"] as? String == nil)
+      #expect(try await isNoteOutdated(client) == true)
+      #expect(try await fixture.database.segments.all(talkID: 1).first?.text == base)
+      #expect(try await fixture.service.audio(1).range == audio)
+
+      _ = try await client.send(.post, "/api/talks/1/questions", #"{"text":"要点は?"}"#)
+      _ = try await client.send(.post, "/api/talks/1/retry", #"{"remake":true}"#)
+      #expect(
+        try await eventually {
+          let question = try await fixture.database.questions.all(talkID: 1).first
+          return question?.status == .done
+        })
+      #expect(try await isSettled())
+      #expect(try await isNoteOutdated(client) == false)
+      let inputs = fixture.model.requests.current.map(\.input)
+      #expect(!inputs.isEmpty && !inputs.contains { $0.contains("Unwanted") })
+
+      // 消した後でも、直した文にも機械の文にも戻せる
+      let undo = try body("Unwanted", base: "")
+      #expect(try await client.send(.patch, path, undo).status == .noContent)
+      #expect(try await segment(client)?["text"] as? String == "Unwanted")
+      #expect(try await isSettled())
+      #expect(try await segment(client)?["translation"] as? String != nil)
+      #expect(try await client.send(.delete, path, deletion).status == .noContent)
+      #expect(try await client.send(.patch, path, try body(nil, base: "")).status == .noContent)
+      #expect(try await segment(client)?["text"] as? String == base)
+      #expect(try await segment(client)?["original"] == nil)
+    }
+  }
+
   @Test("文字起こしし直しても、直した文は元の講演に残り、新しい講演は機械の文から始まる")
   func reprocess() async throws {
     let fixture = try WebFixture()

@@ -235,6 +235,15 @@ public struct WebServer: Sendable {
       try await service.edit(try id(context), text: body.text, base: body.base)
       return Response(status: .noContent)
     }
+    router.delete("/api/segments/:id") { [service] request, context in
+      struct Body: Decodable {
+        /// 消すときに見えていた文。
+        let base: String
+      }
+      let body = try await request.decode(as: Body.self, context: context)
+      try await service.remove(try id(context), base: body.base)
+      return Response(status: .noContent)
+    }
     router.post("/api/talks/:id/doubts") { [service] _, context in
       try await service.findDoubts(try id(context))
       return Response(status: .noContent)
