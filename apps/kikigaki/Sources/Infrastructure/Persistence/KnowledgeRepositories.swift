@@ -47,7 +47,7 @@ struct GRDBNoteRepository: NoteRepository {
   func claimNext(excluding: Set<Talk.ID>) async throws -> Talk? {
     try await writer.write { db in
       let marks = databaseQuestionMarks(count: excluding.count)
-      return try Row.fetchOne(
+      let claimed = try Row.fetchOne(
         db,
         sql: """
           UPDATE talks SET noteStatus = 'processing' WHERE id = (
@@ -59,6 +59,13 @@ struct GRDBNoteRepository: NoteRepository {
           RETURNING *
           """,
         arguments: StatementArguments(excluding)
+      ).map(Talk.init(row:))
+      guard let claimed, claimed.isEditedSinceNote else { return claimed }
+      // 作り終えた部分は、直す前の文から作ったかもしれない
+      try db.execute(sql: "DELETE FROM note_parts WHERE talkId = ?", arguments: [claimed.id])
+      return try Row.fetchOne(
+        db, sql: "UPDATE talks SET isEditedSinceNote = 0 WHERE id = ? RETURNING *",
+        arguments: [claimed.id]
       ).map(Talk.init(row:))
     }
   }
@@ -125,7 +132,7 @@ struct GRDBTranslationRepository: TranslationRepository {
       let rows = try Row.fetchAll(
         db,
         sql: """
-          SELECT id, text FROM segments
+          SELECT id, COALESCE(editedText, text) AS text FROM segments
           WHERE text IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM translations WHERE segmentId = segments.id)
           ORDER BY id
@@ -155,19 +162,37 @@ struct GRDBTranslationRepository: TranslationRepository {
       ).map { row in
         let segment = try Segment(row: row)
         return TranslationSource(
-          segmentID: segment.id, talkID: segment.talkID, text: segment.text ?? "",
+          segmentID: segment.id, talkID: segment.talkID, text: segment.currentText ?? "",
           seconds: segment.range.seconds,
           spokenAt: segment.startedAt.addingTimeInterval(segment.range.seconds))
       }
     }
   }
 
-  func setStatus(_ status: ProcessingStatus, segmentIDs: [Segment.ID]) async throws {
+  func begin(_ sources: [TranslationSource]) async throws -> [TranslationSource] {
+    try await writer.write { db in
+      try sources.filter { source in
+        try db.execute(
+          sql: """
+            UPDATE translations SET status = 'processing'
+            WHERE segmentId = ?1 AND status = 'pending'
+              AND ?2 = (SELECT COALESCE(editedText, text) FROM segments WHERE id = ?1)
+            """,
+          arguments: [source.segmentID, source.text])
+        return db.changesCount > 0
+      }
+    }
+  }
+
+  func release(_ segmentIDs: [Segment.ID]) async throws {
     try await writer.write { db in
       for id in segmentIDs {
         try db.execute(
-          sql: "UPDATE translations SET status = ? WHERE segmentId = ?",
-          arguments: [status.rawValue, id])
+          sql: """
+            UPDATE translations SET status = 'pending'
+            WHERE segmentId = ? AND status = 'processing'
+            """,
+          arguments: [id])
       }
     }
   }
@@ -176,7 +201,10 @@ struct GRDBTranslationRepository: TranslationRepository {
     try await writer.write { db in
       for (id, text) in texts {
         try db.execute(
-          sql: "UPDATE translations SET text = ?, model = ?, status = 'done' WHERE segmentId = ?",
+          sql: """
+            UPDATE translations SET text = ?, model = ?, status = 'done'
+            WHERE segmentId = ? AND status = 'processing'
+            """,
           arguments: [text, model, id])
       }
     }
@@ -187,7 +215,8 @@ struct GRDBTranslationRepository: TranslationRepository {
     try await writer.write { db in
       try db.execute(
         sql: """
-          UPDATE translations SET status = ?, failureCount = failureCount + 1 WHERE segmentId = ?
+          UPDATE translations SET status = ?, failureCount = failureCount + 1
+          WHERE segmentId = ? AND status = 'processing'
           """,
         arguments: [status.rawValue, segmentID])
     }

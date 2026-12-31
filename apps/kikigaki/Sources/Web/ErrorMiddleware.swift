@@ -32,6 +32,8 @@ struct ErrorMiddleware: RouterMiddleware {
       switch error {
       case .notFound: return try errorResponse(.notFound, "見つかりません")
       case .notAllowed: return try errorResponse(.conflict, "今の状態ではできません")
+      case .editedElsewhere:
+        return try errorResponse(.conflict, "この文は、ほかの画面で直されています")
       case .originalAlreadySaved, .corrupted:
         return try errorResponse(.internalServerError, "記録を読み書きできません")
       }

@@ -474,6 +474,24 @@ public actor KikigakiService {
     board.add(.talk(id))
   }
 
+  /// 区間の文を直す。録音中でもできる。`text` がnilなら、機械が文字にした文に戻す。
+  ///
+  /// 訳は自動で作り直す。ノートは作り直さない。
+  public func edit(_ id: Segment.ID, text: String?, base: String) async throws {
+    let edited = try text.map { text in
+      guard let normalized = TranscriptEdit.normalize(text) else {
+        throw ServiceError.invalid(
+          "文は1文字から\(TranscriptEdit.maximumLength)文字までで入れてください")
+      }
+      return normalized
+    }
+    let segment = try await parts.segments.edit(
+      id, text: edited, base: base, isTranslationNeeded: TranslationRules.isNeeded)
+    board.add(.segment(id))
+    board.add(.talk(segment.talkID))
+    await translation.edited(id)
+  }
+
   /// 失敗した文字起こし、翻訳、ノートだけをやり直す。
   public func retry(_ id: Talk.ID) async throws {
     let segments = try await parts.segments.all(talkID: id)

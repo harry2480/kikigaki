@@ -30,6 +30,11 @@ public enum TranslationRules {
   public static let maximumBatchSeconds = 300.0
   public static let timeout: TimeInterval = 60
 
+  /// 日本語に訳す必要がある文か。
+  public static func isNeeded(_ text: String) -> Bool {
+    !text.isEmpty && !JapaneseText.isJapanese(text)
+  }
+
   /// 今呼ぶべきもの。まだ待つなら空。`sources` は古い順。1回で1つの講演だけを扱う。
   public static func batch(
     _ sources: [TranslationSource], isTalkEnded: Bool, now: Date

@@ -128,6 +128,13 @@ public struct AppDatabase: Sendable {
         t.column("file", .text).notNull().unique()
       }
     }
+    migrator.registerMigration("v4") { db in
+      // 原文の列には触れず、直した文を別の列に持つ
+      try db.alter(table: "segments") { t in t.add(column: "editedText", .text) }
+      try db.alter(table: "talks") { t in
+        t.add(column: "isEditedSinceNote", .boolean).notNull().defaults(to: false)
+      }
+    }
     return migrator
   }
 }

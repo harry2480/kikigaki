@@ -31,7 +31,7 @@ extension KikigakiService {
     }
     guard try await parts.talks.find(id) != nil else { throw RepositoryError.notFound }
     guard
-      try await parts.segments.all(talkID: id).contains(where: { $0.text?.isEmpty == false })
+      try await parts.segments.all(talkID: id).contains(where: { $0.currentText?.isEmpty == false })
     else { throw ServiceError.invalid("文字にした文がまだ無いので、質問できません") }
     let created = try await parts.questions.create(talkID: id, text: text, at: parts.now())
     board.add(.questions(id))

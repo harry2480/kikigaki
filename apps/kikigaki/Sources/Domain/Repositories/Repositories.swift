@@ -8,6 +8,8 @@ public enum RepositoryError: Error, Equatable {
   case corrupted(String)
   /// 今の状態ではできない。
   case notAllowed
+  /// 直し始めた後に、ほかの画面で直されている。
+  case editedElsewhere
 }
 
 public protocol SessionRepository: Sendable {
@@ -52,6 +54,14 @@ public protocol SegmentRepository: Sendable {
   func retryFailed(talkID: Talk.ID) async throws
   /// まだ文字になっていない区間の数。
   func countUnfinished() async throws -> Int
+  /// 原文を残したまま、直した文を別に保存する。`text` がnilか原文と同じなら、原文に戻す。
+  ///
+  /// `base` は直し始めたときの文。今の文と違えば `editedElsewhere` で失敗し、何も変えない。
+  /// 前の文の訳は捨てて順番待ちにし、作り始めたノートには直した文が入っていないことを記録する。
+  func edit(
+    _ id: Segment.ID, text: String?, base: String,
+    isTranslationNeeded: @escaping @Sendable (String) -> Bool
+  ) async throws -> Segment
   /// 音声の順。
   func all(talkID: Talk.ID) async throws -> [Segment]
   func find(_ ids: [Segment.ID]) async throws -> [Segment]
@@ -82,6 +92,7 @@ public protocol TermRepository: Sendable {
 
 public protocol NoteRepository: Sendable {
   /// ノートが順番待ちで、文字起こしがすべて終わった講演のうち、一番古いものを「処理中」にする。
+  /// 前に作り始めた後で文が直されていれば、作り終えた部分も捨てる。
   func claimNext(excluding: Set<Talk.ID>) async throws -> Talk?
   func setStatus(_ status: ProcessingStatus, talkID: Talk.ID) async throws
   func complete(talkID: Talk.ID, file: String) async throws
@@ -98,7 +109,11 @@ public protocol TranslationRepository: Sendable {
   func enqueueMissing(isNeeded: @escaping @Sendable (String) -> Bool) async throws
   /// 順番待ちの原文。録音中のものを先に、その中では古い順。
   func pending(excluding: Set<Segment.ID>, limit: Int) async throws -> [TranslationSource]
-  func setStatus(_ status: ProcessingStatus, segmentIDs: [Segment.ID]) async throws
+  /// 渡したもののうち、順番待ちで文も変わっていないものを「処理中」にして返す。
+  func begin(_ sources: [TranslationSource]) async throws -> [TranslationSource]
+  // 訳している間に文が直されると「処理中」でなくなる。下の3つは、そのときは何もしない
+  /// 失敗に数えず、「順番待ち」に戻す。
+  func release(_ segmentIDs: [Segment.ID]) async throws
   func complete(_ texts: [Segment.ID: String], model: String) async throws
   /// 失敗を1回数え、「順番待ち」か「失敗」にする。
   func recordFailure(_ segmentID: Segment.ID, willRetry: Bool) async throws

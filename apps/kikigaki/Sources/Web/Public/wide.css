@@ -388,6 +388,24 @@
 		padding-top: 4px;
 	}
 
+	.line-head {
+		flex-direction: column;
+		gap: 0;
+		align-items: flex-start;
+	}
+
+	.line-head button.text {
+		min-height: 36px;
+		margin: -4px 0 -8px;
+		padding: 0;
+		font-size: 13px;
+		text-align: left;
+	}
+
+	.edited {
+		white-space: nowrap;
+	}
+
 	.lines .original,
 	.lines .translation {
 		margin: 0;
@@ -670,6 +688,10 @@
 		margin: auto;
 		padding: 24px 20px 28px;
 		border-radius: 18px;
+	}
+
+	.sheet.edit {
+		width: 560px;
 	}
 
 	.sheet.compact {

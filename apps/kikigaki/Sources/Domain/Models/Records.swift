@@ -31,11 +31,13 @@ public struct Talk: Identifiable, Equatable, Sendable {
   /// 講演が終わるまではnil。
   public let noteStatus: ProcessingStatus?
   public let noteFile: String?
+  /// 今のノートを作り始めた後に、文が直されたか。
+  public let isEditedSinceNote: Bool
 
   public init(
     id: Int64, sessionID: Session.ID, name: String, language: SpeechLanguage,
     start: AudioPosition, end: AudioPosition?, startedAt: Date,
-    noteStatus: ProcessingStatus?, noteFile: String?
+    noteStatus: ProcessingStatus?, noteFile: String?, isEditedSinceNote: Bool = false
   ) {
     self.id = id
     self.sessionID = sessionID
@@ -46,6 +48,7 @@ public struct Talk: Identifiable, Equatable, Sendable {
     self.startedAt = startedAt
     self.noteStatus = noteStatus
     self.noteFile = noteFile
+    self.isEditedSinceNote = isEditedSinceNote
   }
 }
 
@@ -55,23 +58,29 @@ public struct Segment: Identifiable, Equatable, Sendable {
   public let talkID: Talk.ID
   public let range: AudioRange
   public let startedAt: Date
-  /// 文字起こしの原文。一度入れたら変えない。
+  /// 機械が文字にした原文。一度入れたら変えない。
   public let text: String?
+  /// 本人が直した文。直していなければnil。
+  public let editedText: String?
   public let status: ProcessingStatus
   public let failureCount: Int
 
   public init(
     id: Int64, talkID: Talk.ID, range: AudioRange, startedAt: Date,
-    text: String?, status: ProcessingStatus, failureCount: Int
+    text: String?, editedText: String? = nil, status: ProcessingStatus, failureCount: Int
   ) {
     self.id = id
     self.talkID = talkID
     self.range = range
     self.startedAt = startedAt
     self.text = text
+    self.editedText = editedText
     self.status = status
     self.failureCount = failureCount
   }
+
+  /// 画面、訳、ノート、質問に使う文。直した文があれば、それを使う。
+  public var currentText: String? { editedText ?? text }
 }
 
 /// 一時停止の印。その間の音は保存されていない。

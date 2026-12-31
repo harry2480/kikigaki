@@ -5,6 +5,7 @@ import { dateTime, duration } from '../lib/format.js';
 import { noteMessage } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
 import { noteView } from '../note-view.js';
+import { openEdit } from './edit.js';
 import { openReprocess } from './import.js';
 import { questionsView } from './questions.js';
 
@@ -68,6 +69,7 @@ export function talkView(state, id) {
 		const { talk } = detail;
 		view = new LinesView(talk.language, {
 			extra: splitButton,
+			edit: openEdit,
 			// 音声はMacの外に出さないので、Macのブラウザでだけ再生できる
 			play: state.isLocal && talk.seconds !== undefined ? play : undefined,
 			deletePhoto,
@@ -203,6 +205,15 @@ export function talkView(state, id) {
 		if (!detail) return;
 		const isDone = detail.talk.noteStatus === 'done';
 		note.replaceChildren(
+			...(detail.talk.isNoteOutdated
+				? [
+						element(
+							'p',
+							{ className: 'outdated' },
+							'直した文は、まだこのノートに入っていません。直し終わったら「ノートを作り直す」を押してください。',
+						),
+					]
+				: []),
 			...(detail.note && isDone
 				? []
 				: [element('p', { className: 'muted' }, noteMessage(detail.talk))]),

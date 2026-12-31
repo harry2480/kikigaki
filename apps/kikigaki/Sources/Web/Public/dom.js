@@ -110,13 +110,21 @@ export function setOptions(select, options, value) {
 	if (value !== undefined && options.some((option) => option.id === value)) select.value = value;
 }
 
+/** 閉じてはいけない間はtrueを返す関数。 @type {WeakMap<HTMLDialogElement, () => boolean>} */
+const keepers = new WeakMap();
+
 /**
  * 画面に重ねて出すシート。Escでも閉じ、閉じると元の場所にフォーカスが戻る。
  * @param {string} title
- * @param {{isAlert?: boolean, className?: string, onClose?: () => void}} options
+ * @param {{isAlert?: boolean, className?: string, onClose?: () => void, isKept?: () => boolean}} options
+ *   `isKept` がtrueを返す間は、画面が切り替わっても閉じない
  * @param {...Node} children
  */
-export function openSheet(title, { isAlert = false, className = '', onClose }, ...children) {
+export function openSheet(
+	title,
+	{ isAlert = false, className = '', onClose, isKept },
+	...children
+) {
 	const heading = element('h2', { id: 'sheet-title' }, title);
 	const dialog = element(
 		'dialog',
@@ -125,6 +133,7 @@ export function openSheet(title, { isAlert = false, className = '', onClose }, .
 		element('p', { className: 'sheet-error', role: 'alert', hidden: true }),
 		...children,
 	);
+	if (isKept) keepers.set(dialog, isKept);
 	if (isAlert) dialog.setAttribute('role', 'alertdialog');
 	dialog.addEventListener('close', () => {
 		dialog.remove();
@@ -135,9 +144,11 @@ export function openSheet(title, { isAlert = false, className = '', onClose }, .
 	return dialog;
 }
 
-/** 出ているシートを閉じる。 */
+/** 画面の切り替えで、出ているシートを閉じる。書きかけのものは残す。 */
 export function closeSheets() {
-	for (const dialog of document.querySelectorAll('dialog')) dialog.close();
+	for (const dialog of document.querySelectorAll('dialog')) {
+		if (!keepers.get(dialog)?.()) dialog.close();
+	}
 }
 
 /** シートを閉じるだけのボタン。 @param {string} label @param {string} [className] */

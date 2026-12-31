@@ -82,7 +82,10 @@ struct SegmentResponse: Encodable {
   /// 音声ファイルの中の場所(秒)。
   let position: Double
   let at: Date
+  /// 今の文。直した文があれば、それを返す。
   let text: String?
+  /// 機械が文字にした文。文を直したときだけ返す。
+  let original: String?
   let status: ProcessingStatus
   let translation: String?
   let translationStatus: ProcessingStatus?
@@ -92,7 +95,8 @@ struct SegmentResponse: Encodable {
     talkId = segment.talkID
     position = segment.range.start.seconds
     at = segment.startedAt
-    text = segment.text
+    text = segment.currentText
+    original = segment.editedText == nil ? nil : segment.text
     status = segment.status
     self.translation = translation?.text
     translationStatus = translation?.status
@@ -118,6 +122,8 @@ struct TalkResponse: Encodable {
   let noteStatus: ProcessingStatus?
   let noteStatusLabel: String
   let hasNote: Bool
+  /// 直した文が、今のノートに入っていない。
+  let isNoteOutdated: Bool
   /// 音声ファイルの中の、講演の始まり(秒)。
   let start: Double
   /// 一覧では空。
@@ -136,6 +142,7 @@ struct TalkResponse: Encodable {
     noteStatus = talk.noteStatus
     noteStatusLabel = talk.noteStatus?.label ?? "録音中"
     hasNote = talk.noteFile != nil
+    isNoteOutdated = talk.noteStatus == .done && talk.isEditedSinceNote
     start = talk.start.seconds
     self.pauses =
       pauses
