@@ -253,8 +253,7 @@ public actor KikigakiService {
     question = QuestionWorker(
       questions: parts.questions, segments: parts.segments, speakers: parts.speakers,
       terms: parts.terms, gate: gate, log: parts.log, now: parts.now,
-      onDraft: { board.answer = $0 }
-    ) { board.add(.questions($0)) }
+      onDraft: { board.answer = $0 }, onChange: { board.add(.questions($0)) })
     ledger = RecordLedger(
       repositories: .init(
         sessions: parts.sessions, talks: parts.talks, segments: parts.segments,
