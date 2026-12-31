@@ -70,6 +70,7 @@
         translations: database.translations, digests: database.digests,
         questions: database.questions, photos: database.photos,
         photoStore: FilePhotoStore(directory: folder.photos),
+        discarder: TrashDiscarder(folder: folder),
         interruptedWork: database.interruptedWork)
     }
   }

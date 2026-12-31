@@ -52,3 +52,16 @@ export function byDay(talks) {
 	}
 	return groups;
 }
+
+/** 消す前の確認の文。 @param {Talk[]} talks */
+export function deleteMessage(talks) {
+	const title =
+		talks.length === 1
+			? `「${talks[0].displayName}」を削除しますか`
+			: `${talks.length}件の講演を削除しますか`;
+	return {
+		title,
+		message:
+			'文字起こし、日本語訳、質問、話者の名前は元に戻せません。音声、ノート、写真のファイルはMacのゴミ箱に入ります。同じ録音の講演がほかに残っている間、音声は消しません。',
+	};
+}

@@ -6,6 +6,7 @@ import { speakerMessage } from '../lib/speakers.js';
 import { noteMessage, noteProgress } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
 import { noteView } from '../note-view.js';
+import { confirmDelete } from './delete.js';
 import { openEdit } from './edit.js';
 import { openReprocess } from './import.js';
 import { questionsView } from './questions.js';
@@ -19,8 +20,12 @@ const TABS = [
 	{ id: 'question', label: '質問' },
 ];
 
-/** 1つの講演。 @param {import("../api.js").State} state @param {number} id @returns {import("../main.js").View} */
-export function talkView(state, id) {
+/**
+ * 1つの講演。
+ * @param {import("../api.js").State} state @param {number} id
+ * @param {(ids: number[]) => void} onDeleted @returns {import("../main.js").View}
+ */
+export function talkView(state, id, onDeleted) {
 	const audioURL = `/api/talks/${id}/audio`;
 	const title = element('h1');
 	const facts = element('p', { className: 'hint' });
@@ -200,6 +205,13 @@ export function talkView(state, id) {
 		const { startedAt, displayName } = detail.talk;
 		element('a', { href: audioURL, download: audioFileName(startedAt, displayName) }).click();
 	});
+	const remove = actionButton(
+		'講演を削除',
+		async () => {
+			if (detail) confirmDelete([detail.talk], onDeleted);
+		},
+		'text bad',
+	);
 	actions.append(
 		copy,
 		remake,
@@ -210,6 +222,7 @@ export function talkView(state, id) {
 		identify,
 		reprocess,
 		saveAudio,
+		remove,
 		photoInput,
 	);
 
@@ -237,6 +250,7 @@ export function talkView(state, id) {
 		const isEnded = talk.seconds !== undefined;
 		remake.hidden = !isEnded;
 		reprocess.hidden = !isEnded;
+		remove.hidden = !isEnded;
 		identify.hidden =
 			!isEnded || (talk.speakerStatus !== undefined && talk.speakerStatus !== 'failed');
 		speakerState.textContent = speakerMessage(talk);

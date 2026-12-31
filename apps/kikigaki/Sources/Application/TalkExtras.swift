@@ -142,6 +142,26 @@ extension KikigakiService {
     transcription.wake()
   }
 
+  // MARK: 削除
+
+  /// 講演を記録ごと消し、ファイルをゴミ箱に入れる。1つでも消せなければ、何も消さない。
+  public func deleteTalks(_ ids: Set<Talk.ID>) async throws {
+    guard !ids.isEmpty else { throw ServiceError.invalid("消す講演を選んでください") }
+    try await checkCanPrepare()
+    // 消している音声から、取り込みや文字起こしのし直しを始めさせない
+    isPreparing = true
+    defer { isPreparing = false }
+    let discarder = parts.discarder
+    do {
+      try await parts.talks.delete(ids) { try discarder.discard($0) }
+    } catch RepositoryError.notAllowed {
+      throw ServiceError.busy(
+        "文字起こしやノート作成の途中の講演があるため、削除していません。終わってからやり直してください")
+    }
+    for id in ids { board.add(.talk(id)) }
+    parts.log.record("講演を削除: \(ids.sorted().map(String.init).joined(separator: "、"))")
+  }
+
   // MARK: スライド写真
 
   /// 撮った時刻の位置に写真を結び付ける。講演の外の時刻なら、始まりか終わりに寄せる。

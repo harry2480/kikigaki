@@ -26,7 +26,7 @@
  *   noteStatusLabel: string, hasNote: boolean, isNoteOutdated: boolean,
  *   speakerStatus: Status | undefined, speakers: Speaker[], start: number, pauses: Pause[], photos: Photo[]}} Talk
  * @typedef {{talk: Talk, segments: Segment[], note: string | undefined}} TalkDetail
- * @typedef {{segments: Segment[], talks: Talk[], hasDigests: boolean, questionTalks: number[]}} Updates
+ * @typedef {{segments: Segment[], talks: Talk[], removedTalks: number[], hasDigests: boolean, questionTalks: number[]}} Updates
  * @typedef {{id: number, heard: string, written: string, note: string}} Term
  * @typedef {{id: number, talkIds: number[], body: string | undefined, createdAt: string,
  *   status: Status, statusLabel: string}} Digest
@@ -94,6 +94,8 @@ export const api = {
 	talk: (id) => call('GET', `/api/talks/${id}`),
 	/** @param {number} id @param {TalkInput} input @returns {Promise<TalkDetail>} */
 	rename: (id, input) => call('PATCH', `/api/talks/${id}`, input),
+	/** 1つでも消せなければ、何も消さない。 @param {number[]} talkIds */
+	deleteTalks: (talkIds) => call('POST', '/api/talks/delete', { talkIds }),
 	/** @param {number} id @param {boolean} remake */
 	retry: (id, remake) => call('POST', `/api/talks/${id}/retry`, { remake }),
 	/** @param {number} id @param {number} segmentId @returns {Promise<Talk>} */

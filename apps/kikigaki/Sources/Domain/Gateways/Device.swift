@@ -43,6 +43,12 @@ public protocol NoteStore: Sendable {
   func read(_ name: String) throws -> String
 }
 
+/// 消した講演のファイルの片付け。
+public protocol FileDiscarder: Sendable {
+  /// 利用者が取り出せる所へ移す。すでに無いファイルは無視する。
+  func discard(_ files: DiscardedFiles) throws
+}
+
 public protocol NetworkStatus: Sendable {
   func isOnline() -> Bool
 }

@@ -13,6 +13,7 @@ import {
 import { dateTime, duration, time } from '../lib/format.js';
 import { byDay, noteProgress, noteStatus } from '../lib/talks.js';
 import { markdown } from '../markdown-view.js';
+import { openDelete } from './delete.js';
 import { openImport } from './import.js';
 import { openRename } from './rename.js';
 import { talkView } from './talk.js';
@@ -90,6 +91,7 @@ export function talksView(state, picked) {
 	}
 
 	function showList() {
+		remove.hidden = !talks.some((talk) => talk.seconds !== undefined);
 		list.replaceChildren(
 			...byDay(talks).map((group) =>
 				element(
@@ -118,7 +120,7 @@ export function talksView(state, picked) {
 		}
 		if (target === detail?.id) return;
 		detail?.view.close?.();
-		detail = target === undefined ? null : { id: target, view: talkView(state, target) };
+		detail = target === undefined ? null : { id: target, view: talkView(state, target, forget) };
 		side.replaceChildren(...(detail ? [detail.view.node] : []));
 	}
 
@@ -187,7 +189,7 @@ export function talksView(state, picked) {
 					element(
 						'summary',
 						{},
-						digest.talkIds.map((id) => names.get(id) ?? '不明な講演').join('、'),
+						digest.talkIds.map((id) => names.get(id) ?? '削除した講演').join('、'),
 						element(
 							'span',
 							{ className: 'hint' },
@@ -205,6 +207,25 @@ export function talksView(state, picked) {
 				return details;
 			}),
 		);
+	}
+
+	/** 消えた講演を、この画面からも消す。 @param {number[]} ids */
+	function forget(ids) {
+		if (!ids.some((id) => id === detail?.id || talks.some((talk) => talk.id === id))) return;
+		talks = talks.filter((talk) => !ids.includes(talk.id));
+		if (selected !== undefined && ids.includes(selected)) selected = undefined;
+		if (detail && ids.includes(detail.id)) {
+			detail.view.close?.();
+			detail = null;
+			side.replaceChildren();
+		}
+		showList();
+		if (picked !== undefined && ids.includes(picked)) {
+			// 戻るボタンで、消えた講演を開かせない
+			location.replace('#/talks');
+		} else if (wide.matches) {
+			showDetail();
+		}
 	}
 
 	async function load() {
@@ -225,6 +246,12 @@ export function talksView(state, picked) {
 	function loadList() {
 		if (!isListLoaded && (wide.matches || picked === undefined)) reload();
 	}
+	const remove = actionButton(
+		'講演を選んで削除',
+		async () => openDelete(talks, forget),
+		'text bad',
+	);
+	remove.hidden = true;
 	const node = element(
 		'div',
 		{ className: 'page talks' },
@@ -235,10 +262,11 @@ export function talksView(state, picked) {
 			element(
 				'div',
 				{ className: 'page-scroll' },
-				actionButton(
-					'音声ファイルを取り込む',
-					async () => openImport(state, load),
-					'text import-button',
+				element(
+					'div',
+					{ className: 'list-tools' },
+					actionButton('音声ファイルを取り込む', async () => openImport(state, load)),
+					remove,
 				),
 				list,
 				digests,
@@ -272,8 +300,9 @@ export function talksView(state, picked) {
 			loadList();
 		},
 		updates: (updates) => {
+			forget(updates.removedTalks);
 			detail?.view.updates?.(updates);
-			if (updates.talks.length === 0 && !updates.hasDigests) return;
+			if (updates.talks.length + updates.removedTalks.length === 0 && !updates.hasDigests) return;
 			isListLoaded = false;
 			loadList();
 		},

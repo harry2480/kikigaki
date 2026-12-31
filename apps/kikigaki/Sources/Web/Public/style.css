@@ -770,6 +770,12 @@ button.latest {
 }
 
 .row-actions,
+.list-tools {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
 .digests-head {
 	display: flex;
 	gap: 10px;
