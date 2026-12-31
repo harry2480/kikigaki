@@ -17,7 +17,10 @@ enum Prompts {
     - 番号ごとに1つずつ訳し、まとめたり飛ばしたりしない
     - 発言に無いことを足さない。聞き取りの誤りと思われる語は、文脈から分かる範囲で直す
     - <terms> にある用語は、指定された書き方を使う
-    - <previous> は直前の訳。話のつながりを知るためだけに使い、訳し直さない
+    - <previous> は直前の発言と、その訳。話のつながりを知るためだけに使い、訳し直さない。\
+    用語、文体、話の流れをこれにそろえ、続けて読んで自然になるように訳す
+    - 発言は、途中に点があっても、文の途中で切れていることがある。無い部分を補ったり言い切ったりせず、\
+    「私の定義は、」のように切り、次の番号の訳と続けて読んで1つの文になるように訳す
     """
 
   static let translationSchema = """
@@ -27,12 +30,17 @@ enum Prompts {
     """
 
   static func translationInput(
-    _ sources: [TranslationSource], previous: String, terms: [Term]
+    _ sources: [TranslationSource], previous: [TranslatedText], terms: [Term]
   ) -> String {
     let segments = sources.map { #"<segment id="\#($0.segmentID)">\#(escape($0.text))</segment>"# }
+    let before = previous.map {
+      "<original>\(escape($0.original))</original>\n<translation>\(escape($0.translation))</translation>"
+    }
     return """
       \(termList(terms))
-      <previous>\(escape(previous))</previous>
+      <previous>
+      \(before.joined(separator: "\n"))
+      </previous>
       <segments>
       \(segments.joined(separator: "\n"))
       </segments>

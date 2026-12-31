@@ -250,18 +250,20 @@ struct GRDBTranslationRepository: TranslationRepository {
     }
   }
 
-  func previousText(before segmentID: Segment.ID) async throws -> String? {
+  func previous(before segmentID: Segment.ID, limit: Int) async throws -> [TranslatedText] {
     try await writer.read { db in
-      try String.fetchOne(
+      try Row.fetchAll(
         db,
         sql: """
-          SELECT translations.text FROM translations
+          SELECT COALESCE(segments.editedText, segments.text) AS original, translations.text
+          FROM translations
           JOIN segments ON segments.id = translations.segmentId
           WHERE segments.id < ?1 AND translations.text IS NOT NULL
             AND segments.talkId = (SELECT talkId FROM segments WHERE id = ?1)
-          ORDER BY segments.id DESC LIMIT 1
+          ORDER BY segments.id DESC LIMIT ?2
           """,
-        arguments: [segmentID])
+        arguments: [segmentID, limit]
+      ).reversed().map { .init(original: $0["original"] ?? "", translation: $0["text"]) }
     }
   }
 

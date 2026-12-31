@@ -252,15 +252,15 @@ struct NoteWorkerTests {
 
 @Suite("翻訳")
 struct TranslationWorkerTests {
-  @Test("1分たつまで待ってから訳し、前の訳を添える")
+  @Test("文の途中なら続きを待ってから訳し、前の原文と訳を添える")
   func translates() async throws {
     let fixture = try WorkerFixture()
     let talk = try await fixture.makeTalk(["one", "日本語です"], isEnded: false)
     let worker = fixture.translationWorker()
     await worker.processAll()
     #expect(fixture.model.requests.current.isEmpty)
-    // 1つ目は10秒で話し終わるので、その60秒後
-    fixture.pass(70)
+    // 1つ目は10秒で話し終わるので、その40秒後
+    fixture.pass(50)
     await worker.processAll()
     let request = try #require(fixture.model.requests.current.first)
     #expect(fixture.model.requests.current.count == 1)
@@ -275,7 +275,9 @@ struct TranslationWorkerTests {
     try await fixture.database.segments.complete(segment.id, text: "next")
     fixture.pass(100)
     await worker.processAll()
-    #expect(fixture.model.requests.current.last?.input.contains("番の訳です。</previous>") == true)
+    let input = try #require(fixture.model.requests.current.last?.input)
+    #expect(input.contains("<original>one</original>"))
+    #expect(input.contains("番の訳です。</translation>"))
   }
 
   @Test("欠けた番号だけをやり直す")
@@ -292,7 +294,7 @@ struct TranslationWorkerTests {
     await worker.processAll()
     let last = try #require(fixture.model.requests.current.last)
     #expect(last.input.contains("two"))
-    #expect(!last.input.contains("one"))
+    #expect(!last.input.contains(">one</segment>"))
     #expect(
       try await fixture.database.translations.all(talkID: talk.id).map(\.status) == [.done, .done])
   }

@@ -1,7 +1,7 @@
 import Domain
 import Foundation
 
-/// 原文を約1分ぶんずつ日本語に訳す。録音と文字起こしを待たせない。
+/// 原文を、発言が届くたびに日本語に訳す。録音と文字起こしを待たせない。
 public actor TranslationWorker {
   private let translations: any TranslationRepository
   private let talks: any TalkRepository
@@ -95,7 +95,7 @@ public actor TranslationWorker {
     }
   }
 
-  /// 録音中の講演がまだ1分ぶんたまっていなければ、その間に終わった講演の残りを進める。
+  /// 録音中の講演がまだたまっていなければ、その間に終わった講演の残りを進める。
   private func nextBatch(
     _ sources: [TranslationSource], now date: Date
   ) async -> [TranslationSource]? {
@@ -112,13 +112,13 @@ public actor TranslationWorker {
   private func request(
     _ batch: [TranslationSource]
   ) async throws -> [(id: Segment.ID, text: String)] {
-    let previous = try await translations.previousText(before: batch[0].segmentID) ?? ""
+    let previous = try await translations.previous(
+      before: batch[0].segmentID, limit: TranslationRules.previousCount)
     let response = try await gate.respond(
       to: .init(
         model: .haiku, instructions: Prompts.translation,
         input: Prompts.translationInput(
-          batch, previous: TranslationRules.lastSentences(previous),
-          terms: try await terms.all()),
+          batch, previous: previous, terms: try await terms.all()),
         schema: Prompts.translationSchema, timeout: TranslationRules.timeout))
     struct Response: Decodable {
       struct Item: Decodable {
