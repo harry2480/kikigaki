@@ -3,9 +3,9 @@
   import Domain
   import Foundation
 
-  /// マイクかPCの中の音を、WASAPIで取り込む。
+  /// マイク、1つのアプリの音、PCの中の音すべてのどれかを、WASAPIで取り込む。
   ///
-  /// 使っているマイクが外れたら、いつものマイクに切り替えて続ける。PCの中の音を選んだら、
+  /// 使っているマイクが外れたら、いつものマイクに切り替えて続ける。それ以外を選んだら、
   /// 手元の話し声が入らないように、音が来なくなってもマイクには切り替えない。
   public final class WindowsCapture: AudioCapture, @unchecked Sendable {
     private static let system = AudioSource(id: "system", name: "PCの音すべて", kind: .system)
@@ -16,7 +16,12 @@
 
     public init() {}
 
-    public func sources() -> [AudioSource] { Self.microphones() + [Self.system] }
+    public func sources() -> [AudioSource] {
+      let apps = Self.found(kk_apps, kind: .app).sorted {
+        $0.name.localizedStandardCompare($1.name) == .orderedAscending
+      }
+      return Self.microphones() + apps + [Self.system]
+    }
 
     public func start(source: AudioSource) async throws -> AsyncStream<CaptureEvent> {
       await stop()
@@ -37,17 +42,26 @@
     }
 
     fileprivate static func microphones() -> [AudioSource] {
-      var found: [AudioSource] = []
+      found(kk_microphones, kind: .microphone)
+    }
+
+    private typealias Found =
+      @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?, UnsafePointer<CChar>?) ->
+      Void
+
+    private static func found(
+      _ list: (Found?, UnsafeMutableRawPointer?) -> Void, kind: AudioSource.Kind
+    ) -> [AudioSource] {
+      var found: [(id: String, name: String)] = []
       withUnsafeMutablePointer(to: &found) { pointer in
-        kk_microphones(
+        list(
           { context, id, name in
             guard let context, let id, let name else { return }
-            context.assumingMemoryBound(to: [AudioSource].self).pointee.append(
-              AudioSource(
-                id: String(cString: id), name: String(cString: name), kind: .microphone))
+            context.assumingMemoryBound(to: [(id: String, name: String)].self).pointee.append(
+              (String(cString: id), String(cString: name)))
           }, pointer)
       }
-      return found
+      return found.map { AudioSource(id: $0.id, name: $0.name, kind: kind) }
     }
   }
 
@@ -74,7 +88,7 @@
       try await withCheckedThrowingContinuation { (result: CheckedContinuation<Void, any Error>) in
         let thread = Thread { [self] in
           do {
-            let device = try Self.open(source)
+            let device = try openFirst()
             result.resume()
             run(device)
           } catch {
@@ -108,10 +122,19 @@
       waiting?.resume()
     }
 
+    /// 選んだアプリがまだ動いていなければ、nilを返して動くのを待つ。
+    private func openFirst() throws -> OpaquePointer? {
+      do {
+        return try Self.open(source)
+      } catch CaptureError.sourceNotFound where source.kind == .app {
+        return nil
+      }
+    }
+
     private var shouldRun: Bool { lock.withLock { !isStopped } }
 
-    private func run(_ first: OpaquePointer) {
-      var device: OpaquePointer? = first
+    private func run(_ first: OpaquePointer?) {
+      var device = first
       defer { device.map(kk_capture_close) }
       var samples = [Float](repeating: 0, count: AudioPosition.sampleRate)
       while shouldRun {
@@ -151,7 +174,10 @@
 
     private static func open(_ source: AudioSource) throws -> OpaquePointer {
       var device: OpaquePointer?
-      let status = kk_capture_open(source.isMicrophone ? source.id : nil, &device)
+      let status =
+        source.kind == .app
+        ? kk_capture_open_app(source.id, &device)
+        : kk_capture_open(source.isMicrophone ? source.id : nil, &device)
       switch status {
       case Int32(KK_OK): break
       case Int32(KK_DENIED): throw CaptureError.permissionDenied

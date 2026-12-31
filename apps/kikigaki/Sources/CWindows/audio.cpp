@@ -4,10 +4,12 @@
 #include <initguid.h>
 // initguid.hの後に読むと、GUIDの実体も作られる
 #include <audioclient.h>
+#include <audioclientactivationparams.h>
 #include <mmdeviceapi.h>
 // 機器の名前の定義。mmdeviceapi.hの後に読む
 #include <functiondiscoverykeys_devpkey.h>
 #include <mmreg.h>
+#include <objidl.h>
 #include <ks.h>
 #include <ksmedia.h>
 
@@ -15,55 +17,17 @@
 #include <vector>
 
 #include "CWindows.h"
+#include "apps.h"
+#include "com.h"
 
 #pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "mmdevapi.lib")
 
 namespace {
 
 constexpr int sampleRate = 16000;
 /// 100ナノ秒を単位とした1秒。
 constexpr int64_t second = 10'000'000;
-
-template <class T>
-class Com {
- public:
-  Com() = default;
-  Com(const Com &) = delete;
-  Com &operator=(const Com &) = delete;
-  ~Com() { reset(); }
-  void reset() {
-    if (pointer) pointer->Release();
-    pointer = nullptr;
-  }
-  T **out() {
-    reset();
-    return &pointer;
-  }
-  void **raw() { return reinterpret_cast<void **>(out()); }
-  T *operator->() const { return pointer; }
-  T *get() const { return pointer; }
-
- private:
-  T *pointer = nullptr;
-};
-
-/// COMを使う間だけ持つ。
-class Apartment {
- public:
-  Apartment() : result(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) {}
-  ~Apartment() {
-    if (SUCCEEDED(result)) CoUninitialize();
-  }
-
- private:
-  HRESULT result;
-};
-
-HRESULT makeEnumerator(Com<IMMDeviceEnumerator> &enumerator) {
-  return CoCreateInstance(
-      __uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator),
-      enumerator.raw());
-}
 
 std::wstring identifier(IMMDevice *device) {
   LPWSTR text = nullptr;
@@ -104,6 +68,73 @@ int32_t code(HRESULT status) {
   }
 }
 
+/// アプリの音の口が開くのを待つ。Windowsが別のスレッドから呼ぶ。
+class Activation final : public IActivateAudioInterfaceCompletionHandler, public IAgileObject {
+ public:
+  explicit Activation(DWORD process) {
+    params.ActivationType = AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK;
+    params.ProcessLoopbackParams.TargetProcessId = process;
+    // 子のプロセスが鳴らす音も含める
+    params.ProcessLoopbackParams.ProcessLoopbackMode =
+        PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE;
+  }
+
+  /// `process` と、そこから起動したプロセスの音の口を開く。
+  static HRESULT open(DWORD process, Com<IAudioClient> &client) {
+    Com<Activation> activation;
+    *activation.out() = new Activation(process);
+    PROPVARIANT value = {};
+    value.vt = VT_BLOB;
+    value.blob.cbSize = sizeof(activation->params);
+    value.blob.pBlobData = reinterpret_cast<BYTE *>(&activation->params);
+    Com<IActivateAudioInterfaceAsyncOperation> operation;
+    HRESULT status = ActivateAudioInterfaceAsync(
+        VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, __uuidof(IAudioClient), &value, activation.get(),
+        operation.out());
+    if (FAILED(status)) return status;
+    if (WaitForSingleObject(activation->done, 5000) != WAIT_OBJECT_0) {
+      return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+    }
+    HRESULT result = E_FAIL;
+    Com<IUnknown> opened;
+    status = operation->GetActivateResult(&result, opened.out());
+    if (FAILED(status)) return status;
+    if (FAILED(result)) return result;
+    return opened->QueryInterface(__uuidof(IAudioClient), client.raw());
+  }
+
+  STDMETHODIMP ActivateCompleted(IActivateAudioInterfaceAsyncOperation *) override {
+    SetEvent(done);
+    return S_OK;
+  }
+
+  STDMETHODIMP QueryInterface(REFIID id, void **object) override {
+    if (id == __uuidof(IUnknown) || id == __uuidof(IActivateAudioInterfaceCompletionHandler)) {
+      *object = static_cast<IActivateAudioInterfaceCompletionHandler *>(this);
+    } else if (id == __uuidof(IAgileObject)) {
+      *object = static_cast<IAgileObject *>(this);
+    } else {
+      *object = nullptr;
+      return E_NOINTERFACE;
+    }
+    AddRef();
+    return S_OK;
+  }
+  STDMETHODIMP_(ULONG) AddRef() override { return InterlockedIncrement(&references); }
+  STDMETHODIMP_(ULONG) Release() override {
+    ULONG left = InterlockedDecrement(&references);
+    if (left == 0) delete this;
+    return left;
+  }
+
+ private:
+  ~Activation() { CloseHandle(done); }
+
+  LONG references = 1;
+  HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+  AUDIOCLIENT_ACTIVATION_PARAMS params = {};
+};
+
 }  // namespace
 
 struct kk_capture {
@@ -112,6 +143,9 @@ struct kk_capture {
   Com<IAudioClient> client;
   Com<IAudioCaptureClient> reader;
   std::wstring device;
+  /// 1つのアプリの音だけを録るときの、実行ファイル名とプロセス。
+  std::wstring app;
+  DWORD process = 0;
   int channels = 0;
   bool isLoopback = false;
   /// 次に届くはずの音の時刻。
@@ -121,6 +155,9 @@ struct kk_capture {
   std::vector<float> ready;
 
   HRESULT open(const char *id);
+  HRESULT openApp(const char *name);
+  HRESULT start(WAVEFORMATEX *format);
+  bool isReplaced();
   int32_t receive();
   void fill(int64_t until);
 };
@@ -153,6 +190,30 @@ HRESULT kk_capture::open(const char *id) {
     CoTaskMemFree(format);
     return AUDCLNT_E_UNSUPPORTED_FORMAT;
   }
+  status = start(format);
+  CoTaskMemFree(format);
+  return status;
+}
+
+HRESULT kk_capture::openApp(const char *name) {
+  isLoopback = true;
+  app = wide(name);
+  HRESULT status = makeEnumerator(enumerator);
+  if (FAILED(status)) return status;
+  process = processOfApp(enumerator.get(), app, 0);
+  if (process == 0) return E_NOTFOUND;
+  status = Activation::open(process, client);
+  if (FAILED(status)) return status;
+  // アプリの音の口は、いつもの形を答えない。こちらで決めた形に、Windowsが変えて渡す
+  WAVEFORMATEX format = {};
+  format.wFormatTag = WAVE_FORMAT_IEEE_FLOAT;
+  format.nChannels = 2;
+  format.wBitsPerSample = 32;
+  format.nBlockAlign = format.nChannels * format.wBitsPerSample / 8;
+  return start(&format);
+}
+
+HRESULT kk_capture::start(WAVEFORMATEX *format) {
   channels = format->nChannels;
   // 標本化周波数だけをWindowsに変えさせる
   format->nSamplesPerSec = sampleRate;
@@ -160,14 +221,23 @@ HRESULT kk_capture::open(const char *id) {
   DWORD flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
   if (isLoopback) flags |= AUDCLNT_STREAMFLAGS_LOOPBACK;
   // 読むのが遅れても音を落とさないよう、2秒ぶんをためさせる
-  status = client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2 * second, 0, format, nullptr);
-  CoTaskMemFree(format);
+  HRESULT status =
+      client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2 * second, 0, format, nullptr);
   if (FAILED(status)) return status;
   status = client->GetService(__uuidof(IAudioCaptureClient), reader.raw());
   if (FAILED(status)) return status;
   status = client->Start();
   expected = receivedAt = checkedAt = now();
   return status;
+}
+
+/// 録り直すべきか。いつもの出力先が変わったとき(イヤホンをつないだときなど)と、
+/// 選んだアプリが終わったか、同じアプリの別のプロセスが鳴らし始めたとき。
+bool kk_capture::isReplaced() {
+  if (!app.empty()) return processOfApp(enumerator.get(), app, process) != process;
+  Com<IMMDevice> current;
+  return FAILED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, current.out())) ||
+         identifier(current.get()) != device;
 }
 
 /// `until` までを無音で埋める。
@@ -214,14 +284,9 @@ int32_t kk_capture::receive() {
   int64_t time = now();
   if (isLoopback) {
     if (expected + second / 5 < time) fill(time - second / 10);
-    // 出力先が変わったら(イヤホンをつないだときなど)、新しい方を録り直す
     if (checkedAt + second < time) {
       checkedAt = time;
-      Com<IMMDevice> current;
-      if (FAILED(enumerator->GetDefaultAudioEndpoint(eRender, eConsole, current.out())) ||
-          identifier(current.get()) != device) {
-        return KK_LOST;
-      }
+      if (isReplaced()) return KK_LOST;
     }
   } else if (receivedAt + 3 * second < time) {
     // マイクは、静かでも音が届き続ける。届かなければ止まっている
@@ -255,15 +320,23 @@ void kk_microphones(void (*found)(void *, const char *, const char *), void *con
   }
 }
 
-int32_t kk_capture_open(const char *id, kk_capture **capture) {
-  auto *opened = new kk_capture;
-  HRESULT status = opened->open(id);
+static int32_t finish(kk_capture *opened, HRESULT status, kk_capture **capture) {
   if (FAILED(status)) {
     delete opened;
     return code(status);
   }
   *capture = opened;
   return KK_OK;
+}
+
+int32_t kk_capture_open(const char *id, kk_capture **capture) {
+  auto *opened = new kk_capture;
+  return finish(opened, opened->open(id), capture);
+}
+
+int32_t kk_capture_open_app(const char *name, kk_capture **capture) {
+  auto *opened = new kk_capture;
+  return finish(opened, opened->openApp(name), capture);
 }
 
 int32_t kk_capture_read(kk_capture *capture, float *samples, int32_t capacity) {

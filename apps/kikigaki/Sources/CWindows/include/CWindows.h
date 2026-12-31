@@ -13,11 +13,14 @@ extern "C" {
 /// マイクを1つずつ知らせる。いつも使うマイクが最初に来る。
 void kk_microphones(void (*found)(void *context, const char *id, const char *name), void *context);
 
+/// 音を扱っているアプリと、開いているZoomを1つずつ知らせる。`id` は小文字の実行ファイル名。
+void kk_apps(void (*found)(void *context, const char *id, const char *name), void *context);
+
 typedef struct kk_capture kk_capture;
 
 enum {
   KK_OK = 0,
-  /// 選んだ装置が無い。
+  /// 選んだ装置かアプリが無い。
   KK_NOT_FOUND = -1,
   /// Windowsの設定で、マイクを使うことが止められている。
   KK_DENIED = -2,
@@ -29,6 +32,9 @@ enum {
 /// 失敗すると、上の値か、Windowsのエラー番号(負の数)を返す。
 /// 開いた後の呼び出しは、すべて同じスレッドで行う。
 int32_t kk_capture_open(const char *id, kk_capture **capture);
+
+/// `kk_apps` が知らせたアプリと、そこから起動したプロセスの音だけを録る。ほかは上と同じ。
+int32_t kk_capture_open_app(const char *id, kk_capture **capture);
 
 /// 届いた音を16kHz、モノラルで受け取る。届いた数を返し、無ければ0。使えなくなったら負の数。
 int32_t kk_capture_read(kk_capture *capture, float *samples, int32_t capacity);
