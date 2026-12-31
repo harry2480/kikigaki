@@ -70,8 +70,8 @@ public protocol SegmentRepository: Sendable {
   func release(_ id: Segment.ID) async throws
   /// 「失敗」を「順番待ち」に戻す。
   func retryFailed(talkID: Talk.ID) async throws
-  /// まだ文字になっていない区間の数。
-  func countUnfinished() async throws -> Int
+  /// まだ文字になっていない区間がある講演の、進み具合。
+  func progress() async throws -> [WorkProgress]
   /// 原文を残したまま、直した文を別に保存する。`text` がnilか原文と同じなら、原文に戻す。
   ///
   /// `base` は直し始めたときの文。今の文と違えば `editedElsewhere` で失敗し、何も変えない。
@@ -176,7 +176,8 @@ public protocol TranslationRepository: Sendable {
   /// `segmentID` より前の、同じ講演の一番近い訳。
   func previousText(before segmentID: Segment.ID) async throws -> String?
   func retryFailed(talkID: Talk.ID) async throws
-  func countUnfinished() async throws -> Int
+  /// まだ訳していない文がある講演の、進み具合。
+  func progress() async throws -> [WorkProgress]
 }
 
 public protocol DigestRepository: Sendable {
@@ -208,4 +209,18 @@ public protocol PhotoRepository: Sendable {
   func delete(_ id: Photo.ID) async throws
   /// 音声の順。
   func all(sessionID: Session.ID) async throws -> [Photo]
+}
+
+extension SegmentRepository {
+  /// まだ文字になっていない区間の数。
+  public func countUnfinished() async throws -> Int {
+    try await progress().reduce(0) { $0 + $1.unfinished }
+  }
+}
+
+extension TranslationRepository {
+  /// まだ訳していない文の数。
+  public func countUnfinished() async throws -> Int {
+    try await progress().reduce(0) { $0 + $1.unfinished }
+  }
 }

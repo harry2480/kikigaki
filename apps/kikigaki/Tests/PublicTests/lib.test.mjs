@@ -27,18 +27,19 @@ import { draftLabel, isAtBottom, isDraftShown, Lines } from '../../Sources/Web/P
 import { bolds, parse } from '../../Sources/Web/Public/lib/markdown.js';
 import { isNone, items, sections } from '../../Sources/Web/Public/lib/note.js';
 import {
+	preparationProgress,
+	running,
+	talkWorks,
+	workText,
+} from '../../Sources/Web/Public/lib/progress.js';
+import {
 	noSoundMessage,
 	sourceChoices,
 	sourceHint,
 	sourceLabel,
 } from '../../Sources/Web/Public/lib/sources.js';
 import { speakerChange, speakerMessage } from '../../Sources/Web/Public/lib/speakers.js';
-import {
-	byDay,
-	deleteMessage,
-	noteProgress,
-	noteStatus,
-} from '../../Sources/Web/Public/lib/talks.js';
+import { byDay, deleteMessage, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
 
 test('時間の表し方', () => {
 	assert.equal(clock(3723.9), '01:02:03');
@@ -133,13 +134,6 @@ test('講演を日付ごとに分け、ノートの状態を言葉にする', ()
 	);
 	assert.equal(noteStatus(talk(15)).label, '録音中');
 	assert.deepEqual(noteStatus(talk(15, 'failed')), { label: '失敗', tone: 'bad' });
-
-	const made = { talkId: 1, done: 2, total: 7 };
-	const making = { ...talk(15, 'processing'), id: 1 };
-	assert.equal(noteProgress(making, { noteProgress: made }), made);
-	assert.equal(noteProgress({ ...making, id: 2 }, { noteProgress: made }), null);
-	assert.equal(noteProgress({ ...making, noteStatus: 'done' }, { noteProgress: made }), null);
-	assert.equal(noteProgress(making, {}), null);
 });
 
 test('かなを含む文だけを日本語とみなす', () => {
@@ -375,4 +369,50 @@ test('取り込む順番は、初めは名前の順にし、1つずつ動かせ�
 	assert.deepEqual(moved(items, 2, 1), ['a', 'c', 'b']);
 	assert.deepEqual(items, ['a', 'b', 'c']);
 	assert.deepEqual([10, 12_345_678, 3_210_000_000].map(fileSize), ['1KB', '12MB', '3.2GB']);
+});
+
+test('講演の終わっていない処理を、数えられるものは数で出す', () => {
+	const talk = {
+		id: 1,
+		seconds: 60,
+		speakerStatus: 'processing',
+		doubtStatus: undefined,
+		noteStatus: 'pending',
+	};
+	const live = {
+		works: [
+			{ talkId: 1, kind: 'transcription', done: 2, total: 7 },
+			{ talkId: 2, kind: 'translation', done: 1, total: 3 },
+		],
+	};
+	const works = talkWorks(talk, live);
+	assert.deepEqual(
+		works.map((work) => `${work.label} ${workText(work)}`),
+		['文字起こし 7件中2件', '話者の見分け 処理中', 'ノート作成 順番待ち'],
+	);
+	assert.equal(running(works), works[0]);
+	assert.equal(running(talkWorks({ ...talk, speakerStatus: 'done' }, { works: [] })), undefined);
+	const making = { ...talk, speakerStatus: 'done', noteStatus: 'processing' };
+	const note = { talkId: 1, kind: 'note', done: 1, total: 4 };
+	assert.equal(workText(running(talkWorks(making, { works: [note] }))), '4件中1件');
+	// 録音中は、録音の画面に待ちの数が出る
+	assert.deepEqual(talkWorks({ ...talk, seconds: undefined }, live), []);
+	assert.deepEqual(
+		talkWorks({ ...talk, speakerStatus: 'done', noteStatus: 'done' }, { works: [] }),
+		[],
+	);
+});
+
+test('音声の準備の割合は、3つの段階を通して増える', () => {
+	assert.deepEqual(preparationProgress('sending', 45), {
+		text: '音声を送っています 45%',
+		done: 45,
+		total: 300,
+	});
+	assert.deepEqual(preparationProgress('converting'), {
+		text: '音声の形式を変えています',
+		done: 100,
+		total: 300,
+	});
+	assert.equal(preparationProgress('cutting', 100).done, 300);
 });

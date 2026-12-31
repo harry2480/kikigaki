@@ -1,13 +1,6 @@
 import Domain
 import Foundation
 
-/// 作っているノートの進み具合。15分ぶんずつの本文と、最後の要約を1つずつ数える。
-public struct NoteProgress: Equatable, Sendable {
-  public let talkID: Talk.ID
-  public let done: Int
-  public let total: Int
-}
-
 /// 終わった講演のノートを、古い順に1つずつ作る。録音を待たせない。
 public actor NoteWorker {
   private let notes: any NoteRepository
@@ -23,8 +16,8 @@ public actor NoteWorker {
 
   private var retries = RetryBook<Talk.ID>()
   private var isSuspended = false
-  /// 作っていない間はnil。
-  private(set) var progress: NoteProgress?
+  /// 作っていない間はnil。15分ぶんずつの本文と、最後の要約を1つずつ数える。
+  private(set) var progress: WorkProgress?
   private let loop = WorkLoop()
 
   public init(
@@ -126,7 +119,7 @@ public actor NoteWorker {
     if !texts.isEmpty {
       let groups = NoteRules.split(spoken, from: talk.start)
       func report(_ count: Int) {
-        progress = .init(talkID: talk.id, done: count, total: groups.count + 1)
+        progress = .init(talkID: talk.id, kind: .note, done: count, total: groups.count + 1)
       }
       report(0)
       for (index, group) in groups.enumerated() {

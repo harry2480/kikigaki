@@ -44,6 +44,8 @@ export function actionButton(label, action, className = 'text') {
 export async function run(button, action) {
 	if (button.disabled) return;
 	button.disabled = true;
+	// 待っていることが分かるよう、押したボタンの下に動く線を出す
+	button.setAttribute('aria-busy', 'true');
 	showError('', button);
 	try {
 		await action();
@@ -51,6 +53,7 @@ export async function run(button, action) {
 		showError(error instanceof Error ? error.message : '処理に失敗しました', button);
 	} finally {
 		button.disabled = false;
+		button.removeAttribute('aria-busy');
 	}
 }
 

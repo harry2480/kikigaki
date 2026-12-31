@@ -105,7 +105,10 @@ public protocol AudioImporter: Sendable {
   /// - Parameters:
   ///   - firstEndedAt: 初めのファイルの音の、最後の時刻。
   ///   - now: 音声の終わりは、これより後にしない。
-  func adopt(_ uploads: [URL], firstEndedAt: Date, now: Date) throws -> StoredAudioFile
+  ///   - onProgress: 変え終えた割合(0から1)。長さが分からない間はnil。
+  func adopt(
+    _ uploads: [URL], firstEndedAt: Date, now: Date, onProgress: (Double?) -> Void
+  ) throws -> StoredAudioFile
 }
 
 /// 声があるかを調べる。1つの録音の間、順番に音を渡す。

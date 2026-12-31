@@ -12,6 +12,8 @@ import {
 	textField,
 } from '../dom.js';
 import { byName, fileSize, moved, talkName } from '../lib/imports.js';
+import { preparationProgress } from '../lib/progress.js';
+import { progressBar } from '../progress-view.js';
 
 /**
  * 取り込む1つのファイル。
@@ -22,6 +24,48 @@ import { byName, fileSize, moved, talkName } from '../lib/imports.js';
 
 /** 開いているシートに、ファイルを足す。 @type {((files: File[]) => void) | null} */
 let addToOpen = null;
+
+/** 開いているシートに、音声の準備の進み具合を出す。 @type {((preparation: import("../api.js").Preparation) => void) | null} */
+let showInSheet = null;
+
+/** 届いた進み具合を、待っているシートに渡す。 @param {import("../api.js").Preparation | undefined} preparation */
+export function onPreparation(preparation) {
+	if (preparation) showInSheet?.(preparation);
+}
+
+/** 音声の準備を待っているシートがあるか。 */
+export const isPreparingInSheet = () => showInSheet !== null;
+
+/** シートの中の棒。待っている間だけ出す。 */
+function preparationBar() {
+	const bar = progressBar('音声の準備の進み具合');
+	bar.node.hidden = true;
+	/** @param {"sending" | "converting" | "cutting"} step @param {number} [percent] */
+	const show = (step, percent) => {
+		const { text, done, total } = preparationProgress(step, percent);
+		bar.show(text, done, total);
+	};
+	return {
+		node: bar.node,
+		/** @param {number} percent 送った割合 */
+		sent: (percent) => {
+			if (percent < 100) show('sending', percent);
+			else show('converting');
+		},
+		/** @template T @param {"sending" | "cutting"} first @param {() => Promise<T>} action */
+		async during(first, action) {
+			show(first, 0);
+			bar.node.hidden = false;
+			showInSheet = ({ step, percent }) => show(step, percent);
+			try {
+				return await action();
+			} finally {
+				showInSheet = null;
+				bar.node.hidden = true;
+			}
+		},
+	};
+}
 
 /**
  * 画面のどこに落とした音声ファイルでも受け取る。落とし損ねて、画面がそのファイルに切り替わるのも防ぐ。
@@ -113,6 +157,7 @@ export function openImport(state, first = []) {
 		add([...(input.files ?? [])]);
 		input.value = '';
 	});
+	const bar = preparationBar();
 	const choose = actionButton('ファイルを選ぶ', async () => input.click(), 'pill');
 	const submit = submitButton('取り込む', 'main');
 	const close = closeButton('戻る');
@@ -273,9 +318,12 @@ export function openImport(state, first = []) {
 		for (const item of group) item.state = 'sending';
 		draw();
 		try {
-			await api.importAudio(
-				group.map(({ file }) => file),
-				{ name: joinedName.value.trim(), language },
+			await bar.during('sending', () =>
+				api.importAudio(
+					group.map(({ file }) => file),
+					{ name: joinedName.value.trim(), language },
+					bar.sent,
+				),
 			);
 			for (const item of group) item.state = 'done';
 		} catch (error) {
@@ -308,7 +356,9 @@ export function openImport(state, first = []) {
 				item.state = 'sending';
 				draw();
 				try {
-					await api.importAudio([item.file], { name: item.name.value.trim(), language });
+					await bar.during('sending', () =>
+						api.importAudio([item.file], { name: item.name.value.trim(), language }, bar.sent),
+					);
 					item.state = 'done';
 				} catch (error) {
 					item.state = 'failed';
@@ -362,6 +412,7 @@ export function openImport(state, first = []) {
 			joinedField,
 			list,
 			selectField('言語（すべてに使う）', 'language', state.languages, 'auto'),
+			bar.node,
 			sheetActions(submit, close, stop),
 		),
 	);
@@ -384,6 +435,7 @@ function keepOpen(event) {
  * @param {import("../api.js").Talk} talk @param {import("../api.js").State} state
  */
 export function openReprocess(talk, state) {
+	const bar = preparationBar();
 	const dialog = openSheet(
 		'文字起こしし直す',
 		{},
@@ -394,11 +446,12 @@ export function openReprocess(talk, state) {
 		),
 		actionForm(
 			async ({ language }) => {
-				const created = await api.reprocess(talk.id, language);
+				const created = await bar.during('cutting', () => api.reprocess(talk.id, language));
 				dialog.close();
 				location.hash = `#/talks/${created.id}`;
 			},
 			selectField('言語', 'language', state.languages, talk.language),
+			bar.node,
 			sheetActions(submitButton('文字起こしし直す', 'main'), closeButton('戻る')),
 		),
 	);

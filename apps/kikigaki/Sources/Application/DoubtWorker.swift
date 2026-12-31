@@ -16,6 +16,8 @@ public actor DoubtWorker {
   /// 途中まで調べた講演の、渡した文章と返事。やり直すときに、同じ文章をもう一度送らない。
   private var answered: [Talk.ID: [String: [DoubtRules.Found]]] = [:]
   private var isSuspended = false
+  /// 探していない間はnil。15分ぶんずつを1つずつ数える。
+  private(set) var progress: WorkProgress?
   private let loop = WorkLoop()
 
   public init(
@@ -62,7 +64,10 @@ public actor DoubtWorker {
     else { return false }
     onChange(talk.id, [])
     var changed: Set<Segment.ID> = []
-    defer { onChange(talk.id, changed) }
+    defer {
+      progress = nil
+      onChange(talk.id, changed)
+    }
     do {
       let found = try await find(in: talk)
       // 探している間に直された文には、印を付けない
@@ -90,7 +95,9 @@ public actor DoubtWorker {
       .filter { $0.currentText?.isEmpty == false }
     let terms = try await terms.all()
     var found: [DoubtRules.Found] = []
-    for group in NoteRules.split(spoken, from: talk.start) {
+    let groups = NoteRules.split(spoken, from: talk.start)
+    for (index, group) in groups.enumerated() {
+      progress = .init(talkID: talk.id, kind: .doubts, done: index, total: groups.count)
       let input = Prompts.doubtsInput(group, title: talk.name, terms: terms, found: found)
       if let known = answered[talk.id]?[input] {
         found += known

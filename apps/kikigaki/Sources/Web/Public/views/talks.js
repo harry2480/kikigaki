@@ -11,10 +11,12 @@ import {
 	wide,
 } from '../dom.js';
 import { dateTime, duration, time } from '../lib/format.js';
-import { byDay, noteProgress, noteStatus } from '../lib/talks.js';
+import { preparationProgress, running, talkWorks, workText } from '../lib/progress.js';
+import { byDay, noteStatus } from '../lib/talks.js';
 import { markdown } from '../markdown-view.js';
+import { loadFailed, loading, progressBar } from '../progress-view.js';
 import { openDelete } from './delete.js';
-import { openImport } from './import.js';
+import { isPreparingInSheet, openImport } from './import.js';
 import { openRename } from './rename.js';
 import { talkView } from './talk.js';
 
@@ -26,7 +28,10 @@ import { talkView } from './talk.js';
  * @returns {import("../main.js").View}
  */
 export function talksView(state, picked) {
-	const list = element('div');
+	const list = element('div', {}, loading('講演の一覧を読み込んでいます'));
+	const preparation = progressBar('音声の準備の進み具合');
+	/** 行ごとの、状態を今に合わせる関数。 @type {(() => void)[]} */
+	let refreshRows = [];
 	const digests = element('section', { className: 'digests' });
 	const side = element('section', { className: 'talk-pane', 'aria-label': '選んだ講演' });
 	/** @type {Talk[]} */
@@ -41,12 +46,22 @@ export function talksView(state, picked) {
 	const opened = new Set();
 	let isClosed = false;
 
-	/** 一覧に出すノートの状態。作っている間は、進み具合も添える。 @param {Talk} talk */
-	function statusText(talk) {
-		const { label } = noteStatus(talk);
-		if (talk.noteStatus === undefined || label.startsWith('ノート')) return label;
-		const made = noteProgress(talk, state.live);
-		return `ノート${label}${made ? ` ${made.done}/${made.total}` : ''}`;
+	/** ノートの状態。動いている処理があれば、代わりにその進み具合を出す。 @param {Talk} talk */
+	function rowStatus(talk) {
+		const work = running(talkWorks(talk, state.live));
+		const { label, tone } = noteStatus(talk);
+		if (work) return { text: `${work.label} ${workText(work)}`, tone: 'warn', work };
+		const isWhole = talk.noteStatus === undefined || label.startsWith('ノート');
+		return { text: isWhole ? label : `ノート${label}`, tone };
+	}
+
+	/** ほかの画面や端末で始めた、取り込みの準備。シートに出ている間は、重ねて出さない。 */
+	function showPreparation() {
+		const current = state.live.preparation;
+		preparation.node.hidden = !current || isPreparingInSheet();
+		if (!current) return;
+		const { text, done, total } = preparationProgress(current.step, current.percent);
+		preparation.show(text, done, total);
 	}
 
 	/** @param {Talk} talk */
@@ -59,7 +74,23 @@ export function talksView(state, picked) {
 
 	/** @param {Talk} talk */
 	function row(talk) {
-		const status = noteStatus(talk);
+		const statuses = ['wide-only', ''].map((name) => ({ name, node: element('span') }));
+		const bar = element('progress', { 'aria-label': '処理の進み具合' });
+		const refresh = () => {
+			const { text, tone, work } = rowStatus(talk);
+			for (const { name, node } of statuses) {
+				node.className = `status ${name} ${tone}`;
+				if (node.textContent !== text) node.textContent = text;
+			}
+			bar.hidden = !work;
+			if (work?.total === undefined) bar.removeAttribute('value');
+			else {
+				bar.max = work.total;
+				bar.value = work.done ?? 0;
+			}
+		};
+		refresh();
+		refreshRows.push(refresh);
 		const link = element(
 			'a',
 			{ href: `#/talks/${talk.id}` },
@@ -70,7 +101,8 @@ export function talksView(state, picked) {
 				`${time(talk.startedAt)} ・ ${duration(talk.seconds)} ・ ${talk.languageLabel}`,
 				element('span', { className: 'narrow' }, '　開く ›'),
 			),
-			element('span', { className: `status wide-only ${status.tone}` }, statusText(talk)),
+			statuses[0].node,
+			bar,
 		);
 		return element(
 			'li',
@@ -79,7 +111,7 @@ export function talksView(state, picked) {
 			element(
 				'div',
 				{ className: 'row-actions' },
-				element('span', { className: `status ${status.tone}` }, status.label),
+				statuses[1].node,
 				element(
 					'span',
 					{},
@@ -92,6 +124,7 @@ export function talksView(state, picked) {
 
 	function showList() {
 		remove.hidden = !talks.some((talk) => talk.seconds !== undefined);
+		refreshRows = [];
 		list.replaceChildren(
 			...byDay(talks).map((group) =>
 				element(
@@ -197,7 +230,9 @@ export function talksView(state, picked) {
 						),
 					),
 					digest.body === undefined
-						? element('p', { className: 'muted' }, 'まだできていません')
+						? digest.status === 'failed'
+							? element('p', { className: 'muted' }, 'まとめを作れませんでした')
+							: loading('まとめを作っています。できるとここに出ます')
 						: markdown(digest.body),
 				);
 				details.addEventListener('toggle', () => {
@@ -240,7 +275,17 @@ export function talksView(state, picked) {
 
 	const reload = () =>
 		load().catch((error) => {
-			if (!isClosed) showError(error.message);
+			if (isClosed) return;
+			showError(error.message);
+			// 前の一覧があれば、そのまま残す
+			if (!list.querySelector('.loading')) return;
+			list.replaceChildren(
+				loadFailed(async () => {
+					showError('');
+					list.replaceChildren(loading('講演の一覧を読み込んでいます'));
+					await reload();
+				}),
+			);
 		});
 	/** 出ている一覧だけを、要るときに読み込む。 */
 	function loadList() {
@@ -268,6 +313,7 @@ export function talksView(state, picked) {
 					actionButton('音声ファイルを取り込む', async () => openImport(state)),
 					remove,
 				),
+				preparation.node,
 				list,
 				digests,
 			),
@@ -283,16 +329,14 @@ export function talksView(state, picked) {
 	wide.addEventListener('change', onWidth);
 	showDetail();
 	loadList();
+	showPreparation();
 
 	return {
 		node,
 		live: (live) => {
 			detail?.view.live?.(live);
-			for (const talk of talks) {
-				const status = list.querySelector(`a[href="#/talks/${talk.id}"] .status`);
-				const text = statusText(talk);
-				if (status && status.textContent !== text) status.textContent = text;
-			}
+			for (const refresh of refreshRows) refresh();
+			showPreparation();
 		},
 		select: (id) => {
 			picked = id;

@@ -72,17 +72,18 @@ extension KikigakiService {
   {
     try await checkCanPrepare()
     isPreparing = true
-    defer { isPreparing = false }
-    let parts = parts
+    defer { finishPreparing() }
+    let (parts, board) = (parts, board)
     let talk = try await Task.detached(priority: .utility) {
       let file = try parts.importer.adopt(
-        uploads, firstEndedAt: firstEndedAt, now: parts.now())
+        uploads, firstEndedAt: firstEndedAt, now: parts.now()
+      ) { board.preparation = .init(step: .converting, fraction: $0) }
       let startedAt = file.modifiedAt.addingTimeInterval(-file.length.seconds)
       // ここから後で落ちても、次の起動で録音と同じように直せる
       let session = try await parts.sessions.create(
         startedAt: startedAt, microphone: "取り込み", audioFile: file.name)
       let ranges = try await Self.cut(
-        file.name, from: .zero, to: file.length, parts)
+        file.name, from: .zero, to: file.length, parts, board)
       let talk = try await parts.talks.add(
         sessionID: session.id, name: info.name, language: info.language,
         start: .zero, end: file.length, startedAt: startedAt,
@@ -101,7 +102,7 @@ extension KikigakiService {
   public func reprocess(_ id: Talk.ID, language: SpeechLanguage) async throws -> Talk {
     try await checkCanPrepare()
     isPreparing = true
-    defer { isPreparing = false }
+    defer { finishPreparing() }
     guard let talk = try await parts.talks.find(id),
       let session = try await parts.sessions.find(talk.sessionID)
     else { throw RepositoryError.notFound }
@@ -109,9 +110,9 @@ extension KikigakiService {
     let timeline = RecordingTimeline(
       talk: talk, segments: try await parts.segments.all(talkID: id),
       pauses: try await parts.pauses.all(sessionID: session.id))
-    let parts = parts
+    let (parts, board) = (parts, board)
     let created = try await Task.detached(priority: .utility) {
-      let ranges = try await Self.cut(session.audioFile, from: talk.start, to: end, parts)
+      let ranges = try await Self.cut(session.audioFile, from: talk.start, to: end, parts, board)
       return try await parts.talks.add(
         sessionID: session.id, name: "\(talk.displayName) (再処理)", language: language,
         start: talk.start, end: end, startedAt: talk.startedAt,
@@ -123,13 +124,21 @@ extension KikigakiService {
   }
 
   private static func cut(
-    _ file: String, from start: AudioPosition, to end: AudioPosition, _ parts: Dependencies
+    _ file: String, from start: AudioPosition, to end: AudioPosition, _ parts: Dependencies,
+    _ board: ActivityBoard
   ) async throws -> [AudioRange] {
     var ranges: [AudioRange] = []
+    board.preparation = .init(step: .cutting, fraction: 0)
     try await SpeechCutter.cutFile(
-      file, from: start, to: end, in: parts.audio, detector: try? await parts.makeDetector()
-    ) { ranges.append($0) }
+      file, from: start, to: end, in: parts.audio, detector: try? await parts.makeDetector(),
+      onProgress: { board.preparation = .init(step: .cutting, fraction: $0) },
+      { ranges.append($0) })
     return ranges
+  }
+
+  private func finishPreparing() {
+    isPreparing = false
+    board.preparation = nil
   }
 
   private func checkCanPrepare() async throws {

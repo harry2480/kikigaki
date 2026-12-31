@@ -10,6 +10,7 @@ import {
 	replacePhrase,
 } from '../lib/doubts.js';
 import { edited, textBefore } from '../line-editor.js';
+import { loading } from '../progress-view.js';
 
 /** @typedef {import("../lib/doubts.js").Place} Place */
 
@@ -96,7 +97,7 @@ export class Review {
 			case '':
 				return [];
 			case 'finding':
-				return [text('怪しい所を探しています', '終わると、直す候補がここに出ます')];
+				return [loading('怪しい所を探しています。終わると、直す候補がここに出ます')];
 			case 'failed':
 				return [
 					text('怪しい所を探せませんでした', '文字起こしはそのまま残っています'),

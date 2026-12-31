@@ -10,10 +10,17 @@ struct LiveResponse: Encodable, Equatable {
     let message: String
   }
 
-  struct Progress: Encodable, Equatable {
+  struct Work: Encodable, Equatable {
     let talkId: Int64
+    let kind: WorkProgress.Kind
     let done: Int
     let total: Int
+  }
+
+  struct Preparation: Encodable, Equatable {
+    let step: PreparationProgress.Step
+    /// 分からなければnil。
+    let percent: Int?
   }
 
   /// 話している途中の、書きかけの文。
@@ -39,8 +46,9 @@ struct LiveResponse: Encodable, Equatable {
   let unfinishedSegments: Int
   let unfinishedTranslations: Int
   let unfinishedNotes: Int
-  /// 作っているノートの進み具合。作っていなければnil。
-  let noteProgress: Progress?
+  let works: [Work]
+  /// 取り込みや文字起こしのし直しの準備。していなければnil。
+  let preparation: Preparation?
   let isSuspended: Bool
 
   init(_ live: LiveState) {
@@ -61,8 +69,11 @@ struct LiveResponse: Encodable, Equatable {
     unfinishedSegments = live.unfinishedSegments
     unfinishedTranslations = live.unfinishedTranslations
     unfinishedNotes = live.unfinishedNotes
-    noteProgress = live.noteProgress.map {
-      .init(talkId: $0.talkID, done: $0.done, total: $0.total)
+    works = live.works.map {
+      .init(talkId: $0.talkID, kind: $0.kind, done: $0.done, total: $0.total)
+    }
+    preparation = live.preparation.map {
+      .init(step: $0.step, percent: $0.fraction.map { Int(min(1, max(0, $0)) * 100) })
     }
     isSuspended = live.isSuspended
   }

@@ -165,7 +165,8 @@ struct SpeechCutter {
   /// 保存済みの音声を区切る。区切るたびに渡す。
   static func cutFile(
     _ name: String, from start: AudioPosition, to end: AudioPosition, in store: any AudioFileStore,
-    detector: (any SpeechDetector)?, _ receive: (AudioRange) async throws -> Void
+    detector: (any SpeechDetector)?, onProgress: (Double) -> Void = { _ in },
+    _ receive: (AudioRange) async throws -> Void
   ) async throws {
     var cutter = SpeechCutter(detector: detector)
     var position = start
@@ -175,6 +176,7 @@ struct SpeechCutter {
       let samples = try store.read(name, range: range)
       for cut in await cutter.add(samples, at: position).ranges { try await receive(cut) }
       position = next
+      onProgress((position.seconds - start.seconds) / (end.seconds - start.seconds))
     }
     if let cut = cutter.finish(at: end) { try await receive(cut) }
   }

@@ -3,10 +3,12 @@ import { actionButton, confirmSheet, element, run, showError } from '../dom.js';
 import { takenAt } from '../lib/exif.js';
 import { audioFileName, dateTime, duration } from '../lib/format.js';
 import { isMostlyForeign } from '../lib/japanese.js';
+import { talkWorks, workText } from '../lib/progress.js';
 import { speakerMessage } from '../lib/speakers.js';
-import { noteMessage, noteProgress } from '../lib/talks.js';
+import { noteMessage } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
 import { noteView } from '../note-view.js';
+import { loadFailed, loading, progressBar } from '../progress-view.js';
 import { Toast } from '../toast.js';
 import { confirmDelete } from './delete.js';
 import { openReprocess } from './import.js';
@@ -32,9 +34,15 @@ export function talkView(state, id, onDeleted) {
 	const title = element('h1');
 	const facts = element('p', { className: 'hint' });
 	const note = element('section', { className: 'talk-note', 'aria-label': '講演ノート' });
-	const bar = element('progress', { 'aria-label': 'ノート作成の進み具合' });
-	const barLabel = element('span');
-	const progress = element('div', { className: 'note-progress' }, bar, barLabel);
+	/** 初めの読み込みが終わるまで、中身の代わりに出す。 */
+	const waiting = element('div', {}, loading('講演を読み込んでいます'));
+	const works = element('ul', {
+		className: 'works',
+		'aria-label': 'この講演の処理の進み具合',
+		hidden: true,
+	});
+	/** 処理の名前ごとの棒。 @type {Map<string, ReturnType<typeof progressBar>>} */
+	const bars = new Map();
 	const questions = questionsView(id);
 	const player = element('audio', { controls: true, preload: 'none', hidden: true });
 	const actions = element('div', { className: 'talk-actions' });
@@ -62,7 +70,7 @@ export function talkView(state, id, onDeleted) {
 		button.addEventListener('click', () => pick(tab.id));
 		return button;
 	});
-	const node = element('div', { className: 'talk' });
+	const node = element('div', { className: 'talk unread' });
 	/** @param {string} tab */
 	function pick(tab) {
 		node.dataset.tab = tab;
@@ -321,13 +329,22 @@ export function talkView(state, id, onDeleted) {
 			);
 	}
 
+	/** 終わっていない処理を、どのタブからも見える所に出す。 */
 	function showProgress() {
-		const made = detail && noteProgress(detail.talk, state.live);
-		progress.hidden = !made;
-		if (!made) return;
-		bar.max = made.total;
-		bar.value = made.done;
-		barLabel.textContent = `${made.total}個中${made.done}個できました`;
+		const current = detail ? talkWorks(detail.talk, state.live) : [];
+		works.hidden = current.length === 0;
+		const nodes = current.map((work) => {
+			const bar = bars.get(work.label) ?? progressBar(`${work.label}の進み具合`);
+			bars.set(work.label, bar);
+			bar.node.classList.toggle('waiting', work.isWaiting);
+			bar.show(`${work.label} ${workText(work)}`, work.done, work.total);
+			return bar.node;
+		});
+		// 同じ並びなら入れ直さず、動いている棒を途切れさせない
+		if (nodes.some((bar, index) => works.children[index]?.firstChild !== bar)) {
+			works.replaceChildren(...nodes.map((bar) => element('li', {}, bar)));
+		}
+		while (works.children.length > nodes.length) works.lastElementChild?.remove();
 	}
 
 	function showNote() {
@@ -346,7 +363,7 @@ export function talkView(state, id, onDeleted) {
 				: []),
 			...(detail.note && isDone
 				? []
-				: [element('p', { className: 'muted' }, noteMessage(detail.talk)), progress]),
+				: [element('p', { className: 'muted' }, noteMessage(detail.talk))]),
 			...(detail.note
 				? [
 						...(isDone ? [] : [element('p', { className: 'muted' }, '前に作ったノート:')]),
@@ -360,6 +377,8 @@ export function talkView(state, id, onDeleted) {
 		const latest = await api.talk(id);
 		if (isClosed) return;
 		detail = latest;
+		waiting.remove();
+		node.classList.remove('unread');
 		showTalk();
 		showNote();
 		showLines();
@@ -367,7 +386,17 @@ export function talkView(state, id, onDeleted) {
 
 	const reload = () =>
 		load().catch((error) => {
-			if (!isClosed) showError(error.message);
+			if (isClosed) return;
+			showError(error.message);
+			if (detail) return;
+			waiting.replaceChildren(
+				loadFailed(async () => {
+					showError('');
+					waiting.replaceChildren(loading('講演を読み込んでいます'));
+					await Promise.all([reload(), questions.reload()]);
+					showTalk();
+				}),
+			);
 		});
 
 	node.append(
@@ -381,6 +410,8 @@ export function talkView(state, id, onDeleted) {
 				element('div', {}, element('a', { href: '#/talks' }, '講演の一覧へ戻る'), title, facts),
 				actions,
 			),
+			waiting,
+			works,
 			element('div', { className: 'tabs' }, ...tabs),
 			review.node,
 			element(
