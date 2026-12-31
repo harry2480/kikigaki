@@ -19,10 +19,12 @@
     #expect((result.max() ?? 0) > 15_000)
   }
 
-  @Test("マイクの一覧を読める(無くても失敗しない)")
-  func listsMicrophones() {
-    let microphones = EngineCapture().microphones()
+  @Test("録音元の一覧を読める(マイクが無くても失敗しない)")
+  func listsSources() {
+    #expect(MacCapture().sources().contains { $0.kind == .system })
+    #expect(Set(MacCapture().sources().map(\.id)).count == MacCapture().sources().count)
+    print("見つかった録音元: \(MacCapture().sources().map(\.name))")
+    let microphones = EngineCapture().sources()
     #expect(Set(microphones.map(\.id)).count == microphones.count)
-    print("見つかったマイク: \(microphones.map(\.name))")
   }
 #endif

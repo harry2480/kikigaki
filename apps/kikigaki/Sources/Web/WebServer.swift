@@ -67,16 +67,16 @@ public struct WebServer: Sendable {
       return try json(
         StateResponse(
           cursor: cursor, live: LiveResponse(await service.live()),
-          microphones: await service.microphones(),
+          sources: await service.sources(),
           languages: SpeechLanguage.allCases.map { .init(id: $0, label: $0.label) },
           checks: await service.preflightItems().map(StateResponse.Check.init),
           isOwnerRegistered: service.owner != nil, isLocal: context.isLocal))
     }
     router.post("/api/check") { [service] request, context in
-      struct Body: Decodable { let microphone: String }
+      struct Body: Decodable { let source: String }
       struct Level: Encodable { let level: Int }
       let body = try await request.decode(as: Body.self, context: context)
-      return try json(Level(level: Int(try await service.microphoneLevel(body.microphone))))
+      return try json(Level(level: Int(try await service.sourceLevel(body.source))))
     }
     router.post("/api/owner") { [service] _, context in
       // 外からは、登録された本人でも登録を変えられない
@@ -119,11 +119,11 @@ public struct WebServer: Sendable {
       struct Body: Decodable {
         let name: String
         let language: SpeechLanguage
-        let microphone: String
+        let source: String
       }
       let body = try await request.decode(as: Body.self, context: context)
       try await service.start(
-        TalkBody(name: body.name, language: body.language).info(), microphoneID: body.microphone)
+        TalkBody(name: body.name, language: body.language).info(), sourceID: body.source)
       return try await live()
     }
     record.post("pause") { [service] _, _ in

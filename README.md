@@ -20,8 +20,8 @@
 
 | 役割 | 使うもの |
 |---|---|
-| アプリ | Swift 6、macOS 14以降 |
-| 録音 | AVAudioEngine |
+| アプリ | Swift 6、macOS 14.2以降 |
+| 録音 | AVAudioEngine（マイク）、Core Audioのtap（Macの中の音） |
 | 文字起こし | transcribe.cpp + Cohere Transcribe 2（予備: FluidAudio） |
 | 話者の識別 | FluidAudio（pyannote community-1） |
 | 翻訳とノート | Claude Codeの `claude -p` |

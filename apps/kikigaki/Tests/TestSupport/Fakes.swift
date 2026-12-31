@@ -19,23 +19,28 @@ public final class Locked<Value: Sendable>: @unchecked Sendable {
 }
 
 public final class FakeCapture: AudioCapture {
-  public static let builtIn = Microphone(id: "builtin", name: "内蔵マイク", isBuiltIn: true)
-  public static let external = Microphone(id: "usb", name: "外付けマイク", isBuiltIn: false)
+  public static let builtIn = AudioSource(
+    id: "builtin", name: "内蔵マイク", kind: .builtInMicrophone)
+  public static let external = AudioSource(id: "usb", name: "外付けマイク", kind: .microphone)
+  public static let app = AudioSource(id: "app:meeting", name: "会議アプリ", kind: .app)
+  public static let system = AudioSource(id: "system", name: "Macの音すべて", kind: .system)
 
   private let continuation = Locked<AsyncStream<CaptureEvent>.Continuation?>(nil)
   public let startCount = Locked(0)
+  public let source = Locked<AudioSource?>(nil)
   public let stopCount = Locked(0)
   public let error = Locked<CaptureError?>(nil)
 
   public init() {}
 
-  public func microphones() -> [Microphone] { [Self.builtIn, Self.external] }
+  public func sources() -> [AudioSource] { [Self.builtIn, Self.external, Self.app, Self.system] }
 
-  public func start(microphone: Microphone) async throws -> AsyncStream<CaptureEvent> {
+  public func start(source: AudioSource) async throws -> AsyncStream<CaptureEvent> {
     if let error = error.current { throw error }
     let (stream, continuation) = AsyncStream<CaptureEvent>.makeStream()
     self.continuation.withLock { $0 = continuation }
     startCount.withLock { $0 += 1 }
+    self.source.withLock { $0 = source }
     return stream
   }
 

@@ -3,7 +3,7 @@ import Foundation
 
 public enum ServiceError: Error, Equatable {
   case notEnoughSpace
-  case microphoneNotFound
+  case sourceNotFound
   case invalid(String)
   case tailscaleUserUnknown
   /// 録音中か、ほかの準備の途中。
@@ -148,7 +148,7 @@ public actor KikigakiService {
   let recorder: Recorder
   private let ledger: RecordLedger
   private let pipeline: SegmentPipeline
-  private let monitor: MicrophoneMonitor
+  private let monitor: SourceMonitor
   private let gate: LanguageModelGate
   let transcription: TranscriptionWorker
   private let speaker: SpeakerWorker
@@ -251,7 +251,7 @@ public actor KikigakiService {
     recorder = Recorder(
       capture: parts.capture, store: parts.audio, sleepPreventer: parts.sleepPreventer,
       now: parts.now)
-    monitor = MicrophoneMonitor(capture: parts.monitorCapture)
+    monitor = SourceMonitor(capture: parts.monitorCapture)
     preflight = Preflight(device: parts.device, external: parts.external, now: parts.now)
   }
 
@@ -329,15 +329,15 @@ public actor KikigakiService {
 
   public func recordingState() async -> RecordingState { await recorder.snapshot().state }
 
-  public func microphones() -> [Microphone] { parts.capture.microphones() }
+  public func sources() -> [AudioSource] { parts.capture.sources() }
 
   public func preflightItems() async -> [PreflightItem] { await preflight.items() }
 
-  /// 録音の前に、選んだマイクの音量を見る。録音中は、録音している音の大きさを返す。
-  public func microphoneLevel(_ id: Microphone.ID) async throws -> Double {
+  /// 録音の前に、選んだ所の音量を見る。録音中は、録音している音の大きさを返す。
+  public func sourceLevel(_ id: AudioSource.ID) async throws -> Double {
     let snapshot = await recorder.snapshot()
     guard snapshot.state == .stopped else { return snapshot.level }
-    return try await monitor.check(try microphone(id))
+    return try await monitor.check(try source(id))
   }
 
   public func live() async -> LiveState {
@@ -359,14 +359,19 @@ public actor KikigakiService {
 
     if snapshot.state != .stopped {
       if snapshot.isFileFailing { warn("file", "音声をファイルに書けません。空き容量を確かめてください") }
-      if snapshot.isMicrophoneUnavailable {
-        warn("microphone", "使えるマイクがありません。つなぐと録音に戻ります")
+      let source = snapshot.source
+      if snapshot.isSourceUnavailable {
+        warn(
+          "source",
+          source?.isMicrophone == false
+            ? "「\(source?.name ?? "")」の音を待っています。鳴り始めると録音に戻ります"
+            : "使えるマイクがありません。つなぐと録音に戻ります")
       } else if let heardAt = snapshot.heardAt,
         parts.now().timeIntervalSince(heardAt) >= Self.noSoundSeconds
       {
-        warn("noSound", "マイクから音が届かず、録音できていません。停止して、始め直してください")
-      } else if snapshot.isMicrophoneSwitched {
-        warn("switched", "マイクが外れたため「\(snapshot.microphone?.name ?? "")」に切り替えました")
+        warn("noSound", "「\(source?.name ?? "")」から音が届かず、録音できていません。停止して、始め直してください")
+      } else if snapshot.isSourceSwitched {
+        warn("switched", "マイクが外れたため「\(source?.name ?? "")」に切り替えました")
       }
       if await pipeline.isSilenceWarning { warn("silence", "1分以上、声が入っていません") }
       warnings += currentDeviceWarnings()
@@ -405,16 +410,16 @@ public actor KikigakiService {
 
   // MARK: 録音の操作
 
-  public func start(_ talk: TalkInfo, microphoneID: Microphone.ID) async throws {
+  public func start(_ talk: TalkInfo, sourceID: AudioSource.ID) async throws {
     let state = await recorder.snapshot().state
     guard state == .stopped else { throw RecorderError.notAllowed(.start, state) }
     guard let bytes = try? parts.device.freeBytes(), DeviceRules.canStart(freeBytes: bytes) else {
       throw ServiceError.notEnoughSpace
     }
-    let microphone = try microphone(microphoneID)
+    let source = try source(sourceID)
     await monitor.stop()
     deviceCheckedAt = .distantPast
-    try await recorder.start(talk: talk, microphone: microphone)
+    try await recorder.start(talk: talk, source: source)
     parts.log.record("録音を開始")
   }
 
@@ -447,11 +452,11 @@ public actor KikigakiService {
     await question.setSuspended(suspended)
   }
 
-  private func microphone(_ id: Microphone.ID) throws -> Microphone {
-    guard let microphone = parts.capture.microphones().first(where: { $0.id == id }) else {
-      throw ServiceError.microphoneNotFound
+  private func source(_ id: AudioSource.ID) throws -> AudioSource {
+    guard let source = parts.capture.sources().first(where: { $0.id == id }) else {
+      throw ServiceError.sourceNotFound
     }
-    return microphone
+    return source
   }
 
   // MARK: 講演

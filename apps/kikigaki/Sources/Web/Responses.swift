@@ -21,7 +21,7 @@ struct LiveResponse: Encodable, Equatable {
   let talkId: Int64?
   let talkName: String
   let language: SpeechLanguage?
-  let microphone: String?
+  let source: String?
   /// 保存した音の長さ(秒)。
   let seconds: Int
   /// 音の大きさ(dBFS)。
@@ -42,7 +42,7 @@ struct LiveResponse: Encodable, Equatable {
     talkId = live.talkID
     talkName = isStopped ? "" : recorder.talk?.name ?? ""
     language = isStopped ? nil : recorder.talk?.language
-    microphone = isStopped ? nil : recorder.microphone?.name
+    source = isStopped ? nil : recorder.source?.name
     seconds = isStopped ? 0 : Int(recorder.length.seconds)
     level = Int(recorder.level.rounded())
     warnings = live.warnings.map { .init(id: $0.id, message: $0.message) }
@@ -79,7 +79,7 @@ struct StateResponse: Encodable {
 
   let cursor: String
   let live: LiveResponse
-  let microphones: [Microphone]
+  let sources: [AudioSource]
   let languages: [Language]
   let checks: [Check]
   let isOwnerRegistered: Bool

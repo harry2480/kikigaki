@@ -50,7 +50,7 @@ struct RecordingFixture {
 
   func start(_ name: String = "講演") async throws {
     try await recorder.start(
-      talk: .init(name: name, language: .english), microphone: FakeCapture.builtIn)
+      talk: .init(name: name, language: .english), source: FakeCapture.builtIn)
   }
 
   func recovery() -> RecordingRecovery {
@@ -314,7 +314,7 @@ struct LevelTests {
   @Test("録音の前に音量を測れ、使わなくなると取り込みを止める")
   func monitor() async throws {
     let capture = FakeCapture()
-    let monitor = MicrophoneMonitor(capture: capture, idleSeconds: 0.3)
+    let monitor = SourceMonitor(capture: capture, idleSeconds: 0.3)
     #expect(try await monitor.check(FakeCapture.builtIn) == SoundLevel.floor)
     capture.send(.samples(Sound.voice(0.1)))
     #expect(try await eventually { try await monitor.check(FakeCapture.builtIn) > -20 })
@@ -351,17 +351,17 @@ struct LevelTests {
   func switched() async throws {
     let fixture = try RecordingFixture()
     try await fixture.recorder.start(
-      talk: .init(name: "", language: .auto), microphone: FakeCapture.external)
+      talk: .init(name: "", language: .auto), source: FakeCapture.external)
     await fixture.play(Sound.voice(1))
     fixture.capture.send(.unavailable)
-    #expect(await eventually { await fixture.recorder.snapshot().isMicrophoneUnavailable })
+    #expect(await eventually { await fixture.recorder.snapshot().isSourceUnavailable })
     fixture.capture.send(.switched(to: FakeCapture.builtIn))
     await fixture.play(Sound.voice(1))
     let snapshot = await fixture.recorder.snapshot()
     #expect(snapshot.state == .recording)
-    #expect(snapshot.isMicrophoneSwitched)
-    #expect(!snapshot.isMicrophoneUnavailable)
-    #expect(snapshot.microphone == FakeCapture.builtIn)
+    #expect(snapshot.isSourceSwitched)
+    #expect(!snapshot.isSourceUnavailable)
+    #expect(snapshot.source == FakeCapture.builtIn)
     #expect(snapshot.length.seconds == 2)
     try await fixture.recorder.stop()
   }

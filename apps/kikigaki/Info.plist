@@ -17,9 +17,11 @@
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
+	<string>14.2</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Zoomなど、Macの中で鳴っている音だけを録って文字にするために使います。音声はこのMacの外に送りません。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>講演を録音して文字にするために、マイクを使います。音声はこのMacの外に送りません。</string>
 </dict>

@@ -216,7 +216,7 @@ export function recordingView(state) {
 			element(
 				'span',
 				{ className: 'narrow' },
-				[language, current.microphone ?? 'マイクなし', '']
+				[language, current.source ?? '録音元なし', '']
 					.slice(0, late.length > 0 ? 3 : 2)
 					.join(' ・ '),
 			),

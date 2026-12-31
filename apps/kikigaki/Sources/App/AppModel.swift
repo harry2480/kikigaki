@@ -52,7 +52,7 @@
       let speechModel = folder.speechModel.path
       let audio = try WAVFileStore(directory: folder.audio)
       return .init(
-        capture: EngineCapture(), monitorCapture: EngineCapture(),
+        capture: MacCapture(), monitorCapture: MacCapture(),
         audio: audio, importer: audio,
         sleepPreventer: ActivitySleepPreventer(),
         makeDetector: { try SileroSpeechDetector(modelPath: speechModel) },

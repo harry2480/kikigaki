@@ -176,6 +176,7 @@
 	.check section,
 	.check label,
 	.check .pair,
+	.check .source-note,
 	.check .cautions,
 	.check .start {
 		margin: 0;

@@ -3,12 +3,12 @@
  *
  * @typedef {"pending" | "processing" | "done" | "failed"} Status
  * @typedef {{state: "stopped" | "recording" | "paused", label: string, talkId: number | undefined,
- *   talkName: string, language: string | undefined, microphone: string | undefined, seconds: number,
+ *   talkName: string, language: string | undefined, source: string | undefined, seconds: number,
  *   level: number, warnings: {id: string, message: string}[], unfinishedSegments: number,
  *   unfinishedTranslations: number, unfinishedNotes: number,
  *   noteProgress: {talkId: number, done: number, total: number} | undefined, isSuspended: boolean}} Live
  * @typedef {{cursor: string, live: Live,
- *   microphones: {id: string, name: string, isBuiltIn: boolean}[],
+ *   sources: AudioSource[],
  *   languages: {id: string, label: string}[],
  *   checks: {id: string, label: string, ok: boolean | undefined, message: string}[],
  *   isOwnerRegistered: boolean, isLocal: boolean}} State
@@ -17,6 +17,7 @@
  * @typedef {{id: number, position: number, pausedAt: string, resumedAt: string | undefined}} Pause
  * @typedef {{id: number, position: number, takenAt: string}} Photo
  * @typedef {{number: number, name: string, displayName: string}} Speaker
+ * @typedef {{id: string, name: string, kind: 'builtInMicrophone' | 'microphone' | 'app' | 'system'}} AudioSource
  * @typedef {{id: number, text: string, answer: string | undefined, createdAt: string,
  *   status: Status}} Question
  * @typedef {{id: number, name: string, displayName: string, language: string,
@@ -67,10 +68,10 @@ async function call(method, path, body) {
 export const api = {
 	/** @returns {Promise<State>} */
 	state: () => call('GET', '/api/state'),
-	/** @param {string} microphone @returns {Promise<{level: number}>} */
-	check: (microphone) => call('POST', '/api/check', { microphone }),
+	/** @param {string} source @returns {Promise<{level: number}>} */
+	check: (source) => call('POST', '/api/check', { source }),
 	registerOwner: () => call('POST', '/api/owner'),
-	/** @param {TalkInput & {microphone: string}} input @returns {Promise<Live>} */
+	/** @param {TalkInput & {source: string}} input @returns {Promise<Live>} */
 	start: (input) => call('POST', '/api/record/start', input),
 	/** @returns {Promise<Live>} */
 	pause: () => call('POST', '/api/record/pause'),

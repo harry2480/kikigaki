@@ -113,7 +113,7 @@ struct Client: Sendable {
     )
   }
 
-  static let startBody = #"{"name":"基調講演","language":"en","microphone":"builtin"}"#
+  static let startBody = #"{"name":"基調講演","language":"en","source":"builtin"}"#
 }
 
 @Suite("画面とのやり取り")
