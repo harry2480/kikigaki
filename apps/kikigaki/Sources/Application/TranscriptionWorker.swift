@@ -21,6 +21,8 @@ public actor TranscriptionWorker {
   /// やり直しを待っている区間と、その時刻。
   private var waiting: [Segment.ID: Date] = [:]
   private var isUnavailable = false
+  /// 区間を文字にしている最中か。
+  private(set) var isProcessing = false
   private var isSuspended = false
   private var isFinishing = false
   private let loop = WorkLoop()
@@ -64,6 +66,8 @@ public actor TranscriptionWorker {
 
   /// 今できるものをすべて処理する。
   func processAll() async {
+    isProcessing = true
+    defer { isProcessing = false }
     while !Task.isCancelled, !isSuspended, !isFinishing, await processNext() {}
   }
 

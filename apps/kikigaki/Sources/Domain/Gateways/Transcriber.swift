@@ -9,6 +9,8 @@ public enum TranscriberError: Error, Equatable {
 public protocol Transcriber: Sendable {
   /// 1区間ずつ処理する。必要ならモデルを読み込む。
   func transcribe(_ samples: [Int16], language: SpeechLanguage) async throws -> String
+  /// 話している途中の音声を、急いで文字にする。時間がかかり過ぎたら諦める。
+  func draft(_ samples: [Int16], language: SpeechLanguage) async throws -> String
   /// モデルを手放す。次に使うときに読み込み直す。
   func unload() async
 }

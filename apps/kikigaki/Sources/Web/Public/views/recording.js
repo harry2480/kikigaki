@@ -74,6 +74,13 @@ export function recordingView(state) {
 		showLast();
 	}
 
+	/** 話している途中の文を出す。 */
+	function showDraft() {
+		const { draft } = state.live;
+		view?.setDraft(draft?.talkId === talkId ? draft : undefined);
+		showLast();
+	}
+
 	/** @param {number} id */
 	async function load(id) {
 		talkId = id;
@@ -88,7 +95,7 @@ export function recordingView(state) {
 			loaded.add(detail.segments, detail.talk);
 			view = loaded;
 			waiting.forEach(apply);
-			showLast();
+			showDraft();
 			waiting = [];
 			lines.replaceChildren(loaded.node);
 			isFollowing = true;
@@ -227,6 +234,9 @@ export function recordingView(state) {
 		resume.hidden = !isPaused;
 		if (current.talkId !== undefined && current.talkId !== talkId) {
 			load(current.talkId);
+		} else {
+			showDraft();
+			follow();
 		}
 	}
 

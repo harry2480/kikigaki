@@ -20,6 +20,7 @@ final class ActivityBoard: @unchecked Sendable {
   private var changes: [Change] = []
   private var firstNumber = 0
   private var talkID: Talk.ID?
+  private var latestDraft: TranscriptDraft?
   private var databaseFailing = false
   private var transcriptionUnavailable = false
 
@@ -55,6 +56,12 @@ final class ActivityBoard: @unchecked Sendable {
   var currentTalkID: Talk.ID? {
     get { lock.withLock { talkID } }
     set { lock.withLock { talkID = newValue } }
+  }
+
+  /// 一番新しい、書きかけの文。
+  var draft: TranscriptDraft? {
+    get { lock.withLock { latestDraft } }
+    set { lock.withLock { latestDraft = newValue } }
   }
 
   var isDatabaseFailing: Bool {

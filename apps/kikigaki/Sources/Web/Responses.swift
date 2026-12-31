@@ -16,6 +16,14 @@ struct LiveResponse: Encodable, Equatable {
     let total: Int
   }
 
+  /// 話している途中の、書きかけの文。
+  struct Draft: Encodable, Equatable {
+    let talkId: Int64
+    let position: Double
+    let at: Date
+    let text: String
+  }
+
   let state: RecordingState
   let label: String
   let talkId: Int64?
@@ -26,6 +34,7 @@ struct LiveResponse: Encodable, Equatable {
   let seconds: Int
   /// 音の大きさ(dBFS)。
   let level: Int
+  let draft: Draft?
   let warnings: [Warning]
   let unfinishedSegments: Int
   let unfinishedTranslations: Int
@@ -45,6 +54,9 @@ struct LiveResponse: Encodable, Equatable {
     source = isStopped ? nil : recorder.source?.name
     seconds = isStopped ? 0 : Int(recorder.length.seconds)
     level = Int(recorder.level.rounded())
+    draft = live.draft.map {
+      .init(talkId: $0.talkID, position: $0.start.seconds, at: $0.startedAt, text: $0.text)
+    }
     warnings = live.warnings.map { .init(id: $0.id, message: $0.message) }
     unfinishedSegments = live.unfinishedSegments
     unfinishedTranslations = live.unfinishedTranslations

@@ -35,6 +35,15 @@ public struct SpeechSegmenter: Sendable {
     self.rules = rules
   }
 
+  /// まだ区切っていない音の始まり。
+  public var openStart: AudioPosition? { frames.first?.range.start }
+
+  /// まだ区切っていない、声の入った音の範囲。
+  public var openRange: AudioRange? {
+    guard hasSpeech, let first = frames.first, let last = frames.last else { return nil }
+    return AudioRange(start: first.range.start, end: last.range.end)
+  }
+
   /// 音を1つ足し、区切れたら区間を返す。
   public mutating func add(_ frame: Frame) -> AudioRange? {
     append(frame)

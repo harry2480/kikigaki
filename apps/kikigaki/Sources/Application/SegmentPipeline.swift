@@ -24,6 +24,21 @@ public actor SegmentPipeline {
   /// 声の無い時間が続いているか。
   public var isSilenceWarning: Bool { silence.isWarning }
 
+  /// 話している途中の、まだ区切れていない音声。
+  struct OpenSpeech: Sendable {
+    let range: AudioRange
+    let samples: [Int16]
+    let startedAt: Date
+  }
+
+  /// 声が1秒以上たまっていれば返す。「次の講演」の名前を入れている間は、どちらの講演か決まらないのでnil。
+  func openSpeech() -> OpenSpeech? {
+    guard mark == nil, let open = cutter?.open, open.range.seconds >= 1,
+      let date = timeline.date(at: open.range.start)
+    else { return nil }
+    return .init(range: open.range, samples: open.samples, startedAt: date)
+  }
+
   /// 流れが終わるまで処理を続ける。
   public func run(_ events: AsyncStream<RecordingEvent>) async {
     for await event in events {
@@ -105,10 +120,18 @@ struct SpeechCutter {
   private var segmenter = SpeechSegmenter()
   private var buffer: [Int16] = []
   private var bufferStart = AudioPosition.zero
+  /// まだ区切っていない音。`segmenter` が持つ範囲と同じ所を持つ。
+  private var recent: [Int16] = []
+  private var recentStart = AudioPosition.zero
 
   /// 部品が無ければ、音の大きさで代わりに判定する。声を落とさないことを優先する。
   init(detector: (any SpeechDetector)?) {
     self.detector = detector
+  }
+
+  /// まだ区切っていない、声の入った音。
+  var open: (range: AudioRange, samples: [Int16])? {
+    segmenter.openRange.map { ($0, recent) }
   }
 
   mutating func add(
@@ -129,10 +152,13 @@ struct SpeechCutter {
           range: range, hasSpeech: hasSpeech, energy: SoundLevel.decibels(piece))
         frames.append(frame)
         if let cut = segmenter.add(frame) { ranges.append(cut) }
+        if recent.isEmpty { recentStart = range.start }
+        recent += piece
       }
       bufferStart = end
     }
     buffer.removeFirst(offset)
+    trimRecent()
     return (ranges, frames)
   }
 
@@ -153,11 +179,25 @@ struct SpeechCutter {
     if let cut = cutter.finish(at: end) { try await receive(cut) }
   }
 
-  mutating func pause() -> AudioRange? { segmenter.pause() }
+  mutating func pause() -> AudioRange? {
+    defer { trimRecent() }
+    return segmenter.pause()
+  }
+
+  /// 区切り終えた音を手放す。
+  private mutating func trimRecent() {
+    guard let start = segmenter.openStart else {
+      recent = []
+      return
+    }
+    recent.removeFirst(min(recent.count, max(0, Int(start.frames - recentStart.frames))))
+    recentStart = start
+  }
 
   /// 講演を `position` で終える。1単位に満たない残りの音も含める。
   mutating func finish(at position: AudioPosition) -> AudioRange? {
     buffer = []
+    recent = []
     guard let range = segmenter.finish() else { return nil }
     // 残りは32ミリ秒より短い。声が続いたまま終わったときだけ、終わりを延ばす
     let gap = position.frames - range.end.frames

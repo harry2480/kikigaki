@@ -4,9 +4,10 @@
  * @typedef {"pending" | "processing" | "done" | "failed"} Status
  * @typedef {{state: "stopped" | "recording" | "paused", label: string, talkId: number | undefined,
  *   talkName: string, language: string | undefined, source: string | undefined, seconds: number,
- *   level: number, warnings: {id: string, message: string}[], unfinishedSegments: number,
+ *   level: number, draft: Draft | undefined, warnings: {id: string, message: string}[], unfinishedSegments: number,
  *   unfinishedTranslations: number, unfinishedNotes: number,
  *   noteProgress: {talkId: number, done: number, total: number} | undefined, isSuspended: boolean}} Live
+ * @typedef {{talkId: number, position: number, at: string, text: string}} Draft
  * @typedef {{cursor: string, live: Live,
  *   sources: AudioSource[],
  *   languages: {id: string, label: string}[],
