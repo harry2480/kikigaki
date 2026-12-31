@@ -1,0 +1,47 @@
+import Foundation
+
+/// Claudeが挙げた、聞き取りを誤っていそうな所の確かめ方。
+public enum DoubtRules {
+  public static let maximumPhraseLength = 100
+  static let maximumCandidates = 3
+  static let maximumReasonLength = 300
+
+  /// Claudeの返事の1件。同じ語句が出てくる文の番号を持つ。
+  public struct Found: Equatable, Sendable {
+    public let phrase: String
+    public let candidates: [String]
+    public let reason: String
+    public let segmentIDs: [Segment.ID]
+
+    public init(phrase: String, candidates: [String], reason: String, segmentIDs: [Segment.ID]) {
+      self.phrase = phrase
+      self.candidates = candidates
+      self.reason = reason
+      self.segmentIDs = segmentIDs
+    }
+  }
+
+  /// 渡した文に本当に出てくる語句だけを、文ごとに分けて返す。同じ文の同じ語句は、初めのものを使う。
+  public static func match(_ found: [Found], texts: [Segment.ID: String]) -> [Doubt.Content] {
+    var seen: Set<String> = []
+    return found.flatMap { item -> [Doubt.Content] in
+      let phrase = item.phrase.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !phrase.isEmpty, phrase.count <= maximumPhraseLength else { return [] }
+      var candidates: [String] = []
+      for candidate in item.candidates.compactMap(TranscriptEdit.normalize)
+      where candidate != phrase && candidate.count <= maximumPhraseLength
+        && !candidates.contains(candidate)
+      {
+        candidates.append(candidate)
+      }
+      let reason = (TranscriptEdit.normalize(item.reason) ?? "").prefix(maximumReasonLength)
+      return item.segmentIDs.compactMap { id in
+        guard texts[id]?.contains(phrase) == true, seen.insert("\(id) \(phrase)").inserted
+        else { return nil }
+        return .init(
+          segmentID: id, phrase: phrase, candidates: Array(candidates.prefix(maximumCandidates)),
+          reason: String(reason))
+      }
+    }
+  }
+}

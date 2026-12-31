@@ -16,7 +16,7 @@ import { LevelBars } from '../level-bars.js';
 import { clock, time } from '../lib/format.js';
 import { isAtBottom } from '../lib/lines.js';
 import { LinesView } from '../lines-view.js';
-import { openEdit } from './edit.js';
+import { Toast } from '../toast.js';
 
 const SIZES = [
 	{ id: 'medium', label: '中' },
@@ -35,7 +35,7 @@ export function recordingView(state) {
 	const last = element('p', { className: 'rec-last' });
 	const notices = element('div', { className: 'rec-notices' });
 	const lines = element('div', { className: 'rec-lines', tabIndex: 0 });
-	const toast = element('p', { className: 'toast', role: 'status', hidden: true });
+	const toast = new Toast();
 	const latest = element('button', { type: 'button', className: 'round latest' }, '最新の文へ');
 
 	/** @type {LinesView | null} */
@@ -49,7 +49,8 @@ export function recordingView(state) {
 	// 一番下を読んでいるときだけ、新しい文に合わせて送る
 	let isFollowing = true;
 	function follow() {
-		if (isFollowing) lines.scrollTop = lines.scrollHeight;
+		// 文を直している間に送ると、直している所が見えなくなる
+		if (isFollowing && !view?.isHeld) lines.scrollTop = lines.scrollHeight;
 		latest.hidden = isFollowing;
 	}
 	lines.addEventListener('scroll', () => {
@@ -84,6 +85,7 @@ export function recordingView(state) {
 	/** @param {number} id */
 	async function load(id) {
 		talkId = id;
+		view?.leave();
 		view = null;
 		showLast();
 		waiting = [];
@@ -91,7 +93,7 @@ export function recordingView(state) {
 		try {
 			const detail = await api.talk(id);
 			if (isClosed || talkId !== id) return;
-			const loaded = new LinesView(detail.talk.language, { edit: openEdit });
+			const loaded = new LinesView(detail.talk.language, { toast, released: follow });
 			loaded.add(detail.segments, detail.talk);
 			view = loaded;
 			waiting.forEach(apply);
@@ -171,7 +173,7 @@ export function recordingView(state) {
 					isDone = true;
 					dialog.close();
 					live(current);
-					showToast(`${pressed}で区切りました`);
+					toast.show(`${pressed}で区切りました`);
 				},
 				textField(
 					element(
@@ -189,17 +191,6 @@ export function recordingView(state) {
 				),
 			),
 		);
-	}
-
-	let toastTimer = 0;
-	/** @param {string} message */
-	function showToast(message) {
-		toast.textContent = message;
-		toast.hidden = false;
-		clearTimeout(toastTimer);
-		toastTimer = setTimeout(() => {
-			toast.hidden = true;
-		}, 4000);
 	}
 
 	/** @param {import("../api.js").Live} current */
@@ -288,7 +279,7 @@ export function recordingView(state) {
 			last,
 		),
 		lines,
-		element('div', { className: 'rec-float' }, toast, latest),
+		element('div', { className: 'rec-float' }, toast.node, latest),
 		element('div', { className: 'rec-buttons' }, textToggle, pause, resume, next, stop),
 	);
 	live(state.live);
@@ -307,7 +298,8 @@ export function recordingView(state) {
 		},
 		close: () => {
 			isClosed = true;
-			clearTimeout(toastTimer);
+			view?.leave();
+			toast.close();
 			resizing.disconnect();
 		},
 	};

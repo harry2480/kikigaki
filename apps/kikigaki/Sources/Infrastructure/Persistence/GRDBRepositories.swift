@@ -66,8 +66,9 @@ struct GRDBTalkRepository: TalkRepository {
       try db.execute(
         sql: """
           INSERT INTO talks (
-            sessionId, name, language, startFrame, endFrame, startedAt, noteStatus, speakerStatus)
-          VALUES (?, ?, ?, ?, ?, ?, 'pending', 'pending')
+            sessionId, name, language, startFrame, endFrame, startedAt, noteStatus, speakerStatus,
+            doubtStatus)
+          VALUES (?, ?, ?, ?, ?, ?, 'pending', 'pending', 'pending')
           """,
         arguments: [sessionID, name, language.rawValue, start.frames, end.frames, startedAt])
       let id = db.lastInsertedRowID
@@ -84,7 +85,7 @@ struct GRDBTalkRepository: TalkRepository {
       return Talk(
         id: id, sessionID: sessionID, name: name, language: language, start: start, end: end,
         startedAt: startedAt, noteStatus: .pending, noteFile: nil,
-        speakerStatus: .pending)
+        speakerStatus: .pending, doubtStatus: .pending)
     }
   }
 
@@ -92,7 +93,8 @@ struct GRDBTalkRepository: TalkRepository {
     try await writer.write { db in
       try db.executeExpectingChange(
         sql: """
-          UPDATE talks SET endFrame = ?, noteStatus = 'pending', speakerStatus = 'pending'
+          UPDATE talks SET endFrame = ?, noteStatus = 'pending', speakerStatus = 'pending',
+            doubtStatus = 'pending'
           WHERE id = ?
           """,
         arguments: [position.frames, id])
@@ -129,20 +131,21 @@ struct GRDBTalkRepository: TalkRepository {
         arguments: [id, segment.range.start.frames])
       // 作っている途中のノートや話者が、分ける前の中身で「完了」にならないようにする
       guard let end = talk.end, talk.noteStatus != .processing,
-        talk.speakerStatus != .processing, hasEarlier == true
+        talk.speakerStatus != .processing, talk.doubtStatus != .processing, hasEarlier == true
       else {
         throw RepositoryError.notAllowed
       }
       try db.execute(
         sql: """
           INSERT INTO talks (
-            sessionId, name, language, startFrame, endFrame, startedAt, noteStatus, speakerStatus)
-          VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+            sessionId, name, language, startFrame, endFrame, startedAt, noteStatus, speakerStatus,
+            doubtStatus)
+          VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)
           """,
         arguments: [
           talk.sessionID, talk.name.isEmpty ? "" : "\(talk.name) (後半)", talk.language.rawValue,
           segment.range.start.frames, end.frames, segment.startedAt,
-          talk.speakerStatus?.rawValue,
+          talk.speakerStatus?.rawValue, talk.doubtStatus?.rawValue,
         ])
       let newID = db.lastInsertedRowID
       try db.execute(
@@ -187,6 +190,7 @@ struct GRDBTalkRepository: TalkRepository {
           """
           DELETE FROM translations WHERE segmentId IN (SELECT id FROM segments WHERE talkId = ?)
           """,
+          "DELETE FROM doubts WHERE segmentId IN (SELECT id FROM segments WHERE talkId = ?)",
           "DELETE FROM segments WHERE talkId = ?",
           "DELETE FROM speakers WHERE talkId = ?",
           "DELETE FROM note_parts WHERE talkId = ?",
@@ -210,7 +214,8 @@ struct GRDBTalkRepository: TalkRepository {
 
   /// 録音中か、処理している途中か、まだできていないまとめに使っている。
   private static func isBusy(_ talk: Talk, _ db: Database) throws -> Bool {
-    guard talk.end != nil, talk.noteStatus != .processing, talk.speakerStatus != .processing
+    guard talk.end != nil, talk.noteStatus != .processing, talk.speakerStatus != .processing,
+      talk.doubtStatus != .processing
     else { return true }
     return try Bool.fetchOne(
       db,
@@ -354,34 +359,42 @@ struct GRDBSegmentRepository: SegmentRepository {
     isTranslationNeeded: @escaping @Sendable (String) -> Bool
   ) async throws -> Segment {
     try await writer.write { db in
-      func fetch() throws -> Segment? {
-        try Row.fetchOne(db, sql: "SELECT * FROM segments WHERE id = ?", arguments: [id])
-          .map(Segment.init(row:))
-      }
-      guard let segment = try fetch() else { throw RepositoryError.notFound }
-      guard let original = segment.text, let current = segment.currentText else {
-        throw RepositoryError.notAllowed
-      }
-      let latest = text ?? original
-      // 同じ内容をもう一度送られたときは、すでに保存できている
-      guard latest != current else { return segment }
-      guard base == current else { throw RepositoryError.editedElsewhere }
-      try db.execute(
-        sql: "UPDATE segments SET editedText = ? WHERE id = ?",
-        arguments: [latest == original ? nil : latest, id])
-      let status: ProcessingStatus = isTranslationNeeded(latest) ? .pending : .done
-      try db.execute(
-        sql: """
-          UPDATE translations SET text = NULL, model = NULL, status = ?, failureCount = 0
-          WHERE segmentId = ?
-          """,
-        arguments: [status.rawValue, id])
-      try db.execute(
-        sql: "UPDATE talks SET isEditedSinceNote = 1 WHERE id = ? AND noteStatus IS NOT NULL",
-        arguments: [segment.talkID])
-      guard let edited = try fetch() else { throw RepositoryError.notFound }
-      return edited
+      try Self.edit(id, text: text, base: base, isTranslationNeeded: isTranslationNeeded, db)
     }
+  }
+
+  /// ほかの変更と一緒に、1つの書き込みの中で直すときにも使う。
+  static func edit(
+    _ id: Segment.ID, text: String?, base: String, isTranslationNeeded: (String) -> Bool,
+    _ db: Database
+  ) throws -> Segment {
+    func fetch() throws -> Segment? {
+      try Row.fetchOne(db, sql: "SELECT * FROM segments WHERE id = ?", arguments: [id])
+        .map(Segment.init(row:))
+    }
+    guard let segment = try fetch() else { throw RepositoryError.notFound }
+    guard let original = segment.text, let current = segment.currentText else {
+      throw RepositoryError.notAllowed
+    }
+    let latest = text ?? original
+    // 同じ内容をもう一度送られたときは、すでに保存できている
+    guard latest != current else { return segment }
+    guard base == current else { throw RepositoryError.editedElsewhere }
+    try db.execute(
+      sql: "UPDATE segments SET editedText = ? WHERE id = ?",
+      arguments: [latest == original ? nil : latest, id])
+    let status: ProcessingStatus = isTranslationNeeded(latest) ? .pending : .done
+    try db.execute(
+      sql: """
+        UPDATE translations SET text = NULL, model = NULL, status = ?, failureCount = 0
+        WHERE segmentId = ?
+        """,
+      arguments: [status.rawValue, id])
+    try db.execute(
+      sql: "UPDATE talks SET isEditedSinceNote = 1 WHERE id = ? AND noteStatus IS NOT NULL",
+      arguments: [segment.talkID])
+    guard let edited = try fetch() else { throw RepositoryError.notFound }
+    return edited
   }
 
   func recordFailure(_ id: Segment.ID, willRetry: Bool) async throws {
@@ -415,6 +428,7 @@ struct GRDBInterruptedWorkRepository: InterruptedWorkRepository {
         sql: """
           UPDATE segments SET status = 'pending' WHERE status = 'processing';
           UPDATE talks SET noteStatus = 'pending' WHERE noteStatus = 'processing';
+          UPDATE talks SET doubtStatus = 'pending' WHERE doubtStatus = 'processing';
           UPDATE talks SET speakerStatus = 'failed' WHERE speakerStatus = 'processing';
           UPDATE translations SET status = 'pending' WHERE status = 'processing';
           UPDATE digests SET status = 'pending' WHERE status = 'processing';

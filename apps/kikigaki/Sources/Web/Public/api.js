@@ -14,7 +14,9 @@
  *   checks: {id: string, label: string, ok: boolean | undefined, message: string}[],
  *   isOwnerRegistered: boolean, isLocal: boolean}} State
  * @typedef {{id: number, talkId: number, position: number, at: string, text: string | undefined,
- *   original: string | undefined, speaker: number | undefined, status: Status, translation: string | undefined, translationStatus: Status | undefined}} Segment
+ *   original: string | undefined, speaker: number | undefined, status: Status, translation: string | undefined, translationStatus: Status | undefined,
+ *   doubts: Doubt[]}} Segment
+ * @typedef {{id: number, phrase: string, candidates: string[], reason: string, isChecked: boolean}} Doubt
  * @typedef {{id: number, position: number, pausedAt: string, resumedAt: string | undefined}} Pause
  * @typedef {{id: number, position: number, takenAt: string}} Photo
  * @typedef {{number: number, name: string, displayName: string}} Speaker
@@ -24,7 +26,7 @@
  * @typedef {{id: number, name: string, displayName: string, language: string,
  *   languageLabel: string, startedAt: string, seconds: number | undefined, noteStatus: Status | undefined,
  *   noteStatusLabel: string, hasNote: boolean, isNoteOutdated: boolean,
- *   speakerStatus: Status | undefined, speakers: Speaker[], start: number, pauses: Pause[], photos: Photo[]}} Talk
+ *   speakerStatus: Status | undefined, doubtStatus: Status | undefined, speakers: Speaker[], start: number, pauses: Pause[], photos: Photo[]}} Talk
  * @typedef {{talk: Talk, segments: Segment[], note: string | undefined}} TalkDetail
  * @typedef {{segments: Segment[], talks: Talk[], removedTalks: number[], hasDigests: boolean, questionTalks: number[]}} Updates
  * @typedef {{id: number, heard: string, written: string, note: string}} Term
@@ -110,6 +112,14 @@ export const api = {
 	 * @param {number} id @param {{text?: string, base: string}} input `base` は直し始めたときの文
 	 */
 	editSegment: (id, input) => call('PATCH', `/api/segments/${id}`, input),
+	/** 聞き取りが怪しい所を探す。 @param {number} id */
+	findDoubts: (id) => call('POST', `/api/talks/${id}/doubts`),
+	/**
+	 * いくつかの文と、怪しい所を確かめた印を、まとめて変える。1つでもできなければ、何も変えない。
+	 * @param {number} id
+	 * @param {{edits: {id: number, text?: string, base: string}[], checked: number[], reopened: number[]}} input
+	 */
+	changeSegments: (id, input) => call('PATCH', `/api/talks/${id}/segments`, input),
 	/** @param {number} id @param {string} language @returns {Promise<Talk>} */
 	reprocess: (id, language) => call('POST', `/api/talks/${id}/reprocess`, { language }),
 	/** @param {File} file @param {TalkInput} input @returns {Promise<Talk>} */

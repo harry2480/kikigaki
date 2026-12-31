@@ -1,6 +1,16 @@
 // 画面の、DOMに触れない規則のテスト。pnpm test:web で動かす。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import {
+	marks,
+	nextPhrase,
+	normalize,
+	occurrences,
+	phrases,
+	placeFrom,
+	places,
+	replacePhrase,
+} from '../../Sources/Web/Public/lib/doubts.js';
 import { takenAt } from '../../Sources/Web/Public/lib/exif.js';
 import {
 	audioFileName,
@@ -268,4 +278,64 @@ test('削除の確認には、1件なら名前、複数なら件数を出す', (
 	const talk = { displayName: '基調講演' };
 	assert.equal(deleteMessage([talk]).title, '「基調講演」を削除しますか');
 	assert.equal(deleteMessage([talk, talk]).title, '2件の講演を削除しますか');
+});
+
+test('怪しい語句の探し方と置き換え', () => {
+	assert.deepEqual(occurrences('standard, Zstandard, standards, standard', 'standard'), [0, 32]);
+	assert.deepEqual(occurrences('最起動と最起動', '最起動'), [0, 4]);
+	assert.deepEqual(occurrences('文', ''), []);
+	assert.equal(replacePhrase('gzipからstandardへ', 'standard', 'Zstandard'), 'gzipからZstandardへ');
+	assert.equal(replacePhrase('最起動と最起動', '最起動', '再起動'), '再起動と再起動');
+	assert.equal(replacePhrase('a $1 b', 'a', '$&'), '$& $1 b');
+	assert.equal(normalize('  1行目 \n\n 2行目 '), '1行目 2行目');
+});
+
+test('確かめていない所の並びと、次の所', () => {
+	let id = 0;
+	const doubt = (phrase, isChecked = false) => {
+		id += 1;
+		return { id, phrase, candidates: [], reason: '', isChecked };
+	};
+	const segment = (number, text, ...doubts) => ({
+		id: number,
+		position: number * 10,
+		text,
+		doubts,
+	});
+	const segments = [
+		segment(1, '最起動とクーバネキス', doubt('クーバネキス'), doubt('最起動')),
+		segment(2, 'もう直した文', doubt('クーバネキス')),
+		segment(3, 'クーバネキスと紀藤', doubt('クーバネキス'), doubt('紀藤', true)),
+	];
+	const list = places(segments);
+	assert.deepEqual(
+		list.map((place) => [place.segment.id, place.doubt.phrase]),
+		[
+			[1, '最起動'],
+			[1, 'クーバネキス'],
+			[3, 'クーバネキス'],
+		],
+	);
+	assert.equal(phrases(list).length, 2);
+	assert.equal(nextPhrase(list, '最起動').doubt.phrase, 'クーバネキス');
+	assert.equal(nextPhrase(list, 'クーバネキス').doubt.phrase, '最起動');
+	assert.equal(placeFrom(list, 20).segment.id, 3);
+	assert.equal(placeFrom(list, 40).segment.id, 1);
+	assert.equal(placeFrom([], 0), undefined);
+
+	assert.deepEqual(
+		marks(segments[2]).map((part) => [part.text, part.doubt?.phrase]),
+		[
+			['クーバネキス', 'クーバネキス'],
+			['と紀藤', undefined],
+		],
+	);
+	// 重なる語句は、先に始まる長い方だけ
+	assert.deepEqual(
+		marks(segment(4, '<b>の分散処理', doubt('分散'), doubt('分散処理'), doubt('処理'))).map(
+			(part) => part.text,
+		),
+		['<b>の', '分散処理'],
+	);
+	assert.deepEqual(marks(segment(5, undefined)), []);
 });

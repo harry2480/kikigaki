@@ -80,3 +80,49 @@ func realClaude() async throws {
   #expect(answers[1].contains("触れられていません"))
   #expect(log.messages.current.allSatisfy { !$0.contains("失敗") })
 }
+
+@Test(
+  "本物のClaudeで、聞き取りが怪しい所を見つけられる",
+  .enabled(if: ProcessInfo.processInfo.environment["KIKIGAKI_TEST_CLAUDE"] != nil))
+func realClaudeFindsDoubts() async throws {
+  let directory = try TemporaryDirectory()
+  let database = try AppDatabase(path: directory.path("data.sqlite"))
+  let path = try #require(ProcessInfo.processInfo.environment["KIKIGAKI_TEST_CLAUDE"])
+  let gate = LanguageModelGate(
+    base: ClaudeCLI(findExecutable: { URL(fileURLWithPath: path) }), network: FakeNetwork())
+  let start = Date(timeIntervalSince1970: 1_700_000_000)
+  let texts = [
+    "今日はコンテナの運用について話します。私たちはクーバネキスを三年使っています。",
+    "障害のときはポッドを最起動すれば、たいてい直ります。",
+    "クーバネキスの設定は、すべてリポジトリで管理しています。",
+    "質問があれば、最後にまとめて受け付けます。",
+  ]
+  let session = try await database.sessions.create(
+    startedAt: start, microphone: "m", audioFile: "a.wav")
+  let segments = try texts.indices.map { index in
+    let position = Double(index * 20)
+    let range = try #require(
+      AudioRange(start: .init(seconds: position), end: .init(seconds: position + 20)))
+    return (range: range, startedAt: start.addingTimeInterval(position))
+  }
+  let talk = try await database.talks.add(
+    sessionID: session.id, name: "コンテナの運用", language: .japanese, start: .zero,
+    end: .init(seconds: 80), startedAt: start, segments: segments)
+  try await database.sessions.end(session.id, at: start.addingTimeInterval(80))
+  let saved = try await database.segments.all(talkID: talk.id)
+  for (segment, text) in zip(saved, texts) {
+    try await database.segments.complete(segment.id, text: text)
+  }
+
+  await DoubtWorker(
+    doubts: database.doubts, segments: database.segments, terms: database.terms, gate: gate,
+    log: FakeLog()
+  ).processAll()
+  #expect(try await database.talks.find(talk.id)?.doubtStatus == .done)
+  let doubts = try await database.doubts.all(talkID: talk.id).map(\.content)
+  for doubt in doubts { print("怪しい所:", doubt.phrase, doubt.candidates, doubt.reason) }
+  let names = doubts.filter { $0.phrase == "クーバネキス" }
+  #expect(names.map(\.segmentID) == [saved[0].id, saved[2].id])
+  #expect(doubts.contains { $0.phrase.contains("最起動") && $0.segmentID == saved[1].id })
+  #expect(!doubts.contains { $0.segmentID == saved[3].id })
+}

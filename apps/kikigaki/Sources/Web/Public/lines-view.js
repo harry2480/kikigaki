@@ -1,21 +1,24 @@
 import { element } from './dom.js';
+import { marks } from './lib/doubts.js';
 import { time } from './lib/format.js';
 import { isJapanese } from './lib/japanese.js';
 import { draftLabel, isDraftShown, Lines } from './lib/lines.js';
 import { speakerChange } from './lib/speakers.js';
+import { LineEditor } from './line-editor.js';
 
 /** 原文と訳の一覧。新しい分だけを足し、全体を描き直さない。 */
 export class LinesView {
 	/**
 	 * @param {string} language 講演の言語
 	 * @param {{extra?: (segment: import("./api.js").Segment) => Node | null,
-	 *   edit?: (segment: import("./api.js").Segment) => void,
+	 *   toast?: import("./toast.js").Toast, review?: import("./views/review.js").Review,
+	 *   released?: () => void,
 	 *   play?: (position: number) => void,
 	 *   speakers?: import("./api.js").Speaker[],
 	 *   nameSpeaker?: (speaker: import("./api.js").Speaker) => void,
 	 *   deletePhoto?: (photo: import("./api.js").Photo) => void}} [options]
-	 *   `extra` は各行に足すもの。`edit` があれば、文を直すボタンを
-	 *   付ける。`play` があれば、時刻を押すとその位置を渡す。`speakers` があれば、話者が変わる所に
+	 *   `extra` は各行に足すもの。`toast` があれば、文を押すとその場で直せる。`review` があれば、
+	 *   怪しい所に印を付ける。`released` は、直し終えて行を作り直せるようになったときに呼ぶ。`play` があれば、時刻を押すとその位置を渡す。`speakers` があれば、話者が変わる所に
 	 *   名前を出し、押すと `nameSpeaker` に渡す
 	 */
 	constructor(language, options = {}) {
@@ -23,6 +26,7 @@ export class LinesView {
 		this.lines = new Lines();
 		this.language = language === 'auto' ? '' : language;
 		this.options = options;
+		this.editor = options.toast ? new LineEditor(this, options.toast) : null;
 		/** @type {import("./api.js").Draft | undefined} */
 		this.draft = undefined;
 		this.draftText = element('p', { className: 'original' });
@@ -65,6 +69,84 @@ export class LinesView {
 		this.setDraft(this.draft);
 	}
 
+	/** 直している途中で、作り直すと書きかけが消える行があるか。 */
+	get isHeld() {
+		return this.lines.items.some(({ kind, id }) => kind === 'segment' && this.#isHeld(id));
+	}
+
+	/** @param {number} id */
+	#isHeld(id) {
+		return this.editor?.current?.id === id || this.options.review?.isHeld(id) === true;
+	}
+
+	released() {
+		this.options.released?.();
+	}
+
+	/** この一覧を使い終えるときに呼ぶ。 */
+	leave() {
+		this.editor?.leave();
+	}
+
+	/** 音声の順。 @returns {import("./api.js").Segment[]} */
+	segments() {
+		return this.lines.items.filter(({ kind }) => kind === 'segment').map(({ value }) => value);
+	}
+
+	/** @param {number} id */
+	segment(id) {
+		return this.segments().find((segment) => segment.id === id);
+	}
+
+	/** 前か後の、文字になった文。 @param {number} id @param {number} step */
+	neighbor(id, step) {
+		const spoken = this.segments().filter(({ text }) => text);
+		return spoken[spoken.findIndex((segment) => segment.id === id) + step];
+	}
+
+	/** @param {import("./api.js").Segment} segment */
+	put(segment) {
+		this.#put('segment', segment);
+	}
+
+	/** 今の中身で行を作り直す。 @param {number} id */
+	refresh(id) {
+		const index = this.#index(id);
+		if (index >= 0) this.#replace(index, this.#segmentRow(this.lines.items[index].value, index));
+	}
+
+	/** @param {number} id */
+	focus(id) {
+		this.#sentence(id)?.focus({ preventScroll: true });
+	}
+
+	/** @param {number} id */
+	scrollTo(id) {
+		this.node.children[this.#index(id)]?.scrollIntoView({
+			block: 'center',
+			behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+		});
+	}
+
+	/** @param {number} id */
+	#index(id) {
+		return this.lines.items.findIndex((line) => line.kind === 'segment' && line.id === id);
+	}
+
+	/** @param {number} id @returns {HTMLElement | null | undefined} */
+	#sentence(id) {
+		return this.node.children[this.#index(id)]?.querySelector('.original');
+	}
+
+	/** @param {number} index @param {HTMLElement} row */
+	#replace(index, row) {
+		const current = this.node.children[index];
+		const hasFocus = current.querySelector('.original') === document.activeElement;
+		current.replaceWith(row);
+		const sentence = /** @type {HTMLElement | null} */ (row.querySelector('.original'));
+		if (hasFocus) sentence?.focus({ preventScroll: true });
+	}
+
 	/** @param {"text" | "translation"} name 訳が無ければ、日本語の原文を使う */
 	text(name) {
 		return this.lines.items
@@ -90,15 +172,16 @@ export class LinesView {
 	/** @param {import("./lib/lines.js").Kind} kind @param {any} value */
 	#put(kind, value) {
 		const { index, isNew } = this.lines.put(kind, value);
+		// 直している間に届いた変化は、直し終えたときに出す
+		if (!isNew && kind === 'segment' && this.#isHeld(value.id)) return;
 		const row =
 			kind === 'pause'
 				? pauseRow(value)
 				: kind === 'photo'
 					? this.#photoRow(value)
 					: this.#segmentRow(value, index);
-		const current = this.node.children[index];
-		if (isNew) this.node.insertBefore(row, current ?? null);
-		else current.replaceWith(row);
+		if (isNew) this.node.insertBefore(row, this.node.children[index] ?? null);
+		else this.#replace(index, row);
 	}
 
 	/** @param {import("./api.js").Segment} segment */
@@ -113,17 +196,44 @@ export class LinesView {
 		return node;
 	}
 
-	/** 時刻と、文を直すボタン。 @param {import("./api.js").Segment} segment */
-	#head(segment) {
-		const { edit } = this.options;
-		if (!edit || !segment.text) return this.#time(segment);
-		const button = element(
-			'button',
-			{ type: 'button', className: 'text', 'aria-label': `${time(segment.at)}の文を編集` },
-			'編集',
-		);
-		button.addEventListener('click', () => edit(segment));
-		return element('div', { className: 'line-head' }, this.#time(segment), button);
+	/** 押すとその場で直せる文。怪しい語句は、押すと候補を出すボタンにする。 @param {import("./api.js").Segment} segment @param {string} lang */
+	#original(segment, lang) {
+		const { editor } = this;
+		const { review } = this.options;
+		const node = element('p', { className: 'original', lang });
+		if (!review) node.textContent = segment.text ?? '';
+		else {
+			for (const { text, doubt } of marks(segment)) {
+				if (!doubt) {
+					node.append(text);
+					continue;
+				}
+				const isNow = review.current === doubt.id;
+				const mark = element(
+					'button',
+					{ type: 'button', className: `mark ${isNow ? 'now' : ''}`, 'aria-expanded': isNow },
+					text,
+				);
+				mark.addEventListener('click', (event) => {
+					event.stopPropagation();
+					review.select(doubt.id);
+				});
+				node.append(mark);
+			}
+		}
+		if (!editor) return node;
+		node.tabIndex = 0;
+		node.title = '押すと、その場で直せます';
+		node.addEventListener('click', (event) => {
+			// コピーのために文字を選んだときは、直し始めない
+			if (String(getSelection()) === '') editor.open(segment.id, caretAt(node, event));
+		});
+		node.addEventListener('keydown', (event) => {
+			if (event.key !== 'Enter' || event.target !== node) return;
+			event.preventDefault();
+			editor.open(segment.id);
+		});
+		return node;
 	}
 
 	/** @param {import("./api.js").Photo} photo */
@@ -186,19 +296,38 @@ export class LinesView {
 						{ className: hasFailed ? 'original state bad' : 'original state' },
 						hasFailed ? '文字起こしに失敗しました' : '文字起こし中',
 					)
-				: element('p', { className: 'original', lang: isOnly ? 'ja' : this.language }, text);
+				: this.#original(segment, isOnly ? 'ja' : this.language);
+		const editing = this.editor?.body(segment);
+		const review = this.options.review?.body(segment);
 		const speaker = this.#speaker(segment, index);
 		// 文字にした結果が空の区間は、声ではなかったとみなして隠す
 		return element(
 			'li',
-			{ hidden: text === '', className: `${isOnly ? 'only' : ''} ${speaker ? 'has-speaker' : ''}` },
+			{
+				hidden: text === '',
+				className: [isOnly && 'only', speaker && 'has-speaker', review && 'now']
+					.filter(Boolean)
+					.join(' '),
+			},
 			speaker,
-			this.#head(segment),
-			original,
+			this.#time(segment),
+			...(editing ?? [original]),
 			text === undefined || isOnly ? null : translation(segment),
+			this.editor?.notice(segment),
+			review,
 			this.options.extra?.(segment),
 		);
 	}
+}
+
+/** 押した所が、文の何文字目か。分からなければundefined。 @param {Node} node @param {MouseEvent} event */
+function caretAt(node, event) {
+	const caret = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+	if (!caret || !node.contains(caret.startContainer)) return undefined;
+	const range = document.createRange();
+	range.setStart(node, 0);
+	range.setEnd(caret.startContainer, caret.startOffset);
+	return range.toString().length;
 }
 
 /** @param {import("./api.js").Segment} segment */

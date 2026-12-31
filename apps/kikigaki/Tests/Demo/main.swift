@@ -46,6 +46,10 @@ final class LoopingCapture: AudioCapture {
   }
 }
 
+let model = FakeLanguageModel()
+model.doubts.withLock {
+  $0 = ["evaluation": ["observability", "validation"], "agents": ["agencies"], "質問": ["設問"]]
+}
 let audio = try WAVFileStore(directory: folder.audio)
 let service = KikigakiService(
   .init(
@@ -58,12 +62,13 @@ let service = KikigakiService(
       "日本語の質問も受け付けます。",
     ]),
     diarizer: FakeDiarizer(),
-    languageModel: FakeLanguageModel(), network: FakeNetwork(), device: FakeDevice(),
+    languageModel: model, network: FakeNetwork(), device: FakeDevice(),
     external: FakeExternalServices(), owner: FakeOwnerStore(),
     noteStore: MarkdownNoteStore(directory: folder.notes),
     log: FileActivityLog(directory: folder.logs),
     sessions: database.sessions, talks: database.talks, segments: database.segments,
-    pauses: database.pauses, speakers: database.speakers, terms: database.terms,
+    pauses: database.pauses, speakers: database.speakers,
+    doubts: database.doubts, terms: database.terms,
     notes: database.notes,
     translations: database.translations, digests: database.digests,
     questions: database.questions, photos: database.photos,

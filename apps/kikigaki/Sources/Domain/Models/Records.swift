@@ -35,12 +35,14 @@ public struct Talk: Identifiable, Equatable, Sendable {
   public let isEditedSinceNote: Bool
   /// 話者の判定の状態。講演の途中と、判定していない講演はnil。
   public let speakerStatus: ProcessingStatus?
+  /// 聞き取りが怪しい所を探す処理の状態。講演の途中と、探していない講演はnil。
+  public let doubtStatus: ProcessingStatus?
 
   public init(
     id: Int64, sessionID: Session.ID, name: String, language: SpeechLanguage,
     start: AudioPosition, end: AudioPosition?, startedAt: Date,
     noteStatus: ProcessingStatus?, noteFile: String?, isEditedSinceNote: Bool = false,
-    speakerStatus: ProcessingStatus? = nil
+    speakerStatus: ProcessingStatus? = nil, doubtStatus: ProcessingStatus? = nil
   ) {
     self.id = id
     self.sessionID = sessionID
@@ -53,6 +55,7 @@ public struct Talk: Identifiable, Equatable, Sendable {
     self.noteFile = noteFile
     self.isEditedSinceNote = isEditedSinceNote
     self.speakerStatus = speakerStatus
+    self.doubtStatus = doubtStatus
   }
 }
 

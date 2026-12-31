@@ -163,12 +163,23 @@ public final class FakeLanguageModel: LanguageModel {
   public let requests = Locked<[LanguageModelRequest]>([])
   /// 訳を返さない区間。
   public let omitted = Locked<Set<Int64>>([])
+  /// 聞き取りが怪しい所として挙げる語句と候補。
+  public let doubts = Locked<[String: [String]]>([:])
 
   public init() {}
 
   public func respond(to request: LanguageModelRequest) async throws -> String {
     requests.withLock { $0.append(request) }
     if let error = error.current { throw error }
+    if request.schema?.contains(#""doubts""#) == true {
+      let segments = request.input.matches(of: /<segment id="(\d+)">(.*)<\/segment>/)
+      let items = doubts.current.sorted { $0.key < $1.key }.map { phrase, candidates in
+        let ids = segments.filter { $0.2.contains(phrase) }.compactMap { Int64($0.1) }
+        return
+          #"{"phrase":"\#(phrase)","candidates":\#(candidates),"reason":"\#(phrase)の理由","ids":\#(ids)}"#
+      }
+      return #"{"doubts":[\#(items.joined(separator: ","))]}"#
+    }
     if request.schema != nil {
       let items = request.input.matches(of: /<segment id="(\d+)">/)
         .compactMap { Int64($0.1) }

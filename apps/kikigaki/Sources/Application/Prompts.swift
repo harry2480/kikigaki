@@ -131,6 +131,43 @@ enum Prompts {
     """
   }
 
+  // MARK: 聞き取りが怪しい所
+
+  static let doubts = """
+    あなたは講演の文字起こしを校正する編集者です。入力の <segments> は、講演の一部を機械で文字にした、\
+    番号の付いた文です。聞き取りを誤っていそうな語句を挙げてください。
+    \(safety)
+    - phrase には、誤っていそうな語句だけを、入力の文字のまま短く抜き出す。文の全体は抜き出さない
+    - ids には、その語句が同じ意味で出てくる文の番号を、すべて挙げる。同じ語句は1件にまとめる
+    - candidates には、正しいと思う語句を、確かな順に3個まで挙げる。phrase とそのまま置き換えて、\
+    文がつながる形にする。見当が付かなければ空にする
+    - reason には、誤りと考えた理由を、日本語の短い1文で書く
+    - 挙げるのは、名前、専門用語、数字の誤りと、意味が通らない語句だけ。言いよどみ、句読点、\
+    言い回しの好みは挙げない
+    - 正しいと考えられる語句は挙げない。誤りが無ければ、空の配列を返す
+    - <terms> は正しい書き方の一覧。それと違う書き方の語句は、指定された書き方を候補にして挙げる
+    """
+
+  static let doubtsSchema = """
+    {"type":"object","properties":{"doubts":{"type":"array","items":{"type":"object",\
+    "properties":{"phrase":{"type":"string"},"candidates":{"type":"array",\
+    "items":{"type":"string"}},"reason":{"type":"string"},"ids":{"type":"array",\
+    "items":{"type":"integer"}}},"required":["phrase","candidates","reason","ids"],\
+    "additionalProperties":false}}},"required":["doubts"],"additionalProperties":false}
+    """
+
+  static func doubtsInput(_ segments: [Segment], terms: [Term]) -> String {
+    let lines = segments.map {
+      #"<segment id="\#($0.id)">\#(escape($0.currentText ?? ""))</segment>"#
+    }
+    return """
+      \(termList(terms))
+      <segments>
+      \(lines.joined(separator: "\n"))
+      </segments>
+      """
+  }
+
   // MARK: まとめ
 
   static let digest = """

@@ -354,8 +354,14 @@
 
 	.toast {
 		left: 24px;
-		padding: 12px 16px;
-		border-radius: 0;
+		border-radius: 999px;
+	}
+
+	.talk-float .toast {
+		right: auto;
+		left: 50%;
+		max-width: calc(100% - 48px);
+		transform: translateX(-50%);
 	}
 
 	button.round.latest {
@@ -474,11 +480,11 @@
 		line-height: 1.8;
 	}
 
-	/* 時刻、文、直すボタンの3列。訳は原文の下 */
+	/* 時刻と文の2列。訳は原文の下 */
 
 	.lines > li:not(.pause) {
 		display: grid;
-		grid-template-columns: 52px minmax(0, 1fr) auto;
+		grid-template-columns: 52px minmax(0, 1fr);
 		gap: 0 12px;
 		align-items: start;
 		padding: 16px 0;
@@ -494,10 +500,6 @@
 		border-top: 0;
 	}
 
-	.line-head {
-		display: contents;
-	}
-
 	.lines time {
 		grid-area: 1 / 1;
 		padding-top: 6px;
@@ -509,18 +511,6 @@
 		margin: -9px 0;
 	}
 
-	.line-head button.text {
-		grid-area: 1 / 3;
-		min-width: 0;
-		min-height: 36px;
-		margin: -3px 0;
-		padding: 0 4px;
-		color: var(--color-link);
-		background: none;
-		border: 0;
-		text-decoration: underline;
-	}
-
 	.lines .original,
 	.lines .translation {
 		margin: 0;
@@ -528,8 +518,29 @@
 	}
 
 	.lines .original,
+	.lines .inline-edit,
 	.lines .photo > div {
 		grid-area: 1 / 2;
+	}
+
+	textarea.inline-edit {
+		margin: 0 -7px;
+		line-height: 1.8;
+	}
+
+	.lines .keys,
+	.lines .unsaved,
+	.lines .review {
+		grid-column: 2;
+	}
+
+	.plain,
+	.review label {
+		min-height: 36px;
+	}
+
+	.review-bar {
+		top: -24px;
 	}
 
 	.lines .translation {
@@ -556,7 +567,8 @@
 		text-decoration: underline;
 	}
 
-	.lines .has-speaker .original {
+	.lines .has-speaker .original,
+	.lines .has-speaker .inline-edit {
 		grid-area: 2 / 2;
 	}
 
@@ -772,10 +784,6 @@
 	.sheet[open],
 	.sheet form {
 		gap: 16px;
-	}
-
-	.sheet.edit {
-		width: 560px;
 	}
 
 	.sheet-actions {
