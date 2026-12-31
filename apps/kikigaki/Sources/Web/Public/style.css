@@ -1456,6 +1456,51 @@ body.dropping::after {
 	white-space: pre-wrap;
 }
 
+.asked-actions,
+.answer-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 16px;
+}
+
+.asked-actions {
+	justify-content: flex-end;
+	margin-top: -12px;
+}
+
+/* 答えの文章より目立たせない */
+.composer > .text,
+.answer-actions .text,
+.asked-actions .text,
+.answer .status:not(.bad) {
+	color: var(--color-muted);
+	font-size: 13px;
+	font-weight: 400;
+}
+
+.composer > .text {
+	display: block;
+	margin: 0 auto;
+}
+
+.asked-edit {
+	margin-bottom: 16px;
+	padding: 12px;
+	background: var(--color-line);
+	border-radius: 20px;
+}
+
+.asked-edit textarea {
+	max-height: 40dvh;
+	background: var(--color-card);
+	line-height: 1.6;
+	resize: none;
+}
+
+.asked-edit .asked-actions {
+	margin-top: 8px;
+}
+
 .answer .note > :first-child {
 	margin-top: 0;
 }
@@ -1562,6 +1607,16 @@ body.dropping::after {
 	border-radius: 50%;
 	font-size: 20px;
 	font-weight: 700;
+}
+
+.composer .stop::before {
+	content: "";
+	display: block;
+	width: 14px;
+	height: 14px;
+	margin: auto;
+	background: currentcolor;
+	border-radius: 3px;
 }
 
 .composer .send:disabled {

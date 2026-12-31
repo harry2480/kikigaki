@@ -34,16 +34,70 @@ struct GRDBQuestionRepository: QuestionRepository {
 
   func setStatus(_ status: ProcessingStatus, id: Question.ID) async throws {
     try await writer.write { db in
-      try db.executeExpectingChange(
-        sql: "UPDATE questions SET status = ? WHERE id = ?", arguments: [status.rawValue, id])
+      try db.execute(
+        sql: "UPDATE questions SET status = ? WHERE id = ? AND status = 'processing'",
+        arguments: [status.rawValue, id])
     }
   }
 
   func complete(_ id: Question.ID, answer: String) async throws {
     try await writer.write { db in
-      try db.executeExpectingChange(
-        sql: "UPDATE questions SET status = 'done', answer = ? WHERE id = ?",
+      try db.execute(
+        sql: """
+          UPDATE questions SET status = 'done', answer = ?, isStopped = 0
+          WHERE id = ? AND status = 'processing'
+          """,
         arguments: [answer, id])
+    }
+  }
+
+  func stop(_ id: Question.ID, partial: String?) async throws -> Question? {
+    try await change(
+      """
+      UPDATE questions SET status = 'done', answer = COALESCE(answer, ?),
+        isStopped = CASE WHEN answer IS NULL THEN 1 ELSE isStopped END
+      WHERE id = ? AND status IN ('pending', 'processing')
+      RETURNING *
+      """, [partial, id])
+  }
+
+  func redo(_ id: Question.ID) async throws -> Question? {
+    try await change(
+      """
+      UPDATE questions SET status = 'pending'
+      WHERE id = ? AND status IN ('done', 'failed')
+      RETURNING *
+      """, [id])
+  }
+
+  func rewrite(_ id: Question.ID, text: String) async throws -> Question? {
+    try await change(
+      """
+      UPDATE questions SET status = 'pending', text = ?, answer = NULL, isStopped = 0
+      WHERE id = ? AND status IN ('done', 'failed') AND NOT EXISTS (
+        SELECT 1 FROM questions AS later
+        WHERE later.talkId = questions.talkId AND later.id > questions.id)
+      RETURNING *
+      """, [text, id])
+  }
+
+  private func change(_ sql: String, _ arguments: StatementArguments) async throws -> Question? {
+    try await writer.write { db in
+      try Row.fetchOne(db, sql: sql, arguments: arguments).map(Question.init(row:))
+    }
+  }
+
+  func deleteAll(talkID: Talk.ID) async throws -> [Question.ID] {
+    try await writer.write { db in
+      try Int64.fetchAll(
+        db, sql: "DELETE FROM questions WHERE talkId = ? RETURNING id", arguments: [talkID])
+    }
+  }
+
+  func find(_ id: Question.ID) async throws -> Question? {
+    try await writer.read { db in
+      try Row.fetchOne(db, sql: "SELECT * FROM questions WHERE id = ?", arguments: [id])
+        .map(Question.init(row:))
     }
   }
 
@@ -68,7 +122,8 @@ extension Question {
   fileprivate init(row: Row) throws {
     self.init(
       id: row["id"], talkID: row["talkId"], text: row["text"], answer: row["answer"],
-      createdAt: row["createdAt"], status: try decode(row["status"], ProcessingStatus.self))
+      isStopped: row["isStopped"], createdAt: row["createdAt"],
+      status: try decode(row["status"], ProcessingStatus.self))
   }
 }
 

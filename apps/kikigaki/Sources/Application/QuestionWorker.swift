@@ -12,6 +12,8 @@ public struct AnswerDraft: Equatable, Sendable {
 /// 講演の内容への質問に、原文を根拠にして答える。原文は変えない。
 public actor QuestionWorker {
   static let timeout: TimeInterval = 300
+  /// 話の流れとして渡す、前のやり取りの数。
+  static let historyCount = 5
 
   private let questions: any QuestionRepository
   private let segments: any SegmentRepository
@@ -57,6 +59,15 @@ public actor QuestionWorker {
   /// 消した講演の仕事を、途中でもやめる。
   public nonisolated func discard(_ ids: Set<Talk.ID>) { running.discard(ids) }
 
+  /// 今答えている質問なら、途中でもやめる。
+  public nonisolated func stop(_ id: Question.ID) { running.cancel(itemID: id) }
+
+  /// 前の失敗で待っている時間を無くし、すぐに答える。
+  public func restart(_ id: Question.ID) {
+    retries.clear(id)
+    wake()
+  }
+
   public func run() async {
     await loop.run { await processAll() }
   }
@@ -68,7 +79,9 @@ public actor QuestionWorker {
   private func processNext() async -> Bool {
     guard let question = try? await questions.claimNext(excluding: retries.resting(at: now()))
     else { return false }
-    return await running.run(question.talkID) { await self.process(question) }
+    return await running.run(question.talkID, itemID: question.id) {
+      await self.process(question)
+    }
   }
 
   private func process(_ question: Question) async -> Bool {
@@ -78,13 +91,20 @@ public actor QuestionWorker {
       onChange(question.talkID)
     }
     do {
+      let asked = try await questions.all(talkID: question.talkID)
+      // 選んでから始めるまでの間に止められた
+      guard asked.contains(where: { $0.id == question.id && $0.status == .processing })
+      else { return true }
+      let history = asked.filter {
+        $0.id < question.id && $0.status == .done && $0.answer != nil
+      }.suffix(Self.historyCount)
       let spoken = try await segments.all(talkID: question.talkID)
         .filter { $0.currentText?.isEmpty == false }
       let answer = try await gate.respond(
         to: .init(
           model: .sonnet, instructions: Prompts.answer,
           input: Prompts.answerInput(
-            question.text, segments: spoken,
+            question.text, history: Array(history), segments: spoken,
             speakers: SpeakerRules.names(try await speakers.all(talkID: question.talkID)),
             terms: try await terms.all()),
           timeout: Self.timeout,
@@ -94,7 +114,7 @@ public actor QuestionWorker {
       try await questions.complete(question.id, answer: answer)
       retries.clear(question.id)
       return true
-    } catch  where running.isDiscarded(question.talkID) {
+    } catch  where Task.isCancelled || running.isDiscarded(question.talkID) {
       retries.clear(question.id)
       return true
     } catch let error as LanguageModelError where error.isTemporary {

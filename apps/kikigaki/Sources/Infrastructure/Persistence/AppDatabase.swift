@@ -168,6 +168,11 @@ public struct AppDatabase: Sendable {
         t.uniqueKey(["segmentId", "phrase"])
       }
     }
+    migrator.registerMigration("v7") { db in
+      try db.alter(table: "questions") { t in
+        t.add(column: "isStopped", .boolean).notNull().defaults(to: false)
+      }
+    }
     return migrator
   }
 }

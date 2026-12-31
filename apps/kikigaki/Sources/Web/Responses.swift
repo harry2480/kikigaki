@@ -291,6 +291,7 @@ struct QuestionResponse: Encodable {
   let id: Int64
   let text: String
   let answer: String?
+  let isStopped: Bool
   let createdAt: Date
   let status: ProcessingStatus
 
@@ -298,6 +299,7 @@ struct QuestionResponse: Encodable {
     id = question.id
     text = question.text
     answer = question.answer
+    isStopped = question.isStopped
     createdAt = question.createdAt
     status = question.status
   }

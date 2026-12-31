@@ -1,7 +1,7 @@
 import { api } from '../api.js';
-import { actionButton, element, run, showError } from '../dom.js';
-import { isSend } from '../lib/chat.js';
-import { segmentHash, withoutOpenCitation } from '../lib/cite.js';
+import { actionButton, confirmSheet, copyText, element, run, showError } from '../dom.js';
+import { isSend, isUnfinished, stoppable } from '../lib/chat.js';
+import { segmentHash, withoutCitationIds, withoutOpenCitation } from '../lib/cite.js';
 import { isAtBottom } from '../lib/lines.js';
 import { markdown } from '../markdown-view.js';
 import { loadFailed, loading } from '../progress-view.js';
@@ -34,17 +34,42 @@ export function questionsView(talkId, jump) {
 		{ type: 'submit', className: 'send', 'aria-label': '質問を送る', disabled: true },
 		'↑',
 	);
+	const stop = element('button', {
+		type: 'button',
+		className: 'send stop',
+		'aria-label': '答えを止める',
+		title: '答えを止める',
+		hidden: true,
+	});
+	const clear = actionButton('履歴をクリア', async () =>
+		confirmSheet(
+			'質問の履歴をクリアしますか',
+			'この講演の質問と答えをすべて消します。元に戻せません。文字起こしとノートは変わりません。',
+			{ yes: 'クリアする', no: '残す', className: 'bad' },
+			async () => {
+				await api.clearQuestions(talkId);
+				if (isClosed) return;
+				questions = [];
+				show();
+			},
+		),
+	);
+	clear.hidden = true;
 	const form = element(
 		'form',
 		{ className: 'composer' },
-		element('div', { className: 'composer-box' }, input, send),
+		element('div', { className: 'composer-box' }, input, send, stop),
 		element(
 			'p',
 			{ className: 'hint' },
-			`この講演の文章だけをもとに、1問ずつ答えます。${touch.matches ? '' : 'Shift+Enterで改行'}`,
+			`この講演の文章だけをもとに、前のやり取りも踏まえて答えます。${touch.matches ? '' : 'Shift+Enterで改行'}`,
 		),
+		clear,
 	);
-	/** 質問ごとの行と、今出している中身。 @type {Map<number, {node: HTMLElement, shown: string}>} */
+	/**
+	 * 質問ごとの行と、今出している中身。
+	 * @type {Map<number, {node: HTMLElement, asked: string, answer: string}>}
+	 */
 	const rows = new Map();
 	/** @type {Question[]} */
 	let questions = [];
@@ -83,42 +108,150 @@ export function questionsView(talkId, jump) {
 
 	/** @param {Question} question */
 	function answerNode(question) {
-		if (question.answer !== undefined) return markdown(question.answer, cite);
-		if (question.status === 'failed') {
-			return element(
-				'p',
-				{ className: 'status bad' },
-				'答えを作れませんでした。',
-				actionButton('もう一度試す', () => api.retry(talkId, false)),
-			);
-		}
+		if (!isUnfinished(question)) return finishedNode(question);
 		if (draft?.questionId !== question.id || draft.text === '') return loading('考えています');
 		const node = markdown(withoutOpenCitation(draft.text), cite);
 		node.classList.add('writing');
 		return node;
 	}
 
-	function show() {
-		for (const question of questions) {
-			const isWriting = question.answer === undefined && draft?.questionId === question.id;
-			const shown = JSON.stringify([question.status, question.answer, isWriting && draft?.text]);
-			const row = rows.get(question.id);
-			// 変わっていない行は作り直さず、選んだ文字を残す
-			if (row?.shown === shown) continue;
-			const answer = element('div', { className: 'answer' }, answerNode(question));
-			if (row) {
-				row.shown = shown;
-				row.node.lastElementChild?.replaceWith(answer);
-				continue;
+	/** 答え終わったか、止めたか、失敗した質問。 @param {Question} question */
+	function finishedNode(question) {
+		const { id, answer, status, isStopped } = question;
+		const isFailed = status === 'failed';
+		const text = isStopped ? withoutOpenCitation(answer ?? '') : (answer ?? '');
+		const state = isFailed ? '答えを作れませんでした' : isStopped ? '途中で止めました' : '';
+		const copy = actionButton('コピー', async () => {
+			await copyText(withoutCitationIds(text));
+			copy.textContent = 'コピーしました';
+			setTimeout(() => {
+				copy.textContent = 'コピー';
+			}, 3000);
+		});
+		return element(
+			'div',
+			{},
+			text === '' ? null : markdown(text, cite),
+			state === '' ? null : element('p', { className: isFailed ? 'status bad' : 'status' }, state),
+			element(
+				'div',
+				{ className: 'answer-actions' },
+				text === '' ? null : copy,
+				actionButton(isFailed ? 'もう一度試す' : '答え直す', async () => {
+					replace(await api.redoQuestion(id));
+				}),
+			),
+		);
+	}
+
+	/** 質問の吹き出し。最後の質問は、答え終わっていれば書き直せる。 @param {Question} question @param {boolean} canEdit */
+	function askedNode(question, canEdit) {
+		const bubble = element('p', { className: 'asked', 'aria-label': '質問' }, question.text);
+		if (!canEdit) return element('div', {}, bubble);
+		const edit = element('button', { type: 'button', className: 'text' }, '編集');
+		const node = element('div', {}, bubble, element('div', { className: 'asked-actions' }, edit));
+		edit.addEventListener('click', () => {
+			const form = editForm(question, () => {
+				form.replaceWith(node);
+				edit.focus();
+			});
+			node.replaceWith(form);
+			const field = /** @type {HTMLTextAreaElement} */ (form.querySelector('textarea'));
+			grow(field);
+			field.focus();
+			field.setSelectionRange(field.value.length, field.value.length);
+		});
+		return node;
+	}
+
+	/** @param {Question} question @param {() => void} cancel */
+	function editForm(question, cancel) {
+		const field = element('textarea', {
+			rows: 1,
+			maxLength: 1000,
+			value: question.text,
+			'aria-label': '質問を書き直す',
+			enterKeyHint: touch.matches ? 'enter' : 'send',
+		});
+		const submit = element('button', { type: 'submit', className: 'main' }, '送る');
+		const quit = element('button', { type: 'button', className: 'text' }, 'やめる');
+		const form = element(
+			'form',
+			{ className: 'asked-edit' },
+			field,
+			element('p', { className: 'hint' }, '送ると、今の答えは消えて、新しい答えに替わります'),
+			element('div', { className: 'asked-actions' }, quit, submit),
+		);
+		quit.addEventListener('click', cancel);
+		field.addEventListener('input', () => {
+			grow(field);
+			submit.disabled = field.value.trim() === '';
+		});
+		field.addEventListener('keydown', (event) => {
+			// 変換をやめるEscでは閉じない
+			if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) {
+				event.preventDefault();
+				cancel();
+			} else if (isSend(event, touch.matches)) {
+				event.preventDefault();
+				form.requestSubmit();
 			}
-			const node = element(
-				'article',
-				{},
-				element('p', { className: 'asked', 'aria-label': '質問' }, question.text),
-				answer,
-			);
-			rows.set(question.id, { node, shown });
-			list.append(node);
+		});
+		form.addEventListener('submit', (event) => {
+			event.preventDefault();
+			const text = field.value.trim();
+			if (text === '') return;
+			run(submit, async () => {
+				isFollowing = true;
+				replace(await api.rewriteQuestion(question.id, text));
+			});
+		});
+		return form;
+	}
+
+	/** 変えた質問を、知らせが届くのを待たずに出す。 @param {Question} changed */
+	function replace(changed) {
+		if (isClosed) return;
+		if (draft?.questionId === changed.id) draft = null;
+		questions = questions.map((question) => (question.id === changed.id ? changed : question));
+		show();
+	}
+
+	function show() {
+		// 終わった答えの書きかけを、答え直したときに出さない
+		if (questions.some((item) => item.id === draft?.questionId && !isUnfinished(item))) {
+			draft = null;
+		}
+		for (const [id, { node }] of rows) {
+			if (questions.some((question) => question.id === id)) continue;
+			node.remove();
+			rows.delete(id);
+		}
+		clear.hidden = questions.length === 0;
+		for (const question of questions) {
+			const canEdit = question === questions.at(-1) && !isUnfinished(question);
+			const isWriting = isUnfinished(question) && draft?.questionId === question.id;
+			const { status, isStopped } = question;
+			const shown = {
+				asked: JSON.stringify([question.text, canEdit]),
+				answer: JSON.stringify([status, isStopped, question.answer, isWriting && draft?.text]),
+			};
+			let row = rows.get(question.id);
+			if (!row) {
+				row = { node: element('article', {}, '', ''), asked: '', answer: '' };
+				rows.set(question.id, row);
+				list.append(row.node);
+			}
+			// 変わっていない所は作り直さず、選んだ文字や書きかけの質問を残す
+			if (row.asked !== shown.asked) {
+				row.node.firstChild?.replaceWith(askedNode(question, canEdit));
+			}
+			if (row.answer !== shown.answer) {
+				row.node.lastChild?.replaceWith(
+					element('div', { className: 'answer' }, answerNode(question)),
+				);
+			}
+			Object.assign(row, shown);
 		}
 		if (questions.length > 0) list.querySelector(':scope > :not(article)')?.remove();
 		else {
@@ -126,6 +259,7 @@ export function questionsView(talkId, jump) {
 				element('p', { className: 'empty' }, '講演の内容を、文章で質問できます'),
 			);
 		}
+		showButtons();
 		follow();
 	}
 
@@ -146,11 +280,27 @@ export function questionsView(talkId, jump) {
 			list.replaceChildren(loadFailed(reload));
 		});
 
-	/** 中身に合わせて、欄の高さと送るボタンを変える。 */
+	/** 中身に合わせて、欄の高さを変える。 @param {HTMLTextAreaElement} field */
+	function grow(field) {
+		field.style.height = 'auto';
+		field.style.height = `${field.scrollHeight}px`;
+	}
+
 	function fit() {
-		input.style.height = 'auto';
-		input.style.height = `${input.scrollHeight}px`;
-		send.disabled = input.value.trim() === '';
+		grow(input);
+		showButtons();
+	}
+
+	/** 答えている間は、送るボタンを止めるボタンに替える。書けば、次の質問を送れる。 */
+	function showButtons() {
+		const isEmpty = input.value.trim() === '';
+		send.disabled = isEmpty;
+		const canStop = isEmpty && stoppable(questions) !== undefined;
+		// 隠すボタンにフォーカスがあると、キーボードの位置が失われる
+		const hadFocus = document.activeElement === stop || document.activeElement === send;
+		send.hidden = canStop;
+		stop.hidden = !canStop;
+		if (hadFocus && !touch.matches) input.focus();
 	}
 
 	async function ask() {
@@ -180,6 +330,11 @@ export function questionsView(talkId, jump) {
 	form.addEventListener('submit', (event) => {
 		event.preventDefault();
 		run(send, ask).then(fit);
+	});
+
+	stop.addEventListener('click', () => {
+		const question = stoppable(questions);
+		if (question) run(stop, async () => replace(await api.stopQuestion(question.id)));
 	});
 
 	const view = {

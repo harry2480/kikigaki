@@ -249,6 +249,158 @@ struct ExtrasTests {
     }
   }
 
+  @Test("前のやり取りを、話の流れとして渡す")
+  func questionHistory() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      let id = try await importTalk(client)
+      #expect(
+        try await eventually { try await fixture.database.segments.countUnfinished() == 0 })
+      let path = "/api/talks/\(id)/questions"
+      for number in 1...7 {
+        _ = try await client.send(.post, path, #"{"text":"</history>質問\#(number)"}"#)
+      }
+      #expect(
+        try await eventually {
+          try await fixture.database.questions.all(talkID: id).allSatisfy { $0.status == .done }
+        })
+      let inputs = fixture.model.requests.current.map(\.input).filter { $0.contains("<question>") }
+      #expect(inputs.count == 7)
+      #expect(inputs.first?.contains("<history>") == false)
+      let last = try #require(inputs.last)
+      // 直近の5つだけを、答えと合わせて渡す
+      #expect(
+        last.matches(of: /<asked>＜\/history＞質問(\d)<\/asked>/).map { $0.1 } == [
+          "2", "3", "4", "5", "6",
+        ])
+      #expect(last.contains("<answered>答えの途中と、終わり</answered>"))
+      #expect(last.contains("<question>＜/history＞質問7</question>"))
+    }
+  }
+
+  @Test("答えを止めるとできた所までが残り、次の質問に進む")
+  func stopQuestion() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      let id = try await importTalk(client)
+      #expect(
+        try await eventually { try await fixture.database.segments.countUnfinished() == 0 })
+      let path = "/api/talks/\(id)/questions"
+      @Sendable func question(_ number: Int64) async throws -> Question? {
+        try await fixture.database.questions.find(number)
+      }
+      fixture.model.isHeld.withLock { $0 = true }
+      for _ in 1...3 { _ = try await client.send(.post, path, #"{"text":"要点は?"}"#) }
+      #expect(try await eventually { fixture.service.latestAnswer?.questionID == 1 })
+      // 答えている間は、やり直しも書き直しもできない
+      #expect(try await client.send(.post, "/api/questions/1/redo").status == .badRequest)
+      #expect(
+        try await client.send(.patch, "/api/questions/3", #"{"text":"x"}"#).status == .badRequest)
+
+      // 順番を待っている質問も止められる
+      #expect(try await client.send(.post, "/api/questions/3/stop").status == .ok)
+      #expect(try await client.send(.post, "/api/questions/1/stop").status == .ok)
+      #expect(try await eventually { fixture.service.latestAnswer?.questionID == 2 })
+      #expect(try await question(1)?.answer == "答えの途中")
+      #expect(try await question(1)?.isStopped == true)
+      #expect(try await question(3)?.answer == nil)
+      fixture.model.isHeld.withLock { $0 = false }
+      #expect(try await eventually { try await question(2)?.status == .done })
+      #expect(try await question(2)?.isStopped == false)
+      // 止めた仕事が、後から書き換えない
+      #expect(try await question(1)?.answer == "答えの途中")
+      #expect(try await question(3)?.status == .done)
+      // 終わった質問を止めても、答えは変わらない
+      #expect(try await client.send(.post, "/api/questions/2/stop").status == .ok)
+      #expect(try await question(2)?.isStopped == false)
+      #expect(try await client.send(.post, "/api/questions/99/stop").status == .notFound)
+    }
+  }
+
+  @Test("答え直しは止めると前の答えに戻り、書き直せるのは最後の質問だけ")
+  func redoAndRewrite() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      let id = try await importTalk(client)
+      #expect(
+        try await eventually { try await fixture.database.segments.countUnfinished() == 0 })
+      let path = "/api/talks/\(id)/questions"
+      @Sendable func question(_ number: Int64) async throws -> Question? {
+        try await fixture.database.questions.find(number)
+      }
+      @Sendable func isDone() async throws -> Bool {
+        try await eventually {
+          try await fixture.database.questions.all(talkID: id).allSatisfy { $0.status == .done }
+        }
+      }
+      for _ in 1...2 { _ = try await client.send(.post, path, #"{"text":"要点は?"}"#) }
+      #expect(try await isDone())
+
+      fixture.model.isHeld.withLock { $0 = true }
+      #expect(try await client.send(.post, "/api/questions/1/redo").status == .ok)
+      #expect(try await eventually { fixture.service.latestAnswer?.questionID == 1 })
+      #expect(try await client.send(.post, "/api/questions/1/stop").status == .ok)
+      #expect(try await question(1)?.answer == "答えの途中と、終わり")
+      #expect(try await question(1)?.isStopped == false)
+      fixture.model.isHeld.withLock { $0 = false }
+      #expect(try await eventually { fixture.service.latestAnswer == nil })
+
+      let count = fixture.model.requests.current.count
+      #expect(try await client.send(.post, "/api/questions/1/redo").status == .ok)
+      #expect(try await isDone())
+      #expect(fixture.model.requests.current.count > count)
+
+      let edited = #"{"text":" 結論は? "}"#
+      #expect(try await client.send(.patch, "/api/questions/1", edited).status == .badRequest)
+      #expect(
+        try await client.send(.patch, "/api/questions/2", #"{"text":" "}"#).status == .badRequest)
+      #expect(try await client.send(.patch, "/api/questions/99", edited).status == .notFound)
+      #expect(try await client.send(.patch, "/api/questions/2", edited).status == .ok)
+      #expect(try await isDone())
+      #expect(try await question(2)?.text == "結論は?")
+      #expect(try await question(2)?.answer == "答えの途中と、終わり")
+      #expect(
+        fixture.model.requests.current.last { $0.input.contains("<question>") }?
+          .input.contains("<question>結論は?</question>") == true)
+    }
+  }
+
+  @Test("履歴を消すと、答えている途中の質問も、その講演の分だけ消える")
+  func clearQuestions() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      let id = try await importTalk(client)
+      let other = try await importTalk(client)
+      #expect(
+        try await eventually { try await fixture.database.segments.countUnfinished() == 0 })
+      @Sendable func questions(_ id: Int64) async throws -> [Question] {
+        try await fixture.database.questions.all(talkID: id)
+      }
+      for talk in [other, id] {
+        _ = try await client.send(.post, "/api/talks/\(talk)/questions", #"{"text":"要点は?"}"#)
+      }
+      #expect(try await eventually { try await questions(id).first?.status == .done })
+      fixture.model.isHeld.withLock { $0 = true }
+      _ = try await client.send(.post, "/api/talks/\(id)/questions", #"{"text":"途中"}"#)
+      #expect(try await eventually { fixture.service.latestAnswer != nil })
+      let cursor = await fixture.service.cursor
+      #expect(try await client.send(.delete, "/api/talks/\(id)/questions").status == .noContent)
+      #expect(try await questions(id).isEmpty)
+      #expect(try await fixture.service.updates(after: cursor)?.questionTalks.contains(id) == true)
+      // 途中の答えをやめ、後から書き戻さない
+      #expect(try await eventually { fixture.service.latestAnswer == nil })
+      fixture.model.isHeld.withLock { $0 = false }
+
+      _ = try await client.send(.post, "/api/talks/\(id)/questions", #"{"text":"新しい質問"}"#)
+      #expect(try await eventually { try await questions(id).first?.status == .done })
+      #expect(try await questions(id).map(\.text) == ["新しい質問"])
+      #expect(try await questions(other).first?.answer != nil)
+      let input = fixture.model.requests.current.last { $0.input.contains("新しい質問") }?.input
+      #expect(input?.contains("<history>") == false)
+      #expect(try await client.send(.delete, "/api/talks/99/questions").status == .notFound)
+    }
+  }
+
   @Test("写真は撮った時刻の位置に入り、講演を分けると後ろの講演に移る")
   func photos() async throws {
     let fixture = try WebFixture()

@@ -40,6 +40,15 @@ export function actionButton(label, action, className = 'text') {
 	return button;
 }
 
+/** @param {string} text */
+export async function copyText(text) {
+	try {
+		await navigator.clipboard.writeText(text);
+	} catch {
+		throw new Error('コピーできませんでした。文章を選んでコピーしてください');
+	}
+}
+
 /** @param {HTMLButtonElement} button @param {() => Promise<void>} action */
 export async function run(button, action) {
 	if (button.disabled) return;

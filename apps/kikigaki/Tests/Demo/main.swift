@@ -23,6 +23,15 @@ struct SlowModel: LanguageModel {
 
   func respond(to request: LanguageModelRequest) async throws -> String {
     try await Task.sleep(for: delay)
+    if let onText = request.onText {
+      // 質問の答えは、少しずつ出して、途中で止められるようにする
+      let text = "この講演の要点は、評価が大事だということです。\n\n- 1つ目の根拠\n- 2つ目の根拠\n\n以上です。"
+      for end in text.indices {
+        onText(String(text[...end]))
+        try await Task.sleep(for: delay / 20)
+      }
+      return text
+    }
     return try await base.respond(to: request)
   }
 }
