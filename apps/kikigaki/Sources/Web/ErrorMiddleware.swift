@@ -55,9 +55,9 @@ struct ErrorMiddleware: RouterMiddleware {
 
   private static func message(_ error: AudioImportError) -> String {
     switch error {
-    case .unreadable: "音声として読めないファイルです"
+    case .unreadable: "音を読み取れないファイルです。音の入っていない動画も取り込めません"
     case .needsConverter:
-      "そのままでは読めないファイルです。音声や動画なら、\(HostComputer.name)にffmpegを入れると読めます"
+      "そのままでは読めないファイルです。音の入った動画や音声なら、\(HostComputer.name)にffmpegを入れると読めます"
     case .tooLong: "音声が長すぎます。分けてから取り込んでください"
     case .inFile(let number, let reason): "上から\(number)つ目のファイル: \(message(reason))"
     }

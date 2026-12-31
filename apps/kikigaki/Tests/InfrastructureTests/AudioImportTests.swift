@@ -88,6 +88,23 @@
     #expect(abs(crossings - 1_320) < 10)
   }
 
+  @Test("動画からは、音だけを取り出す", arguments: [AVFileType.mp4, .mov])
+  func importsVideo(_ type: AVFileType) async throws {
+    let directory = try TemporaryDirectory()
+    let store = try WAVFileStore(directory: directory.url)
+    let sound = directory.url.appendingPathComponent("sound.m4a")
+    try writeStereo(to: sound, seconds: 3)
+    let video = directory.url.appendingPathComponent("video")
+    try await writeVideo(to: video, type: type, sound: sound)
+    let upload = try store.makeUpload(fileName: type == .mp4 ? "講演.mp4" : "講演.MOV")
+    try Data(contentsOf: video).write(to: upload)
+    let file = try store.adopt(upload, endedAt: Date(), ffmpeg: nil)
+    #expect(abs(file.length.seconds - 3) < 0.2)
+    let range = try #require(AudioRange(start: .init(seconds: 1), end: .init(seconds: 2)))
+    let samples = try store.read(file.name, range: range)
+    #expect(abs(zip(samples, samples.dropFirst()).count { $0 < 0 && $1 >= 0 } - 440) < 5)
+  }
+
   @Test("拡張子が中身と違っても、名前が無くても取り込む", arguments: ["録音.mp3", "録音.wav", "録音"])
   func importsMisnamedFile(_ name: String) throws {
     let directory = try TemporaryDirectory()
@@ -136,6 +153,45 @@
     try Data("#!/bin/sh\n\(body)\n".utf8).write(to: url)
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
     return url
+  }
+
+  /// 音に、黒い画面を1秒に1枚付けた動画を書く。
+  private func writeVideo(to url: URL, type: AVFileType, sound: URL) async throws {
+    let asset = AVURLAsset(url: sound)
+    let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+    let format = try #require(try await track.load(.formatDescriptions).first)
+    let reader = try AVAssetReader(asset: asset)
+    let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+    reader.add(output)
+
+    let writer = try AVAssetWriter(outputURL: url, fileType: type)
+    let audio = AVAssetWriterInput(
+      mediaType: .audio, outputSettings: nil, sourceFormatHint: format)
+    let video = AVAssetWriterInput(
+      mediaType: .video,
+      outputSettings: [
+        AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 128, AVVideoHeightKey: 128,
+      ])
+    let frames = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video)
+    writer.add(video)
+    writer.add(audio)
+    try #require(writer.startWriting() && reader.startReading())
+    writer.startSession(atSourceTime: .zero)
+    var pixels: CVPixelBuffer?
+    CVPixelBufferCreate(nil, 128, 128, kCVPixelFormatType_32BGRA, nil, &pixels)
+    let picture = try #require(pixels)
+    for second in 0..<3 {
+      while !video.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+      frames.append(picture, withPresentationTime: CMTime(value: Int64(second), timescale: 1))
+    }
+    video.markAsFinished()
+    while let buffer = output.copyNextSampleBuffer() {
+      while !audio.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+      audio.append(buffer)
+    }
+    audio.markAsFinished()
+    await writer.finishWriting()
+    try #require(writer.status == .completed)
   }
 
   /// 440Hzの音を書く。書き終えるとファイルが閉じる。

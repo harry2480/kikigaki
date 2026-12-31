@@ -96,7 +96,8 @@ struct WAVResponse {
 /// 講演を後から使うための機能(F15)の受け付け。
 struct ExtrasRoutes {
   static let photoLimit = 20_000_000
-  static let importLimit: Int64 = 4_000_000_000
+  /// 4Kの動画で数時間分。空き容量は、受け取る前に別に確かめる。
+  static let importLimit: Int64 = 100_000_000_000
   /// 1つの講演につなげるファイルの数。
   static let importFileLimit = 100
 
@@ -162,7 +163,7 @@ struct ExtrasRoutes {
       throw ServiceError.invalid("ファイルが空です")
     }
     guard length <= Self.importLimit else {
-      throw ServiceError.invalid("1つの講演に取り込めるのは、合わせて4GBまでです")
+      throw ServiceError.invalid("1つの講演に取り込めるのは、合わせて100GBまでです")
     }
     // 1つの講演が複数のファイルに分かれていれば、本文に続けて入っている
     let names = query.getAll("file")
