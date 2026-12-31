@@ -53,14 +53,12 @@
       _ = try await source { $0.id == "powershell.exe" }
       let capture = WindowsCapture()
       let sources = capture.sources()
-      for source in (0..<4).flatMap({ _ in [sources.first(where: \.isMicrophone), sources.last] })
-      {
+      for source in [sources.first(where: \.isMicrophone), sources.last] {
         let events = try await capture.start(source: #require(source))
         let samples = await Self.collect(events, seconds: 3)
         await capture.stop()
-        print("DIAG", source?.name ?? "", Self.report(samples))
-        #expect(Self.level(samples, Self.chosenPitch) > 0.15)
-        #expect(Self.level(samples, Self.otherPitch) > 0.15)
+        #expect(Self.averageLevel(samples, Self.chosenPitch) > 0.2)
+        #expect(Self.averageLevel(samples, Self.otherPitch) > 0.2)
       }
     }
 
@@ -124,20 +122,14 @@
       return samples
     }
 
-    /// 0.1秒ごとの、2つの高さの音の大きさ(千分率)と波のずれ(度)。
-    private static func report(_ samples: [Int16]) -> String {
-      stride(from: 0, to: samples.count - 1_599, by: 1_600).map { start in
-        [chosenPitch, otherPitch].map { pitch in
-          var (real, imaginary) = (0.0, 0.0)
-          for index in start..<(start + 1_600) {
-            let angle = 2 * Double.pi * pitch * Double(index) / 16_000
-            real += Double(samples[index]) * cos(angle)
-            imaginary += Double(samples[index]) * sin(angle)
-          }
-          let level = (real * real + imaginary * imaginary).squareRoot() / 800 / 32_768
-          return "\(Int(level * 1_000))@\(Int(atan2(imaginary, real) * 180 / Double.pi))"
-        }.joined(separator: "/")
-      }.joined(separator: " ")
+    /// 0.1秒ごとに測った大きさの平均。CIの仮の音の装置は、まれに波が一瞬ずれる。
+    /// 全体を1度に測ると、その1回だけで小さく出る。音が欠けたり、細かく途切れたりすれば、これでも下がる。
+    private static func averageLevel(_ samples: [Int16], _ pitch: Double) -> Double {
+      let size = AudioPosition.sampleRate / 10
+      let levels = stride(from: 0, to: samples.count, by: size).map {
+        level(Array(samples[$0..<min($0 + size, samples.count)]), pitch)
+      }
+      return levels.reduce(0, +) / Double(max(1, levels.count))
     }
 
     /// その高さの音の大きさ。最大で1。
