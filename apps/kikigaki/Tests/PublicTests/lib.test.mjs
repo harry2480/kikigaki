@@ -21,7 +21,7 @@ import {
 	meterValue,
 	time,
 } from '../../Sources/Web/Public/lib/format.js';
-import { isJapanese } from '../../Sources/Web/Public/lib/japanese.js';
+import { isJapanese, isMostlyForeign } from '../../Sources/Web/Public/lib/japanese.js';
 import { draftLabel, isAtBottom, isDraftShown, Lines } from '../../Sources/Web/Public/lib/lines.js';
 import { bolds, parse } from '../../Sources/Web/Public/lib/markdown.js';
 import { isNone, items, sections } from '../../Sources/Web/Public/lib/note.js';
@@ -338,4 +338,18 @@ test('確かめていない所の並びと、次の所', () => {
 		['<b>の', '分散処理'],
 	);
 	assert.deepEqual(marks(segment(5, undefined)), []);
+});
+
+test('文の8割以上が日本語以外の講演だけを、日本語以外の講演とみなす', () => {
+	const talk = (/** @type {number} */ foreign, /** @type {number} */ japanese) => [
+		...Array(foreign).fill({ text: 'GitHub Cloudflare' }),
+		...Array(japanese).fill({ text: 'GitHubを使います' }),
+	];
+	assert.equal(isMostlyForeign(talk(8, 2)), true);
+	assert.equal(isMostlyForeign(talk(79, 21)), false);
+	assert.equal(isMostlyForeign(talk(1, 9)), false);
+	// 声ではなかった区間と、まだ文字になっていない区間は数えない
+	assert.equal(isMostlyForeign([...talk(4, 1), { text: '' }, {}]), true);
+	assert.equal(isMostlyForeign([{}]), false);
+	assert.equal(isMostlyForeign([]), false);
 });

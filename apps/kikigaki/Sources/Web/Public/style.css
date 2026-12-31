@@ -1076,7 +1076,8 @@ details > :last-child {
 
 .tabs {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
+	grid-auto-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
 	border-bottom: 1px solid var(--color-line);
 }
 
@@ -1104,7 +1105,7 @@ details > :last-child {
 .talk[data-tab="question"] .talk-lines,
 .talk:not([data-tab="note"]) .talk-note,
 .talk:not([data-tab="question"]) .questions,
-.talk[data-tab="original"] .translation,
+.talk.foreign[data-tab="original"] .translation,
 .talk[data-tab="translation"] li:not(.only) > .original:not(.state) {
 	display: none;
 }
@@ -1112,6 +1113,11 @@ details > :last-child {
 .talk .original:not(.state) {
 	color: inherit;
 	line-height: 1.7;
+}
+
+/* 日本語の講演に混じった、日本語以外の文の訳 */
+.talk:not(.foreign) .translation:not(.state) {
+	color: var(--color-muted);
 }
 
 .note h3,
