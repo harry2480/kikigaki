@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { actionButton, confirmSheet, element, run, showError } from '../dom.js';
 import { takenAt } from '../lib/exif.js';
 import { audioFileName, dateTime, duration } from '../lib/format.js';
+import { speakerMessage } from '../lib/speakers.js';
 import { noteMessage, noteProgress } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
 import { noteView } from '../note-view.js';
@@ -9,6 +10,7 @@ import { openEdit } from './edit.js';
 import { openReprocess } from './import.js';
 import { questionsView } from './questions.js';
 import { openRename } from './rename.js';
+import { openSpeaker } from './speaker.js';
 
 const TABS = [
 	{ id: 'note', label: 'ノート' },
@@ -30,6 +32,7 @@ export function talkView(state, id) {
 	const player = element('audio', { controls: true, preload: 'none', hidden: true });
 	const actions = element('div', { className: 'talk-actions' });
 	const transcript = element('div');
+	const speakerState = element('p', { className: 'hint', role: 'status', hidden: true });
 
 	/** @type {import("../api.js").TalkDetail | null} */
 	let detail = null;
@@ -78,6 +81,8 @@ export function talkView(state, id) {
 			// 音声はMacの外に出さないので、Macのブラウザでだけ再生できる
 			play: state.isLocal && talk.seconds !== undefined ? play : undefined,
 			deletePhoto,
+			speakers: talk.speakers,
+			nameSpeaker: (speaker) => openSpeaker(id, speaker, load),
 		});
 		view.add(detail.segments, talk);
 		transcript.replaceChildren(
@@ -180,6 +185,12 @@ export function talkView(state, id) {
 		if (isSplitting) pick('original');
 		showLines();
 	});
+	const identify = actionButton('話者を付ける', async () => {
+		await api.identifySpeakers(id);
+		// 様子と結果は、文の一覧に出る
+		if (node.dataset.tab !== 'translation') pick('original');
+		await load();
+	});
 	const reprocess = actionButton('文字起こしし直す', async () => {
 		if (detail) openReprocess(detail.talk, state);
 	});
@@ -189,7 +200,18 @@ export function talkView(state, id) {
 		const { startedAt, displayName } = detail.talk;
 		element('a', { href: audioURL, download: audioFileName(startedAt, displayName) }).click();
 	});
-	actions.append(copy, remake, retry, rename, photo, split, reprocess, saveAudio, photoInput);
+	actions.append(
+		copy,
+		remake,
+		retry,
+		rename,
+		photo,
+		split,
+		identify,
+		reprocess,
+		saveAudio,
+		photoInput,
+	);
 
 	/** @type {Map<HTMLButtonElement, number>} */
 	const timers = new Map();
@@ -215,6 +237,10 @@ export function talkView(state, id) {
 		const isEnded = talk.seconds !== undefined;
 		remake.hidden = !isEnded;
 		reprocess.hidden = !isEnded;
+		identify.hidden =
+			!isEnded || (talk.speakerStatus !== undefined && talk.speakerStatus !== 'failed');
+		speakerState.textContent = speakerMessage(talk);
+		speakerState.hidden = speakerState.textContent === '';
 		// 音声はMacの外に出さないので、Macのブラウザでだけ保存できる
 		saveAudio.hidden = !isEnded || !state.isLocal;
 		split.hidden = !isEnded || segments.length < 2;
@@ -245,7 +271,7 @@ export function talkView(state, id) {
 						element(
 							'p',
 							{ className: 'outdated' },
-							'直した文は、まだこのノートに入っていません。直し終わったら「ノートを作り直す」を押してください。',
+							'直した文や話者の名前が、まだこのノートに入っていません。直し終わったら「ノートを作り直す」を押してください。',
 						),
 					]
 				: []),
@@ -291,7 +317,12 @@ export function talkView(state, id) {
 				'div',
 				{ className: 'talk-body' },
 				element('aside', { className: 'talk-aside' }, note, questions.node),
-				element('section', { className: 'talk-lines', 'aria-label': '原文と日本語訳' }, transcript),
+				element(
+					'section',
+					{ className: 'talk-lines', 'aria-label': '原文と日本語訳' },
+					speakerState,
+					transcript,
+				),
 			),
 		),
 	);
@@ -308,12 +339,20 @@ export function talkView(state, id) {
 			if (!detail) return;
 			const talk = updates.talks.find((item) => item.id === id);
 			const added = updates.segments.filter((segment) => segment.talkId === id);
-			// ノートができたときと、初めの文が届いたときは、全体を読み直す
+			// ノートができたとき、話者が変わったとき、初めの文が届いたときは、全体を読み直す
 			const isNoteReady = talk?.noteStatus === 'done' && detail.talk.noteStatus !== 'done';
 			const photos = (/** @type {import("../api.js").Talk} */ item) =>
 				item.photos.map((photo) => photo.id).join();
 			const hasNewPhotos = talk !== undefined && photos(talk) !== photos(detail.talk);
-			if (isNoteReady || hasNewPhotos || (detail.segments.length === 0 && added.length > 0)) {
+			const speakers = (/** @type {import("../api.js").Talk} */ item) =>
+				JSON.stringify([item.speakerStatus === 'done', item.speakers]);
+			const hasNewSpeakers = talk !== undefined && speakers(talk) !== speakers(detail.talk);
+			if (
+				isNoteReady ||
+				hasNewPhotos ||
+				hasNewSpeakers ||
+				(detail.segments.length === 0 && added.length > 0)
+			) {
 				reload();
 				return;
 			}

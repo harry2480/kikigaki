@@ -33,6 +33,7 @@ struct TranscriptEditTests {
     }
     if isEnded {
       try await database.talks.end(talk.id, at: .init(seconds: Double(texts.count * 10)))
+      try await database.speakers.skipNext()
     }
     try await database.translations.enqueueMissing(isNeeded: TranslationRules.isNeeded)
     return try await database.segments.all(talkID: talk.id)
@@ -146,6 +147,7 @@ struct TranscriptEditTests {
     try await edit(segment, "録音中", base: "a")
     #expect(try await isEdited() == false)
     try await database.talks.end(id, at: .init(seconds: 10))
+    try await database.speakers.skipNext()
 
     #expect(try await database.notes.claimNext(excluding: [])?.id == id)
     try await edit(segment, "作成中", base: "録音中")

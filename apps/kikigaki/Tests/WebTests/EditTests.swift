@@ -59,7 +59,7 @@ struct EditTests {
         })
       let requests = fixture.model.requests.current
       #expect(requests.contains { $0.schema != nil && $0.input.contains(">Fixed<") })
-      #expect(requests.contains { $0.schema == nil && $0.input.contains("] Fixed") })
+      #expect(requests.contains { $0.schema == nil && $0.input.contains("] 話者1: Fixed") })
       // 録音中に直した文は、初めからノートに入っている
       #expect(try await isNoteOutdated(client) == false)
       let samples = try await fixture.service.audio(1).range

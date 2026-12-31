@@ -25,8 +25,10 @@ private struct WorkerFixture {
     store = MarkdownNoteStore(directory: directory.url)
   }
 
-  func makeTalk(_ texts: [String], spacing: Double = 10, isEnded: Bool = true) async throws -> Talk
-  {
+  /// `waitsForSpeakers` がfalseなら、話者を判定できなかったことにする。
+  func makeTalk(
+    _ texts: [String], spacing: Double = 10, isEnded: Bool = true, waitsForSpeakers: Bool = false
+  ) async throws -> Talk {
     let session = try await database.sessions.create(
       startedAt: clock.current, microphone: "m", audioFile: UUID().uuidString)
     let talk = try await database.talks.create(
@@ -42,6 +44,7 @@ private struct WorkerFixture {
     }
     if isEnded {
       try await database.talks.end(talk.id, at: .init(seconds: Double(texts.count) * spacing))
+      if !waitsForSpeakers { try await database.speakers.skipNext() }
     }
     return talk
   }
@@ -52,7 +55,8 @@ private struct WorkerFixture {
       model.map { LanguageModelGate(base: $0, network: network, now: { clock.current }) } ?? gate
     return .init(
       notes: database.notes, talks: database.talks, segments: database.segments,
-      terms: database.terms, store: store, gate: gate, log: log, now: { clock.current })
+      speakers: database.speakers, terms: database.terms, store: store, gate: gate, log: log,
+      now: { clock.current })
   }
 
   func translationWorker() -> TranslationWorker {

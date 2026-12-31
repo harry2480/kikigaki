@@ -13,14 +13,16 @@
  *   checks: {id: string, label: string, ok: boolean | undefined, message: string}[],
  *   isOwnerRegistered: boolean, isLocal: boolean}} State
  * @typedef {{id: number, talkId: number, position: number, at: string, text: string | undefined,
- *   original: string | undefined, status: Status, translation: string | undefined, translationStatus: Status | undefined}} Segment
+ *   original: string | undefined, speaker: number | undefined, status: Status, translation: string | undefined, translationStatus: Status | undefined}} Segment
  * @typedef {{id: number, position: number, pausedAt: string, resumedAt: string | undefined}} Pause
  * @typedef {{id: number, position: number, takenAt: string}} Photo
+ * @typedef {{number: number, name: string, displayName: string}} Speaker
  * @typedef {{id: number, text: string, answer: string | undefined, createdAt: string,
  *   status: Status}} Question
  * @typedef {{id: number, name: string, displayName: string, language: string,
  *   languageLabel: string, startedAt: string, seconds: number | undefined, noteStatus: Status | undefined,
- *   noteStatusLabel: string, hasNote: boolean, isNoteOutdated: boolean, start: number, pauses: Pause[], photos: Photo[]}} Talk
+ *   noteStatusLabel: string, hasNote: boolean, isNoteOutdated: boolean,
+ *   speakerStatus: Status | undefined, speakers: Speaker[], start: number, pauses: Pause[], photos: Photo[]}} Talk
  * @typedef {{talk: Talk, segments: Segment[], note: string | undefined}} TalkDetail
  * @typedef {{segments: Segment[], talks: Talk[], hasDigests: boolean, questionTalks: number[]}} Updates
  * @typedef {{id: number, heard: string, written: string, note: string}} Term
@@ -94,6 +96,11 @@ export const api = {
 	retry: (id, remake) => call('POST', `/api/talks/${id}/retry`, { remake }),
 	/** @param {number} id @param {number} segmentId @returns {Promise<Talk>} */
 	split: (id, segmentId) => call('POST', `/api/talks/${id}/split`, { segmentId }),
+	/** 話者を付ける。 @param {number} id */
+	identifySpeakers: (id) => call('POST', `/api/talks/${id}/speakers`),
+	/** 空の名前なら、初めの名前に戻す。 @param {number} id @param {number} number @param {string} name */
+	renameSpeaker: (id, number, name) =>
+		call('PATCH', `/api/talks/${id}/speakers/${number}`, { name }),
 	/**
 	 * 文を直す。`text` を省くと、機械が文字にした文に戻す。
 	 * @param {number} id @param {{text?: string, base: string}} input `base` は直し始めたときの文

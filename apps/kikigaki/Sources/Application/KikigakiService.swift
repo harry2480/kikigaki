@@ -36,6 +36,7 @@ public struct TalkDetail: Sendable {
   public let segments: [Segment]
   public let translations: [Segment.ID: Translation]
   public let pauses: [Pause]
+  public let speakers: [Speaker]
   public let photos: [Photo]
   public let note: String?
 }
@@ -47,6 +48,7 @@ public struct ServiceUpdates: Sendable {
   public var translations: [Segment.ID: Translation] = [:]
   public var talks: [Talk] = []
   public var pauses: [Session.ID: [Pause]] = [:]
+  public var speakers: [Talk.ID: [Speaker]] = [:]
   public var photos: [Session.ID: [Photo]] = [:]
   /// 質問か答えが変わった講演。
   public var questionTalks: [Talk.ID] = []
@@ -64,6 +66,7 @@ public actor KikigakiService {
     public var sleepPreventer: any SleepPreventer
     public var makeDetector: @Sendable () async throws -> any SpeechDetector
     public var transcriber: any Transcriber
+    public var diarizer: any SpeakerDiarizer
     public var languageModel: any LanguageModel
     public var network: any NetworkStatus
     public var device: any DeviceStatus
@@ -75,6 +78,7 @@ public actor KikigakiService {
     public var talks: any TalkRepository
     public var segments: any SegmentRepository
     public var pauses: any PauseRepository
+    public var speakers: any SpeakerRepository
     public var terms: any TermRepository
     public var notes: any NoteRepository
     public var translations: any TranslationRepository
@@ -90,11 +94,13 @@ public actor KikigakiService {
       importer: any AudioImporter,
       sleepPreventer: any SleepPreventer,
       makeDetector: @escaping @Sendable () async throws -> any SpeechDetector,
-      transcriber: any Transcriber, languageModel: any LanguageModel,
+      transcriber: any Transcriber, diarizer: any SpeakerDiarizer,
+      languageModel: any LanguageModel,
       network: any NetworkStatus, device: any DeviceStatus, external: any ExternalServices,
       owner: any OwnerStore, noteStore: any NoteStore, log: any ActivityLog,
       sessions: any SessionRepository, talks: any TalkRepository,
       segments: any SegmentRepository, pauses: any PauseRepository,
+      speakers: any SpeakerRepository,
       terms: any TermRepository, notes: any NoteRepository,
       translations: any TranslationRepository, digests: any DigestRepository,
       questions: any QuestionRepository, photos: any PhotoRepository,
@@ -109,6 +115,7 @@ public actor KikigakiService {
       self.sleepPreventer = sleepPreventer
       self.makeDetector = makeDetector
       self.transcriber = transcriber
+      self.diarizer = diarizer
       self.languageModel = languageModel
       self.network = network
       self.device = device
@@ -120,6 +127,7 @@ public actor KikigakiService {
       self.talks = talks
       self.segments = segments
       self.pauses = pauses
+      self.speakers = speakers
       self.terms = terms
       self.notes = notes
       self.translations = translations
@@ -143,6 +151,7 @@ public actor KikigakiService {
   private let monitor: MicrophoneMonitor
   private let gate: LanguageModelGate
   let transcription: TranscriptionWorker
+  private let speaker: SpeakerWorker
   private let translation: TranslationWorker
   private let note: NoteWorker
   private let digest: DigestWorker
@@ -169,9 +178,17 @@ public actor KikigakiService {
       for id in ids { board.add(.segment(id)) }
     }
     let note = NoteWorker(
-      notes: parts.notes, talks: parts.talks, segments: parts.segments, terms: parts.terms,
-      store: parts.noteStore, gate: gate, log: parts.log, now: parts.now
+      notes: parts.notes, talks: parts.talks, segments: parts.segments,
+      speakers: parts.speakers, terms: parts.terms, store: parts.noteStore, gate: gate,
+      log: parts.log, now: parts.now
     ) { board.add(.talk($0)) }
+    let speaker = SpeakerWorker(
+      speakers: parts.speakers, segments: parts.segments, sessions: parts.sessions,
+      store: parts.audio, diarizer: parts.diarizer, log: parts.log, now: parts.now
+    ) {
+      board.add(.talk($0))
+      note.wake()
+    }
     let transcription = TranscriptionWorker(
       segments: parts.segments, talks: parts.talks, sessions: parts.sessions,
       store: parts.audio, transcriber: parts.transcriber, now: parts.now
@@ -180,9 +197,11 @@ public actor KikigakiService {
       case .transcribed(let id, _):
         board.add(.segment(id))
         translation.wake()
+        speaker.wake()
         note.wake()
       case .failed(let id, _):
         board.add(.segment(id))
+        speaker.wake()
         note.wake()
         parts.log.record("文字起こしに失敗: 区間\(id)")
       case .unavailable(let isUnavailable):
@@ -195,7 +214,7 @@ public actor KikigakiService {
       gate: gate, log: parts.log, now: parts.now
     ) { board.add(.digests) }
     question = QuestionWorker(
-      questions: parts.questions, segments: parts.segments,
+      questions: parts.questions, segments: parts.segments, speakers: parts.speakers,
       terms: parts.terms, gate: gate, log: parts.log, now: parts.now
     ) { board.add(.questions($0)) }
     ledger = RecordLedger(
@@ -214,6 +233,7 @@ public actor KikigakiService {
           if let id = board.currentTalkID { board.add(.talk(id)) }
         case .talkEnded(let id):
           board.add(.talk(id))
+          speaker.wake()
           note.wake()
           translation.wake()
         case .sessionEnded:
@@ -223,6 +243,7 @@ public actor KikigakiService {
           parts.log.record(isFailing ? "記録をDBに書けない" : "記録をDBに書けるように戻った")
         }
       })
+    self.speaker = speaker
     self.translation = translation
     self.note = note
     self.transcription = transcription
@@ -259,6 +280,7 @@ public actor KikigakiService {
     tasks = [
       Task { [pipeline] in await pipeline.run(recorder.events) },
       transcriptionTask,
+      Task(priority: .utility) { [speaker] in await speaker.run() },
       Task(priority: .utility) { [translation] in await translation.run() },
       Task(priority: .utility) { [note] in await note.run() },
       Task(priority: .utility) { [digest] in await digest.run() },
@@ -414,10 +436,11 @@ public actor KikigakiService {
     parts.log.record("録音を停止")
   }
 
-  /// 録音だけを続け、文字起こし、翻訳、ノートを後回しにするか。
+  /// 録音だけを続け、文字起こし、話者の判定、翻訳、ノートを後回しにするか。
   public func setSuspended(_ suspended: Bool) async {
     isSuspended = suspended
     await transcription.setSuspended(suspended)
+    await speaker.setSuspended(suspended)
     await translation.setSuspended(suspended)
     await note.setSuspended(suspended)
     await digest.setSuspended(suspended)
@@ -451,6 +474,7 @@ public actor KikigakiService {
       guard let talk = try await parts.talks.find(id) else { continue }
       updates.talks.append(talk)
       updates.pauses[talk.sessionID] = try await parts.pauses.all(sessionID: talk.sessionID)
+      updates.speakers[id] = try await parts.speakers.all(talkID: id)
       updates.photos[talk.sessionID] = try await parts.photos.all(sessionID: talk.sessionID)
     }
     updates.questionTalks = unique.compactMap {
@@ -467,6 +491,7 @@ public actor KikigakiService {
       talk: talk, segments: try await parts.segments.all(talkID: id),
       translations: Self.bySegment(try await parts.translations.all(talkID: id)),
       pauses: try await parts.pauses.all(sessionID: talk.sessionID),
+      speakers: try await parts.speakers.all(talkID: id),
       photos: try await parts.photos.all(sessionID: talk.sessionID),
       note: talk.noteFile.flatMap { try? parts.noteStore.read($0) })
   }
@@ -518,8 +543,28 @@ public actor KikigakiService {
     let created = try await parts.talks.split(id, from: segmentID)
     board.add(.talk(id))
     board.add(.talk(created.id))
+    speaker.wake()
     note.wake()
     return created
+  }
+
+  // MARK: 話者
+
+  /// 判定していないか、失敗した講演の話者を判定する。ノートは作り直さない。
+  public func identifySpeakers(_ id: Talk.ID) async throws {
+    guard try await parts.talks.find(id) != nil else { throw RepositoryError.notFound }
+    try await parts.speakers.request(talkID: id)
+    board.add(.talk(id))
+    speaker.wake()
+  }
+
+  /// 話者の名前を変える。空なら「話者1」のような初めの名前に戻す。ノートは作り直さない。
+  public func renameSpeaker(_ number: Int, of id: Talk.ID, name: String) async throws {
+    guard let name = Speaker.normalize(name) else {
+      throw ServiceError.invalid("話者の名前は\(Speaker.maximumNameLength)文字までです")
+    }
+    try await parts.speakers.rename(number, talkID: id, name: name)
+    board.add(.talk(id))
   }
 
   private static func bySegment(_ translations: [Translation]) -> [Segment.ID: Translation] {

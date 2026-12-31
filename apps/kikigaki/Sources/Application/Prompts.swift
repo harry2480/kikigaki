@@ -65,6 +65,8 @@ enum Prompts {
       聞き取りを誤っていそうな所を「- [時刻] 元の語句: 理由」の形で並べる。無ければ「なし」と書く
 
       - 原文に無いことを書かない
+      - 時刻の後に「名前:」が付いていれば、話した人の名前。整えた原文と日本語訳では、話す人が変わる所で\
+      必ず段落を分け、その段落の初めに「名前: 」を付ける。名前は変えず、訳さない
       - 自信を持って直せない語句は、直さずに直後へ「(?)」を付け、3つ目の項目にも挙げる
       - <terms> にある用語は、指定された書き方にそろえる
       - 見出し(#で始まる行)とHTMLは使わない
@@ -98,16 +100,19 @@ enum Prompts {
     講演に出てきた製品、技術、組織の名前を箇条書きにする。無ければ「なし」と書く
 
     - 講演に無いことを書かない
+    - 段落の初めに「名前:」が付いていれば、話した人の名前。対談や質疑では、誰の発言かが分かるように書く。\
+    「話者1」のような仮の名前しか無ければ、文脈で分かる役割(司会、質問者など)で書いてよい
     - <terms> にある用語は、指定された書き方にそろえる
     - 見出し(#で始まる行)は「\(summarySections[2])」の中でだけ使う。HTMLは使わない
     """
 
-  static func noteBodyInput(_ segments: [Segment], from start: AudioPosition, terms: [Term])
-    -> String
-  {
+  static func noteBodyInput(
+    _ segments: [Segment], from start: AudioPosition, speakers: [Int: String], terms: [Term]
+  ) -> String {
     let lines = segments.map { segment in
       let time = clock(segment.range.start.seconds - start.seconds)
-      return "[\(time)] \(escape(segment.currentText ?? "(文字にできなかった区間)"))"
+      let text = escape(segment.currentText ?? "(文字にできなかった区間)")
+      return "[\(time)] \(speaker(of: segment, speakers))\(text)"
     }
     return """
       \(termList(terms))
@@ -163,6 +168,7 @@ enum Prompts {
 
     - 初めに答えを短く書き、その後に根拠となる発言を挙げる
     - 根拠には、発言の時刻を [時:分] の形で添える
+    - 時刻の後に「名前:」が付いていれば、話した人の名前。誰の発言かが大事な質問では、名前も書く
     - 講演で触れられていないことは、推測で補わず「この講演では触れられていません」と書く
     - 聞き取りを誤っていそうな所を根拠にするときは、そのことを書く
     - <terms> にある用語は、指定された書き方にそろえる
@@ -170,7 +176,8 @@ enum Prompts {
     """
 
   static func answerInput(
-    _ question: String, segments: [Segment], terms: [Term], timeZone: TimeZone = .current
+    _ question: String, segments: [Segment], speakers: [Int: String], terms: [Term],
+    timeZone: TimeZone = .current
   ) -> String {
     // 画面に出ている時刻と同じ形にする
     let formatter = DateFormatter()
@@ -178,7 +185,8 @@ enum Prompts {
     formatter.timeZone = timeZone
     formatter.dateFormat = "HH:mm"
     let lines = segments.map { segment in
-      "[\(formatter.string(from: segment.startedAt))] \(escape(segment.currentText ?? ""))"
+      let time = formatter.string(from: segment.startedAt)
+      return "[\(time)] \(speaker(of: segment, speakers))\(escape(segment.currentText ?? ""))"
     }
     return """
       \(termList(terms))
@@ -194,6 +202,11 @@ enum Prompts {
   static func clock(_ seconds: Double) -> String {
     let total = Int(max(0, seconds))
     return String(format: "%02d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
+  }
+
+  /// 発言の前に付ける名前。分からなければ空。
+  private static func speaker(of segment: Segment, _ names: [Int: String]) -> String {
+    segment.speaker.flatMap { names[$0] }.map { "\(escape($0)): " } ?? ""
   }
 
   private static func termList(_ terms: [Term]) -> String {

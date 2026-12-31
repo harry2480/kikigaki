@@ -681,9 +681,20 @@ button.latest {
 	font-weight: 400;
 }
 
-.edited {
-	color: var(--color-muted);
-	font-size: 11px;
+.lines .speaker {
+	margin: 0 0 6px;
+	font-weight: 600;
+}
+
+.lines .speaker button {
+	min-width: 44px;
+	margin: -10px 0;
+	padding: 0;
+	text-align: left;
+}
+
+.talk-lines > .hint {
+	margin: 12px 0;
 }
 
 .lines .original {

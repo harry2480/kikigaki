@@ -33,6 +33,7 @@ struct WebFixture {
   let capture = FakeCapture()
   let device = FakeDevice()
   let transcriber = FakeTranscriber(sentences: ["Hello <b>world</b>."])
+  let diarizer = FakeDiarizer()
   let model = FakeLanguageModel()
   let owner = FakeOwnerStore()
   /// 時計を進める秒数。
@@ -49,11 +50,13 @@ struct WebFixture {
         capture: capture, monitorCapture: FakeCapture(),
         audio: audio, importer: audio,
         sleepPreventer: FakeSleepPreventer(), makeDetector: { BrokenDetector() },
-        transcriber: transcriber, languageModel: model, network: FakeNetwork(), device: device,
+        transcriber: transcriber, diarizer: diarizer, languageModel: model, network: FakeNetwork(),
+        device: device,
         external: FakeExternalServices(), owner: owner,
         noteStore: MarkdownNoteStore(directory: directory.url), log: FakeLog(),
         sessions: database.sessions, talks: database.talks, segments: database.segments,
-        pauses: database.pauses, terms: database.terms, notes: database.notes,
+        pauses: database.pauses, speakers: database.speakers, terms: database.terms,
+        notes: database.notes,
         translations: database.translations, digests: database.digests,
         questions: database.questions, photos: database.photos,
         photoStore: FilePhotoStore(directory: directory.url),

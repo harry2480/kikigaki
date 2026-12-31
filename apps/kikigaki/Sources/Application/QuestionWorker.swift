@@ -7,6 +7,7 @@ public actor QuestionWorker {
 
   private let questions: any QuestionRepository
   private let segments: any SegmentRepository
+  private let speakers: any SpeakerRepository
   private let terms: any TermRepository
   private let gate: LanguageModelGate
   private let log: any ActivityLog
@@ -19,12 +20,14 @@ public actor QuestionWorker {
 
   public init(
     questions: any QuestionRepository,
-    segments: any SegmentRepository, terms: any TermRepository, gate: LanguageModelGate,
-    log: any ActivityLog, now: @escaping @Sendable () -> Date = { Date() },
+    segments: any SegmentRepository, speakers: any SpeakerRepository,
+    terms: any TermRepository, gate: LanguageModelGate, log: any ActivityLog,
+    now: @escaping @Sendable () -> Date = { Date() },
     onChange: @escaping @Sendable (Talk.ID) -> Void = { _ in }
   ) {
     self.questions = questions
     self.segments = segments
+    self.speakers = speakers
     self.terms = terms
     self.gate = gate
     self.log = log
@@ -59,7 +62,9 @@ public actor QuestionWorker {
         to: .init(
           model: .sonnet, instructions: Prompts.answer,
           input: Prompts.answerInput(
-            question.text, segments: spoken, terms: try await terms.all()),
+            question.text, segments: spoken,
+            speakers: SpeakerRules.names(try await speakers.all(talkID: question.talkID)),
+            terms: try await terms.all()),
           timeout: Self.timeout))
       try await questions.complete(question.id, answer: answer)
       retries.clear(question.id)

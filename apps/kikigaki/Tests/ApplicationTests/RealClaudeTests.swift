@@ -57,9 +57,10 @@ func realClaude() async throws {
   #expect(translations.allSatisfy { JapaneseText.isJapanese($0.text ?? "") })
   #expect(translations[1].text?.contains("AcmeQueue") == true)
 
+  try await database.speakers.skipNext()
   await NoteWorker(
     notes: database.notes, talks: database.talks, segments: database.segments,
-    terms: database.terms, store: store, gate: gate, log: log
+    speakers: database.speakers, terms: database.terms, store: store, gate: gate, log: log
   ).processAll()
   let file = try #require(try await database.talks.find(talk.id)?.noteFile)
   let note = try store.read(file)
@@ -70,8 +71,8 @@ func realClaude() async throws {
     _ = try await database.questions.create(talkID: talk.id, text: text, at: start)
   }
   await QuestionWorker(
-    questions: database.questions, segments: database.segments, terms: database.terms,
-    gate: gate, log: log
+    questions: database.questions, segments: database.segments, speakers: database.speakers,
+    terms: database.terms, gate: gate, log: log
   ).processAll()
   let answers = try await database.questions.all(talkID: talk.id).map { $0.answer ?? "" }
   print("答え:", answers)

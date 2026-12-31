@@ -31,13 +31,16 @@ public struct Talk: Identifiable, Equatable, Sendable {
   /// 講演が終わるまではnil。
   public let noteStatus: ProcessingStatus?
   public let noteFile: String?
-  /// 今のノートを作り始めた後に、文が直されたか。
+  /// 今のノートを作り始めた後に、文か話者が変わったか。
   public let isEditedSinceNote: Bool
+  /// 話者の判定の状態。講演の途中と、判定していない講演はnil。
+  public let speakerStatus: ProcessingStatus?
 
   public init(
     id: Int64, sessionID: Session.ID, name: String, language: SpeechLanguage,
     start: AudioPosition, end: AudioPosition?, startedAt: Date,
-    noteStatus: ProcessingStatus?, noteFile: String?, isEditedSinceNote: Bool = false
+    noteStatus: ProcessingStatus?, noteFile: String?, isEditedSinceNote: Bool = false,
+    speakerStatus: ProcessingStatus? = nil
   ) {
     self.id = id
     self.sessionID = sessionID
@@ -49,6 +52,7 @@ public struct Talk: Identifiable, Equatable, Sendable {
     self.noteStatus = noteStatus
     self.noteFile = noteFile
     self.isEditedSinceNote = isEditedSinceNote
+    self.speakerStatus = speakerStatus
   }
 }
 
@@ -62,12 +66,15 @@ public struct Segment: Identifiable, Equatable, Sendable {
   public let text: String?
   /// 本人が直した文。直していなければnil。
   public let editedText: String?
+  /// 話者の番号。判定していないか、分からなければnil。
+  public let speaker: Int?
   public let status: ProcessingStatus
   public let failureCount: Int
 
   public init(
     id: Int64, talkID: Talk.ID, range: AudioRange, startedAt: Date,
-    text: String?, editedText: String? = nil, status: ProcessingStatus, failureCount: Int
+    text: String?, editedText: String? = nil, speaker: Int? = nil,
+    status: ProcessingStatus, failureCount: Int
   ) {
     self.id = id
     self.talkID = talkID
@@ -75,6 +82,7 @@ public struct Segment: Identifiable, Equatable, Sendable {
     self.startedAt = startedAt
     self.text = text
     self.editedText = editedText
+    self.speaker = speaker
     self.status = status
     self.failureCount = failureCount
   }
