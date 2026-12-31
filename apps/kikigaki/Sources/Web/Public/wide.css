@@ -781,6 +781,14 @@
 		border-radius: 0;
 	}
 
+	.sheet.import {
+		width: 600px;
+	}
+
+	.handle {
+		display: block;
+	}
+
 	.sheet[open],
 	.sheet form {
 		gap: 16px;

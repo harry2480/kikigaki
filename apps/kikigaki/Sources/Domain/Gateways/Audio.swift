@@ -86,6 +86,8 @@ public protocol AudioFileStore: Sendable {
 public enum AudioImportError: Error, Equatable {
   /// 音声として読めない。
   case unreadable
+  /// macOSでは読めず、ほかの形式を読むffmpegも入っていない。
+  case needsConverter
   /// 1つのWAVファイルに収まらない。
   case tooLong
 }

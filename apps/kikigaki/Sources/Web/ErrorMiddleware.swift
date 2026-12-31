@@ -26,6 +26,9 @@ struct ErrorMiddleware: RouterMiddleware {
       switch error {
       case .unreadable:
         return try errorResponse(.unprocessableContent, "音声として読めないファイルです")
+      case .needsConverter:
+        return try errorResponse(
+          .unprocessableContent, "macOSでは読めないファイルです。音声や動画なら、Macにffmpegを入れると読めます")
       case .tooLong: return try errorResponse(.unprocessableContent, "音声が長すぎます。分けてから取り込んでください")
       }
     } catch let error as RepositoryError {

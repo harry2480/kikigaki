@@ -265,7 +265,7 @@ export function talksView(state, picked) {
 				element(
 					'div',
 					{ className: 'list-tools' },
-					actionButton('音声ファイルを取り込む', async () => openImport(state, load)),
+					actionButton('音声ファイルを取り込む', async () => openImport(state)),
 					remove,
 				),
 				list,

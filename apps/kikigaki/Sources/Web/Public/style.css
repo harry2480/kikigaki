@@ -1031,6 +1031,90 @@ details > :last-child {
 	display: block;
 }
 
+/* 音声ファイルの取り込み */
+
+.drop {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	align-items: center;
+	padding: 20px;
+	border: 2px dashed var(--color-muted);
+}
+
+.dropping .drop {
+	border-color: var(--color-link);
+}
+
+/* シートを開いていなくても、落とせることを知らせる */
+body.dropping::after {
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	border: 4px solid var(--color-link);
+	content: "";
+	pointer-events: none;
+}
+
+.import-files {
+	max-height: 32dvh;
+	margin: 0;
+	overflow: auto;
+	padding: 0;
+	list-style: none;
+}
+
+.import-files li {
+	display: flex;
+	gap: 4px;
+	align-items: center;
+	padding: 8px 0;
+	border-bottom: 1px solid var(--color-line);
+}
+
+.import-files .dragged {
+	opacity: 0.4;
+}
+
+.import-name {
+	flex: 1;
+	min-width: 0;
+}
+
+.import-name input {
+	width: 100%;
+}
+
+.import-name .hint {
+	display: block;
+	overflow-wrap: anywhere;
+}
+
+.import-files [data-state="failed"] .hint {
+	color: var(--color-recording);
+}
+
+.handle {
+	display: none;
+	padding: 8px;
+	color: var(--color-muted);
+	cursor: grab;
+}
+
+.handle[draggable="false"] {
+	visibility: hidden;
+}
+
+.icon {
+	min-width: 40px;
+	min-height: 44px;
+	font-size: 18px;
+}
+
+.icon:disabled {
+	opacity: 0.3;
+}
+
 /* 講演 */
 
 .talk-pane {

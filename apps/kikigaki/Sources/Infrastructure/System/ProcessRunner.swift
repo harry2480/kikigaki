@@ -102,6 +102,8 @@ enum ExecutableFinder {
     "/usr/local/bin/claude",
   ]
 
+  static let ffmpegCandidates = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]
+
   static let tailscaleCandidates = [
     "/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/opt/homebrew/bin/tailscale",
     "/usr/local/bin/tailscale",

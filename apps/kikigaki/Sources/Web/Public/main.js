@@ -3,6 +3,7 @@ import { actionButton, closeSheets, element, showError } from './dom.js';
 import { listen } from './events.js';
 import { clock } from './lib/format.js';
 import { checkView } from './views/check.js';
+import { acceptDrops } from './views/import.js';
 import { recordingView } from './views/recording.js';
 import { talksView } from './views/talks.js';
 import { termsView } from './views/terms.js';
@@ -150,4 +151,5 @@ async function start() {
 	addEventListener('hashchange', open);
 }
 
+acceptDrops(() => state);
 start();
