@@ -21,15 +21,16 @@ struct DoubtRepositoryTests {
     let date = Date(timeIntervalSince1970: 1_800_000_000)
     let session = try await database.sessions.create(
       startedAt: date, microphone: "m", audioFile: UUID().uuidString)
-    let ranges = try (0..<count).map {
-      try #require(
-        AudioRange(
-          start: .init(seconds: Double($0 * 10)), end: .init(seconds: Double($0 * 10 + 10))))
+    var planned: [(range: AudioRange, startedAt: Date)] = []
+    for index in 0..<count {
+      let start = Double(index) * 10
+      let range = AudioRange(start: .init(seconds: start), end: .init(seconds: start + 10))
+      planned.append((range: try #require(range), startedAt: date))
     }
     let talk = try await database.talks.add(
       sessionID: session.id, name: "講演", language: .english, start: .zero,
       end: .init(seconds: Double(count * 10)), startedAt: date,
-      segments: ranges.map { ($0, date) })
+      segments: planned)
     try await database.sessions.end(session.id, at: date)
     #expect(try await database.doubts.claimNext(excluding: []) == nil)
     let segments = try await database.segments.all(talkID: talk.id)
