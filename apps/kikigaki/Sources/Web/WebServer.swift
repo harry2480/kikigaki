@@ -203,6 +203,17 @@ public struct WebServer: Sendable {
       return try json(
         TalkResponse(try await service.split(try id(context), from: body.segmentId)))
     }
+    router.patch("/api/segments/:id") { [service] request, context in
+      struct Body: Decodable {
+        /// 省けば、機械が文字にした文に戻す。
+        let text: String?
+        /// 直し始めたときの文。
+        let base: String
+      }
+      let body = try await request.decode(as: Body.self, context: context)
+      try await service.edit(try id(context), text: body.text, base: body.base)
+      return Response(status: .noContent)
+    }
     router.get("/api/digests") { [service] _, _ in
       try json(try await service.digests().map(DigestResponse.init))
     }

@@ -57,7 +57,7 @@ export function openReprocess(talk, state) {
 		element(
 			'p',
 			{},
-			'同じ音声から、新しい講演を作ります。この講演の原文、訳、ノートはそのまま残ります。',
+			'同じ音声から、新しい講演を作ります。この講演の原文、直した文、訳、ノートはそのまま残ります。直した文は、新しい講演には入りません。',
 		),
 		actionForm(
 			async ({ language }) => {

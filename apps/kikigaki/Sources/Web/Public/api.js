@@ -12,20 +12,29 @@
  *   checks: {id: string, label: string, ok: boolean | undefined, message: string}[],
  *   isOwnerRegistered: boolean, isLocal: boolean}} State
  * @typedef {{id: number, talkId: number, position: number, at: string, text: string | undefined,
- *   status: Status, translation: string | undefined, translationStatus: Status | undefined}} Segment
+ *   original: string | undefined, status: Status, translation: string | undefined, translationStatus: Status | undefined}} Segment
  * @typedef {{id: number, position: number, pausedAt: string, resumedAt: string | undefined}} Pause
  * @typedef {{id: number, position: number, takenAt: string}} Photo
  * @typedef {{id: number, text: string, answer: string | undefined, createdAt: string,
  *   status: Status}} Question
  * @typedef {{id: number, name: string, displayName: string, language: string,
  *   languageLabel: string, startedAt: string, seconds: number | undefined, noteStatus: Status | undefined,
- *   noteStatusLabel: string, hasNote: boolean, start: number, pauses: Pause[], photos: Photo[]}} Talk
+ *   noteStatusLabel: string, hasNote: boolean, isNoteOutdated: boolean, start: number, pauses: Pause[], photos: Photo[]}} Talk
  * @typedef {{talk: Talk, segments: Segment[], note: string | undefined}} TalkDetail
  * @typedef {{segments: Segment[], talks: Talk[], hasDigests: boolean, questionTalks: number[]}} Updates
  * @typedef {{id: number, heard: string, written: string, note: string}} Term
  * @typedef {{id: number, talkIds: number[], body: string | undefined, createdAt: string,
  *   status: Status, statusLabel: string}} Digest
  */
+
+/** サーバーが断った要求。 */
+export class ApiError extends Error {
+	/** @param {string} message @param {number} status */
+	constructor(message, status) {
+		super(message);
+		this.status = status;
+	}
+}
 
 /**
  * @param {string} method @param {string} path @param {unknown} [body]
@@ -45,7 +54,7 @@ async function call(method, path, body) {
 	}
 	if (response.status === 204) return null;
 	const result = await response.json().catch(() => null);
-	if (!response.ok) throw new Error(result?.message ?? '処理に失敗しました');
+	if (!response.ok) throw new ApiError(result?.message ?? '処理に失敗しました', response.status);
 	return result;
 }
 
@@ -84,6 +93,11 @@ export const api = {
 	retry: (id, remake) => call('POST', `/api/talks/${id}/retry`, { remake }),
 	/** @param {number} id @param {number} segmentId @returns {Promise<Talk>} */
 	split: (id, segmentId) => call('POST', `/api/talks/${id}/split`, { segmentId }),
+	/**
+	 * 文を直す。`text` を省くと、機械が文字にした文に戻す。
+	 * @param {number} id @param {{text?: string, base: string}} input `base` は直し始めたときの文
+	 */
+	editSegment: (id, input) => call('PATCH', `/api/segments/${id}`, input),
 	/** @param {number} id @param {string} language @returns {Promise<Talk>} */
 	reprocess: (id, language) => call('POST', `/api/talks/${id}/reprocess`, { language }),
 	/** @param {File} file @param {TalkInput} input @returns {Promise<Talk>} */

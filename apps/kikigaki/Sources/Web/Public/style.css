@@ -680,6 +680,23 @@ button.latest {
 	font-variant-numeric: tabular-nums;
 }
 
+.line-head {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+}
+
+.line-head button.text {
+	min-width: 44px;
+	margin: -12px 0 -12px auto;
+	font-weight: 400;
+}
+
+.edited {
+	color: var(--color-muted);
+	font-size: 11px;
+}
+
 .lines .original {
 	margin: 6px 0;
 	color: var(--color-muted);
@@ -1114,6 +1131,13 @@ button.add {
 	color: var(--color-warning);
 	background: var(--color-warning-surface);
 	font-weight: 600;
+}
+
+.outdated {
+	padding: 10px 12px;
+	color: var(--color-warning);
+	background: var(--color-warning-surface);
+	font-size: 14px;
 }
 
 /* 狭い画面だけの出し分け */

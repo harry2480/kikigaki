@@ -17,6 +17,7 @@ import { clock, dayWithWeekday, duration, time } from '../lib/format.js';
 import { isAtBottom } from '../lib/lines.js';
 import { noteStatus } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
+import { openEdit } from './edit.js';
 
 const SIZES = [
 	{ id: 'medium', label: '文字 中' },
@@ -85,7 +86,7 @@ export function recordingView(state) {
 		try {
 			const detail = await api.talk(id);
 			if (isClosed || talkId !== id) return;
-			const loaded = new LinesView(detail.talk.language);
+			const loaded = new LinesView(detail.talk.language, { edit: openEdit });
 			loaded.add(detail.segments, detail.talk);
 			view = loaded;
 			waiting.forEach(apply);

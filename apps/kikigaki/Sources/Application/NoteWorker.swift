@@ -97,8 +97,8 @@ public actor NoteWorker {
 
   private func makeNote(_ talk: Talk) async throws -> String {
     let spoken = try await segments.all(talkID: talk.id)
-      .filter { $0.text?.isEmpty != true }
-    let texts = spoken.compactMap(\.text)
+      .filter { $0.currentText?.isEmpty != true }
+    let texts = spoken.compactMap(\.currentText)
     let isJapanese =
       talk.language == .japanese
       || texts.filter(JapaneseText.isJapanese).count * 2 > texts.count

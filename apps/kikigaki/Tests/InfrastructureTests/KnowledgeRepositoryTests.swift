@@ -79,6 +79,8 @@ struct KnowledgeRepositoryTests {
   func split() async throws {
     let (talk, segments) = try await makeTalk(["a", "b", "c"])
     try await database.translations.enqueueMissing { _ in true }
+    _ = try await database.translations.begin(
+      try await database.translations.pending(excluding: [], limit: 10))
     try await database.translations.complete([segments[1].id: "訳"], model: "haiku")
 
     let second = try await database.talks.split(talk.id, from: segments[1].id)
@@ -115,9 +117,11 @@ struct KnowledgeRepositoryTests {
 
   @Test("再起動すると、処理中のものが順番待ちに戻る")
   func requeue() async throws {
-    let (talk, segments) = try await makeTalk(["Hello"])
+    let (talk, _) = try await makeTalk(["Hello"])
     try await database.translations.enqueueMissing { _ in true }
-    try await database.translations.setStatus(.processing, segmentIDs: [segments[0].id])
+    let begun = try await database.translations.begin(
+      try await database.translations.pending(excluding: [], limit: 10))
+    #expect(begun.count == 1)
     let digest = try await database.digests.create(talkIDs: [talk.id, 9], at: date)
     #expect(digest.talkIDs == [talk.id, 9])
     _ = try await database.digests.claimNext(excluding: [])

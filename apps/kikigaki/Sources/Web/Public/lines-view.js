@@ -8,9 +8,11 @@ export class LinesView {
 	/**
 	 * @param {string} language 講演の言語
 	 * @param {{extra?: (segment: import("./api.js").Segment) => Node | null,
+	 *   edit?: (segment: import("./api.js").Segment) => void,
 	 *   play?: (position: number) => void,
 	 *   deletePhoto?: (photo: import("./api.js").Photo) => void}} [options]
-	 *   `extra` は各行に足すもの。`play` があれば、時刻を押すとその位置を渡す
+	 *   `extra` は各行に足すもの。`edit` があれば、文を直すボタンを
+	 *   付ける。`play` があれば、時刻を押すとその位置を渡す
 	 */
 	constructor(language, options = {}) {
 		this.node = element('ol', { className: 'lines' });
@@ -68,6 +70,25 @@ export class LinesView {
 		return node;
 	}
 
+	/** 時刻と、文を直すボタン。 @param {import("./api.js").Segment} segment */
+	#head(segment) {
+		const { edit } = this.options;
+		if (!edit || !segment.text) return this.#time(segment);
+		const button = element(
+			'button',
+			{ type: 'button', className: 'text', 'aria-label': `${time(segment.at)}の文を編集` },
+			'編集',
+		);
+		button.addEventListener('click', () => edit(segment));
+		return element(
+			'div',
+			{ className: 'line-head' },
+			this.#time(segment),
+			segment.original === undefined ? null : element('span', { className: 'edited' }, '編集済み'),
+			button,
+		);
+	}
+
 	/** @param {import("./api.js").Photo} photo */
 	#photoRow(photo) {
 		const label = time(photo.takenAt);
@@ -114,7 +135,7 @@ export class LinesView {
 		return element(
 			'li',
 			{ hidden: text === '', className: isOnly ? 'only' : '' },
-			this.#time(segment),
+			this.#head(segment),
 			original,
 			text === undefined || isOnly ? null : translation(segment),
 			this.options.extra?.(segment),
@@ -127,7 +148,11 @@ function translation(segment) {
 	if (segment.translation) return element('p', { className: 'translation' }, segment.translation);
 	return segment.translationStatus === 'failed'
 		? element('p', { className: 'translation state bad' }, '翻訳に失敗しました')
-		: element('p', { className: 'translation state' }, '翻訳中');
+		: element(
+				'p',
+				{ className: 'translation state' },
+				segment.original === undefined ? '翻訳中' : '訳し直しています',
+			);
 }
 
 /** @param {import("./api.js").Pause} pause */

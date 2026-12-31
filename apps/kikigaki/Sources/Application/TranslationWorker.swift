@@ -45,14 +45,18 @@ public actor TranslationWorker {
     wake()
   }
 
+  /// 文が直された。前の文での失敗を忘れ、すぐに訳し直す。
+  public func edited(_ id: Segment.ID) {
+    retries.clear(id)
+    wake()
+  }
+
   public func run() async {
     await loop.run { await processAll() }
   }
 
   func processAll() async {
-    try? await translations.enqueueMissing { text in
-      !text.isEmpty && !JapaneseText.isJapanese(text)
-    }
+    try? await translations.enqueueMissing(isNeeded: TranslationRules.isNeeded)
     while !Task.isCancelled, !isSuspended, await gate.isOpen, await processNext() {}
   }
 
@@ -61,12 +65,14 @@ public actor TranslationWorker {
     let resting = retries.resting(at: date)
     guard
       let sources = try? await translations.pending(excluding: resting, limit: 100),
-      let batch = await nextBatch(sources, now: date), let first = batch.first
+      let ready = await nextBatch(sources, now: date), let first = ready.first,
+      let batch = try? await translations.begin(ready)
     else { return false }
+    // 選んでいる間にすべて直された。新しい文を選び直す
+    guard !batch.isEmpty else { return true }
     let ids = batch.map(\.segmentID)
 
     do {
-      try await translations.setStatus(.processing, segmentIDs: ids)
       let returned = try await request(batch)
       let (translated, missing) = TranslationRules.match(requested: ids, returned: returned)
       try await translations.complete(
@@ -79,7 +85,7 @@ public actor TranslationWorker {
       onChange(ids, first.talkID)
       return true
     } catch let error as LanguageModelError where error.isTemporary {
-      try? await translations.setStatus(.pending, segmentIDs: ids)
+      try? await translations.release(ids)
       return false
     } catch {
       log.record("翻訳に失敗: \(ids.count)件")

@@ -95,7 +95,7 @@ enum Prompts {
   {
     let lines = segments.map { segment in
       let time = clock(segment.range.start.seconds - start.seconds)
-      return "[\(time)] \(escape(segment.text ?? "(文字にできなかった区間)"))"
+      return "[\(time)] \(escape(segment.currentText ?? "(文字にできなかった区間)"))"
     }
     return """
       \(termList(terms))
@@ -166,7 +166,7 @@ enum Prompts {
     formatter.timeZone = timeZone
     formatter.dateFormat = "HH:mm"
     let lines = segments.map { segment in
-      "[\(formatter.string(from: segment.startedAt))] \(escape(segment.text ?? ""))"
+      "[\(formatter.string(from: segment.startedAt))] \(escape(segment.currentText ?? ""))"
     }
     return """
       \(termList(terms))

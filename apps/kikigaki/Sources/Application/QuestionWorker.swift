@@ -54,7 +54,7 @@ public actor QuestionWorker {
     defer { onChange(question.talkID) }
     do {
       let spoken = try await segments.all(talkID: question.talkID)
-        .filter { $0.text?.isEmpty == false }
+        .filter { $0.currentText?.isEmpty == false }
       let answer = try await gate.respond(
         to: .init(
           model: .sonnet, instructions: Prompts.answer,

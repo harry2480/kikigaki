@@ -245,6 +245,41 @@ struct GRDBSegmentRepository: SegmentRepository {
     }
   }
 
+  func edit(
+    _ id: Segment.ID, text: String?, base: String,
+    isTranslationNeeded: @escaping @Sendable (String) -> Bool
+  ) async throws -> Segment {
+    try await writer.write { db in
+      func fetch() throws -> Segment? {
+        try Row.fetchOne(db, sql: "SELECT * FROM segments WHERE id = ?", arguments: [id])
+          .map(Segment.init(row:))
+      }
+      guard let segment = try fetch() else { throw RepositoryError.notFound }
+      guard let original = segment.text, let current = segment.currentText else {
+        throw RepositoryError.notAllowed
+      }
+      let latest = text ?? original
+      // 同じ内容をもう一度送られたときは、すでに保存できている
+      guard latest != current else { return segment }
+      guard base == current else { throw RepositoryError.editedElsewhere }
+      try db.execute(
+        sql: "UPDATE segments SET editedText = ? WHERE id = ?",
+        arguments: [latest == original ? nil : latest, id])
+      let status: ProcessingStatus = isTranslationNeeded(latest) ? .pending : .done
+      try db.execute(
+        sql: """
+          UPDATE translations SET text = NULL, model = NULL, status = ?, failureCount = 0
+          WHERE segmentId = ?
+          """,
+        arguments: [status.rawValue, id])
+      try db.execute(
+        sql: "UPDATE talks SET isEditedSinceNote = 1 WHERE id = ? AND noteStatus IS NOT NULL",
+        arguments: [segment.talkID])
+      guard let edited = try fetch() else { throw RepositoryError.notFound }
+      return edited
+    }
+  }
+
   func recordFailure(_ id: Segment.ID, willRetry: Bool) async throws {
     let status: ProcessingStatus = willRetry ? .pending : .failed
     try await writer.write { db in

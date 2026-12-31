@@ -28,7 +28,7 @@ extension Talk {
       start: AudioPosition(frames: row["startFrame"]), end: end.map(AudioPosition.init(frames:)),
       startedAt: row["startedAt"],
       noteStatus: try noteStatus.map { try decode($0, ProcessingStatus.self) },
-      noteFile: row["noteFile"])
+      noteFile: row["noteFile"], isEditedSinceNote: row["isEditedSinceNote"])
   }
 }
 
@@ -41,7 +41,8 @@ extension Segment {
     }
     self.init(
       id: row["id"], talkID: row["talkId"], range: range, startedAt: row["startedAt"],
-      text: row["text"], status: try decode(row["status"], ProcessingStatus.self),
+      text: row["text"], editedText: row["editedText"],
+      status: try decode(row["status"], ProcessingStatus.self),
       failureCount: row["failureCount"])
   }
 }
