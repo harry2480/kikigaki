@@ -680,7 +680,7 @@
 	}
 
 	/* 日本語訳だけを出すときは、時刻と同じ行に置く */
-	.talk .lines .translation {
+	.talk[data-tab="translation"] .lines li:not(.has-speaker) .translation {
 		grid-row: 1;
 		margin: 0;
 	}

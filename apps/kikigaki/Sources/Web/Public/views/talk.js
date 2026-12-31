@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { actionButton, confirmSheet, element, run, showError } from '../dom.js';
 import { takenAt } from '../lib/exif.js';
 import { audioFileName, dateTime, duration } from '../lib/format.js';
+import { isMostlyForeign } from '../lib/japanese.js';
 import { speakerMessage } from '../lib/speakers.js';
 import { noteMessage, noteProgress } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
@@ -55,7 +56,7 @@ export function talkView(state, id, onDeleted) {
 	let isSplitting = false;
 	let isClosed = false;
 
-	// 4つのうち1つだけを出す
+	// 1つだけを出す
 	const tabs = TABS.map((tab) => {
 		const button = element('button', { type: 'button' }, tab.label);
 		button.addEventListener('click', () => pick(tab.id));
@@ -68,6 +69,17 @@ export function talkView(state, id, onDeleted) {
 		tabs.forEach((button, index) => {
 			button.setAttribute('aria-pressed', String(TABS[index].id === tab));
 		});
+	}
+
+	/** 日本語の講演では訳のタブを出さず、文字起こしを1つにまとめる。 */
+	function showTabs() {
+		const isForeign = isMostlyForeign(detail?.segments ?? []);
+		node.classList.toggle('foreign', isForeign);
+		TABS.forEach(({ id: tab, label }, index) => {
+			if (tab === 'translation') tabs[index].hidden = !isForeign;
+			if (tab === 'original') tabs[index].textContent = isForeign ? label : '文字起こし';
+		});
+		if (!isForeign && node.dataset.tab === 'translation') pick('original');
 	}
 
 	/** @param {import("../api.js").Segment} segment */
@@ -282,6 +294,7 @@ export function talkView(state, id, onDeleted) {
 	function showTalk() {
 		if (!detail) return;
 		const { talk, segments } = detail;
+		showTabs();
 		title.textContent = talk.displayName;
 		facts.textContent = [dateTime(talk.startedAt), duration(talk.seconds), talk.languageLabel].join(
 			' ・ ',
@@ -385,6 +398,7 @@ export function talkView(state, id, onDeleted) {
 	);
 	node.append(element('div', { className: 'talk-float' }, toast.node), player);
 	pick('note');
+	showTabs();
 	reload();
 	questions.reload().then(showTalk);
 
