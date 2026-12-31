@@ -34,7 +34,7 @@ import {
 	talkWorks,
 	workText,
 } from '../../Sources/Web/Public/lib/progress.js';
-import { excerpt, matches, replaced } from '../../Sources/Web/Public/lib/replace.js';
+import { excerpt, matches, replaced, wrongs } from '../../Sources/Web/Public/lib/replace.js';
 import {
 	noSoundMessage,
 	sourceChoices,
@@ -331,6 +331,32 @@ test('選んだ所だけの置き換え', () => {
 	assert.deepEqual(excerpt('紀藤さん', 0, 2), { before: '', after: 'さん' });
 	const long = excerpt(`${'あ'.repeat(30)}紀藤${'い'.repeat(30)}`, 30, 2);
 	assert.deepEqual(long, { before: `…${'あ'.repeat(24)}`, after: `${'い'.repeat(24)}…` });
+});
+
+test('怪しい語句を、出てくる数と一緒に並べる', () => {
+	const doubt = (id, phrase, isChecked = false) => ({
+		id,
+		phrase,
+		candidates: ['正'],
+		reason: '理由',
+		isChecked,
+	});
+	const segments = [
+		{
+			id: 1,
+			position: 0,
+			seconds: 10,
+			text: '最起動と紀藤',
+			doubts: [doubt(1, '最起動'), doubt(2, '紀藤', true)],
+		},
+		// 印の無い文に出てくる所も数える
+		{ id: 2, position: 10, seconds: 10, text: '最起動した', doubts: [] },
+		// もう直した語句は出さない
+		{ id: 3, position: 20, seconds: 10, text: '直した文', doubts: [doubt(3, '治した')] },
+	];
+	assert.deepEqual(wrongs(segments), [
+		{ phrase: '最起動', candidates: ['正'], reason: '理由', count: 2 },
+	]);
 });
 
 test('選んだ文字を話している位置の見積もり', () => {

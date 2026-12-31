@@ -1642,6 +1642,68 @@ button.add {
 	flex: none;
 }
 
+.matches ins:not(:empty) {
+	margin-inline: 2px;
+	font-weight: 700;
+	text-decoration: none;
+}
+
+.matches ins:not(:empty)::before {
+	content: "→";
+	margin-inline: 2px;
+	color: var(--color-muted);
+	font-weight: 400;
+}
+
+.suspects {
+	max-height: 50dvh;
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	border-block: 1px solid var(--color-line);
+	list-style: none;
+}
+
+.suspects li + li {
+	border-top: 1px solid var(--color-line);
+}
+
+.suspects button {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	min-height: 44px;
+	padding: 8px 4px;
+	color: inherit;
+	background: none;
+	border: 0;
+	font-size: 15px;
+	font-weight: 400;
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+
+.suspects mark {
+	color: inherit;
+	background: var(--color-warning-surface);
+	border-bottom: 2px solid var(--color-warning);
+	font-weight: 700;
+}
+
+.suspects small {
+	display: block;
+	color: var(--color-muted);
+	font-size: 13px;
+}
+
+.suspects .count {
+	flex: none;
+	color: var(--color-muted);
+	font-size: 13px;
+}
+
 /* 狭い画面だけの出し分け */
 
 @media (max-width: 899.98px) {

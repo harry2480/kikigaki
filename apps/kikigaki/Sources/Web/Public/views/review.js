@@ -18,8 +18,10 @@ import { loading } from '../progress-view.js';
 export class Review {
 	/**
 	 * @param {number} talkId @param {import("../toast.js").Toast} toast
-	 * @param {{play?: (position: number) => void, showOriginal: () => void}} options
-	 *   `play` は音を聞けるときだけ渡す。`showOriginal` は原文の一覧を出す
+	 * @param {{play?: (position: number) => void, showOriginal: () => void,
+	 *   replace: (phrase: string, value: string) => void}} options
+	 *   `play` は音を聞けるときだけ渡す。`showOriginal` は原文の一覧を出す。
+	 *   `replace` は、語句が出てくる所を並べて選ばせる
 	 */
 	constructor(talkId, toast, options) {
 		this.node = element('div', { className: 'review-bar', hidden: true });
@@ -224,6 +226,15 @@ export class Review {
 		const close = element('button', { type: 'button', className: 'plain' }, '閉じる');
 		close.addEventListener('click', () => this.#close());
 
+		const choosePlaces = element(
+			'button',
+			{ type: 'button', className: 'plain' },
+			'直す所を見て選ぶ',
+		);
+		choosePlaces.addEventListener('click', () =>
+			this.options.replace(doubt.phrase, doubt.candidates[0] ?? ''),
+		);
+
 		const count = document.createTextNode('');
 		const allLabel = element('label', {}, all, count);
 		const node = element(
@@ -243,6 +254,7 @@ export class Review {
 				{ className: 'review-options' },
 				allLabel,
 				element('label', {}, term, '用語リストにも足す'),
+				choosePlaces,
 			),
 			element(
 				'div',

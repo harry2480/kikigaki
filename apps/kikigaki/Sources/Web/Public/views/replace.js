@@ -4,7 +4,7 @@ import { normalize } from '../lib/doubts.js';
 import { time } from '../lib/format.js';
 import { isJapanese } from '../lib/japanese.js';
 import { soundAt } from '../lib/listen.js';
-import { excerpt, matches, replaced } from '../lib/replace.js';
+import { excerpt, matches, replaced, wrongs } from '../lib/replace.js';
 import { edited, textBefore } from '../line-editor.js';
 
 /** @typedef {import("../api.js").Segment} Segment */
@@ -14,15 +14,23 @@ const LIMIT = 300;
 
 /**
  * 語句の置き換え。初めはすべてを選んであり、本当にそう言っている所は外せる。
- * @param {number} talkId @param {string} phrase 初めに入れておく語句
+ * 語句が空のときは、聞き取りが怪しい語句を並べて選ばせる。
+ * @param {number} talkId @param {{phrase: string, value?: string}} first 初めに入れておく語句
  * @param {{segments: () => Segment[], put: (segments: Segment[]) => void,
  *   reload: () => Promise<void>, toast: import("../toast.js").Toast,
  *   play?: (position: number) => void, player: HTMLAudioElement}} options
  *   `play` は音を聞けるときだけ渡す
  */
-export function openReplace(talkId, phrase, { segments, put, reload, toast, play, player }) {
+export function openReplace(
+	talkId,
+	{ phrase, value = '' },
+	{ segments, put, reload, toast, play, player },
+) {
 	const from = element('input', { value: phrase, maxLength: 200, autocomplete: 'off' });
-	const to = element('input', { maxLength: 200, autocomplete: 'off' });
+	const to = element('input', { value, maxLength: 200, autocomplete: 'off' });
+	const choices = element('div', { className: 'review-choices', role: 'group' });
+	const back = element('button', { type: 'button', className: 'plain' }, '怪しい語句の一覧へ');
+	const suspects = element('ul', { className: 'suspects', 'aria-label': '聞き取りが怪しい語句' });
 	const count = element('p', { role: 'status' });
 	const toggle = element('button', { type: 'button', className: 'plain' });
 	const list = element('ul', { className: 'matches', 'aria-label': '置き換える所' });
@@ -32,21 +40,77 @@ export function openReplace(talkId, phrase, { segments, put, reload, toast, play
 	const excluded = new Set();
 	/** @type {import("../lib/replace.js").Match[]} */
 	let found = [];
+	/** 一覧の各行に出す、直した後の語句。 @type {HTMLElement[]} */
+	let previews = [];
 	let isListening = false;
 
 	const chosen = () => found.filter(({ key }) => !excluded.has(key));
 
+	/** 怪しい語句の一覧か、入れた語句の候補を出す。 */
+	function suggest() {
+		const phrase = from.value.trim();
+		const list = wrongs(segments());
+		suspects.hidden = phrase !== '' || list.length === 0;
+		suspects.replaceChildren(...(phrase === '' ? list.map(suspect) : []));
+		back.hidden = phrase === '' || list.length === 0;
+		const known = list.find((item) => item.phrase === phrase);
+		choices.hidden = !known?.candidates.length;
+		choices.setAttribute('aria-label', `「${phrase}」を直す候補`);
+		choices.replaceChildren(
+			...(known?.candidates ?? []).map((candidate) => {
+				const button = element('button', { type: 'button' }, candidate);
+				button.addEventListener('click', () => {
+					to.value = candidate;
+					show();
+				});
+				return button;
+			}),
+		);
+		return list.length;
+	}
+
+	/** @param {ReturnType<typeof wrongs>[number]} wrong */
+	function suspect({ phrase, candidates, reason, count }) {
+		const button = element(
+			'button',
+			{ type: 'button' },
+			element(
+				'span',
+				{},
+				element('mark', {}, phrase),
+				candidates.length > 0 ? ` → ${candidates[0]}` : '',
+				element('small', {}, reason),
+			),
+			element('span', { className: 'count' }, `${count}か所`),
+		);
+		button.addEventListener('click', () => open(phrase, candidates[0] ?? ''));
+		return element('li', {}, button);
+	}
+
+	/** @param {string} phrase @param {string} value */
+	function open(phrase, value) {
+		from.value = phrase;
+		to.value = value;
+		excluded.clear();
+		find();
+		to.focus();
+	}
+
 	function find() {
+		const suspected = suggest();
 		const all = matches(segments(), from.value.trim());
 		found = all.length > LIMIT ? [] : all;
 		count.textContent =
 			from.value.trim() === ''
-				? '直す前の語句を入れると、出てくる所が並びます。'
+				? suspected > 0
+					? `聞き取りが怪しい語句が${suspected}種類あります。押すと、出てくる所が並びます。ほかの語句は、上に入れてください。`
+					: '直す前の語句を入れると、出てくる所が並びます。'
 				: all.length > LIMIT
 					? `${all.length}か所あります。多すぎるので、語句を長くしてください。`
 					: all.length === 0
 						? '見つかりません。大文字と小文字は区別します。英数字は、語の全体が同じ所だけを探します。'
 						: `${all.length}か所あります。本当にそう言っている所は、印を外してください。`;
+		previews = [];
 		list.replaceChildren(...found.map(row));
 		list.hidden = found.length === 0;
 		show();
@@ -63,6 +127,8 @@ export function openReplace(talkId, phrase, { segments, put, reload, toast, play
 			else excluded.add(key);
 			show();
 		});
+		const preview = element('ins');
+		previews.push(preview);
 		const label = time(segment.at);
 		const listen = element(
 			'button',
@@ -86,6 +152,7 @@ export function openReplace(talkId, phrase, { segments, put, reload, toast, play
 					element('time', { dateTime: segment.at }, label),
 					before,
 					element('mark', {}, text.slice(at, at + length)),
+					preview,
 					after,
 				),
 			),
@@ -95,6 +162,11 @@ export function openReplace(talkId, phrase, { segments, put, reload, toast, play
 
 	function show() {
 		const { length } = chosen();
+		const value = normalize(to.value);
+		for (const [index, preview] of previews.entries()) {
+			// 直さない所には、直した後の語句を出さない
+			preview.textContent = value === '' || excluded.has(found[index].key) ? '' : value;
+		}
 		toggle.hidden = found.length < 2;
 		toggle.textContent = length === 0 ? 'すべて選ぶ' : 'すべて外す';
 		submit.disabled = length === 0 || to.value.trim() === '';
@@ -115,6 +187,10 @@ export function openReplace(talkId, phrase, { segments, put, reload, toast, play
 		find();
 	});
 	to.addEventListener('input', show);
+	back.addEventListener('click', () => {
+		open('', '');
+		suspects.querySelector('button')?.focus();
+	});
 	toggle.addEventListener('click', () => {
 		if (chosen().length === 0) excluded.clear();
 		else for (const { key } of found) excluded.add(key);
@@ -133,7 +209,9 @@ export function openReplace(talkId, phrase, { segments, put, reload, toast, play
 		{},
 		element('label', {}, '直す前', from),
 		element('label', {}, '直した後', to),
-		element('div', { className: 'matches-head' }, count, toggle, stop),
+		choices,
+		element('div', { className: 'matches-head' }, count, back, toggle, stop),
+		suspects,
 		list,
 		sheetActions(submit, closeButton('やめる')),
 	);
@@ -156,7 +234,8 @@ export function openReplace(talkId, phrase, { segments, put, reload, toast, play
 		form,
 	);
 	find();
-	(phrase === '' ? from : to).focus();
+	// スマホで、一覧がキーボードに隠れないようにする
+	(phrase === '' ? (suspects.querySelector('button') ?? from) : to).focus();
 
 	async function save() {
 		const targets = chosen();
