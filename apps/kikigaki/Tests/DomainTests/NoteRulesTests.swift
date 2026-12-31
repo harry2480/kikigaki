@@ -8,10 +8,11 @@ struct NoteRulesTests {
   private let epoch = Date(timeIntervalSince1970: 1_800_000_000)
 
   private func source(
-    _ id: Int64, talk: Int64 = 1, seconds: Double, at offset: Double = 0
+    _ id: Int64, talk: Int64 = 1, seconds: Double, at offset: Double = 0,
+    text: String = "Text."
   ) -> TranslationSource {
     .init(
-      segmentID: id, talkID: talk, text: "text", seconds: seconds,
+      segmentID: id, talkID: talk, text: text, seconds: seconds,
       spokenAt: epoch.addingTimeInterval(offset))
   }
 
@@ -39,17 +40,35 @@ struct NoteRulesTests {
     #expect(JapaneseText.isJapanese(text) == expected)
   }
 
-  @Test("約1分ぶんたまるか、60秒たつか、講演が終わるまで翻訳を待つ")
+  @Test("10秒ぶんたまるか、10秒たつか、講演が終わるまで翻訳を待つ")
   func batchTiming() {
-    let short = [source(1, seconds: 20), source(2, seconds: 20)]
-    let soon = epoch.addingTimeInterval(59)
+    let short = [source(1, seconds: 4), source(2, seconds: 4)]
+    let soon = epoch.addingTimeInterval(9)
     #expect(TranslationRules.batch(short, isTalkEnded: false, now: soon).isEmpty)
     #expect(TranslationRules.batch(short, isTalkEnded: true, now: soon).count == 2)
     #expect(
-      TranslationRules.batch(short, isTalkEnded: false, now: epoch.addingTimeInterval(60)).count
+      TranslationRules.batch(short, isTalkEnded: false, now: epoch.addingTimeInterval(10)).count
         == 2)
-    let long = short + [source(3, seconds: 20)]
-    #expect(TranslationRules.batch(long, isTalkEnded: false, now: epoch).count == 3)
+    #expect(
+      TranslationRules.batch([source(1, seconds: 26)], isTalkEnded: false, now: epoch).count == 1)
+  }
+
+  @Test("文の途中で切れた発言は続きを待ち、前の発言は先に訳す")
+  func unfinishedSentence() {
+    let whole = source(1, seconds: 26)
+    let cut = source(2, seconds: 30, text: "My definition is that")
+    let later = epoch.addingTimeInterval(TranslationRules.maximumSentenceWait)
+    func ids(_ sources: [TranslationSource], isTalkEnded: Bool = false, now: Date) -> [Segment.ID] {
+      TranslationRules.batch(sources, isTalkEnded: isTalkEnded, now: now).map(\.segmentID)
+    }
+    #expect(ids([whole, cut], now: epoch) == [1])
+    #expect(ids([cut], now: epoch) == [])
+    #expect(ids([cut], now: later) == [2])
+    #expect(ids([cut], isTalkEnded: true, now: epoch) == [2])
+    #expect(ids([cut, source(3, seconds: 2)], now: epoch) == [2, 3])
+    #expect(!TranslationRules.endsSentence("My definition is that."))
+    #expect(TranslationRules.endsSentence("Who said that?"))
+    #expect(TranslationRules.endsSentence("He said \"go.\" "))
   }
 
   @Test("1回の翻訳に、別の講演や5分を超える分を混ぜない")
@@ -66,13 +85,6 @@ struct NoteRulesTests {
       requested: [1, 2, 3], returned: [(1, "一"), (9, "余計"), (2, " "), (1, "二回目")])
     #expect(result.translated == [1: "一"])
     #expect(result.missing == [2, 3])
-  }
-
-  @Test("前の訳の最後の2文を取り出す")
-  func lastSentences() {
-    #expect(TranslationRules.lastSentences("一。二!三?") == "二!三?")
-    #expect(TranslationRules.lastSentences("一つだけ") == "一つだけ")
-    #expect(TranslationRules.lastSentences("") == "")
   }
 
   @Test("区間を講演の始まりから15分ぶんずつに分ける")

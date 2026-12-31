@@ -173,8 +173,8 @@ public protocol TranslationRepository: Sendable {
   func recordFailure(_ segmentID: Segment.ID, willRetry: Bool) async throws
   func all(talkID: Talk.ID) async throws -> [Translation]
   func find(segmentIDs: [Segment.ID]) async throws -> [Translation]
-  /// `segmentID` より前の、同じ講演の一番近い訳。
-  func previousText(before segmentID: Segment.ID) async throws -> String?
+  /// `segmentID` より前の、同じ講演の近い訳を、古い順に `limit` 件まで。
+  func previous(before segmentID: Segment.ID, limit: Int) async throws -> [TranslatedText]
   func retryFailed(talkID: Talk.ID) async throws
   /// まだ訳していない文がある講演の、進み具合。
   func progress() async throws -> [WorkProgress]
