@@ -5,25 +5,38 @@ import Foundation
 public struct CommandLineServices: ExternalServices {
   private static let timeout: TimeInterval = 10
   private let port: Int
+  private let claude: CreditFirstClaude
 
-  public init(port: Int) {
+  public init(port: Int, claude: CreditFirstClaude) {
     self.port = port
+    self.claude = claude
   }
 
   public func checkClaude() async -> CheckResult {
-    guard let claude = ExecutableFinder.find(ExecutableFinder.claudeCandidates) else {
+    guard let executable = ExecutableFinder.find(ExecutableFinder.claudeCandidates) else {
       return .init(isOK: false, message: "Claude Codeが見つかりません。翻訳とノートは作れません")
     }
-    guard let status = await json(claude, ["auth", "status"]) else {
+    guard let status = await json(executable, ["auth", "status"]) else {
       return .init(isOK: false, message: "Claudeのログインを確かめられません")
     }
-    return Self.claudeResult(status)
+    return Self.claudeResult(status, credit: await claude.creditStatus())
   }
 
-  static func claudeResult(_ status: [String: Any]) -> CheckResult {
-    status["loggedIn"] as? Bool == true
-      ? .init(isOK: true, message: "ログイン済み")
-      : .init(isOK: false, message: "Claudeにログインしていません。翻訳とノートは後で作ります")
+  static func claudeResult(
+    _ status: [String: Any], credit: CreditFirstClaude.CreditStatus
+  ) -> CheckResult {
+    guard status["loggedIn"] as? Bool == true else {
+      return credit == .ready
+        ? .init(isOK: false, message: "Claudeにログインしていません。APIクレジットが切れると、翻訳とノートが止まります")
+        : .init(isOK: false, message: "Claudeにログインしていません。翻訳とノートは後で作ります")
+    }
+    return switch credit {
+    case .noKey: .init(isOK: true, message: "ログイン済み")
+    case .ready: .init(isOK: true, message: "ログイン済み。APIクレジットを先に使います")
+    case .exhausted: .init(isOK: true, message: "ログイン済み。APIクレジットが切れたか上限のため、サブスクで動いています")
+    case .rejected: .init(isOK: false, message: "APIキーが使えません。サブスクで動いています")
+    case .slow: .init(isOK: true, message: "ログイン済み。APIの返事が遅いため、サブスクで動いています")
+    }
   }
 
   public func checkTailscale() async -> CheckResult {

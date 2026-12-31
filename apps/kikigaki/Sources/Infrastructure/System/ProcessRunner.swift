@@ -107,13 +107,14 @@ enum ExecutableFinder {
     "/usr/local/bin/tailscale",
   ]
 
-  /// 呼び出し先に渡す環境。サブスクではなくAPIの課金になる設定は外す。
+  /// 呼び出し先に渡す環境。
+  ///
+  /// Claude Codeの設定はすべて外す。残っていると、課金の先や接続先が変わったり、
+  /// 渡したAPIキーが黙って無視されたりする。
   static func environment(
     from base: [String: String] = ProcessInfo.processInfo.environment
   ) -> [String: String] {
-    var environment = base
-    environment["ANTHROPIC_API_KEY"] = nil
-    environment["ANTHROPIC_AUTH_TOKEN"] = nil
+    var environment = base.filter { !$0.key.hasPrefix("ANTHROPIC") && !$0.key.hasPrefix("CLAUDE") }
     let paths = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
     let current = (base["PATH"] ?? "").split(separator: ":").map(String.init)
     environment["PATH"] = (current + paths.filter { !current.contains($0) })
