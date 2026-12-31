@@ -35,6 +35,19 @@ export function dateTime(date) {
 	return `${day(date)} ${time(date)}`;
 }
 
+/**
+ * 書き出す音声のファイル名。ノートのファイル名と同じ形にする。
+ * @param {string | Date} startedAt @param {string} name @returns {string} 例: 2027-01-15 0905 講演名.wav
+ */
+export function audioFileName(startedAt, name) {
+	const value = new Date(startedAt);
+	const date = `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+	const characters = [...name.replace(/[/\\:*?"<>|\p{Cc}]/gu, '-').trim()];
+	// ファイル名の上限は255バイト。日付と、ブラウザが付ける番号のぶんを残す
+	while (new TextEncoder().encode(characters.join('')).length > 180) characters.pop();
+	return `${date} ${pad(value.getHours())}${pad(value.getMinutes())} ${characters.join('')}.wav`;
+}
+
 /** 音の大きさ(dBFS)を、0から100の棒の長さにする。 @param {number} level */
 export function meterValue(level) {
 	return Math.round(Math.min(100, Math.max(0, ((level + 60) / 60) * 100)));

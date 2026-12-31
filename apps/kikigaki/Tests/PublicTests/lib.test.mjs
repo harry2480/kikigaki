@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { takenAt } from '../../Sources/Web/Public/lib/exif.js';
 import {
+	audioFileName,
 	clock,
 	dateTime,
 	dayWithWeekday,
@@ -29,6 +30,14 @@ test('時間の表し方', () => {
 	assert.equal(meterValue(Number.NEGATIVE_INFINITY), 0);
 	assert.equal(meterValue(-30), 50);
 	assert.equal(meterValue(0), 100);
+});
+
+test('書き出す音声のファイル名', () => {
+	const date = new Date(2027, 0, 5, 9, 5);
+	assert.equal(audioFileName(date, '基調講演'), '2027-01-05 0905 基調講演.wav');
+	assert.equal(audioFileName(date, 'A/B: "C"\n?'), '2027-01-05 0905 A-B- -C---.wav');
+	const long = audioFileName(date, '😀'.repeat(200));
+	assert.equal(long, `2027-01-05 0905 ${'😀'.repeat(45)}.wav`);
 });
 
 test('同じ番号を2回受け取っても増えず、位置の順に並ぶ', () => {
