@@ -61,7 +61,7 @@ struct ClaudeCLITests {
       "ANTHROPIC_BASE_URL": "https://example.com", "ANTHROPIC_AUTH_TOKEN": "t",
       "CLAUDE_CODE_ENTRYPOINT": "x", "CLAUDECODE": "1", "HOME": "/h",
     ])
-    #expect(Set(environment.keys) == ["HOME", "PATH"])
+    #expect(Set(environment.keys) == ["HOME", "PATH", "TAILSCALE_BE_CLI"])
   }
 
   /// キーがあるときと無いときで、違う動きをするClaude。
@@ -251,6 +251,20 @@ struct SystemTests {
     #expect(!isOK(["BackendState": "Stopped"], serve))
     #expect(!isOK(running, [:]))
     #expect(!isOK(running, serve.merging(["AllowFunnel": ["host:443": true]]) { $1 }))
+  }
+
+  /// 本物のTailscaleに聞く。KIKIGAKI_TEST_TAILSCALEを入れたときだけ動く。
+  @Test(
+    "Finderから開いたときの環境でも、本物のTailscaleの状態を読める",
+    .enabled(if: ProcessInfo.processInfo.environment["KIKIGAKI_TEST_TAILSCALE"] != nil))
+  func realTailscale() async throws {
+    let tailscale = try #require(ExecutableFinder.find(ExecutableFinder.tailscaleCandidates))
+    let result = try await ProcessRunner.run(
+      tailscale, arguments: ["status", "--json"],
+      environment: ExecutableFinder.environment(from: ["HOME": ExecutableFinder.home.path]),
+      directory: FileManager.default.temporaryDirectory, timeout: 10)
+    let status = try JSONSerialization.jsonObject(with: result.output) as? [String: Any]
+    #expect(status?["BackendState"] is String)
   }
 
   @Test("Tailscaleの状態から、このMacの利用者名を読む")
