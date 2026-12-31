@@ -932,6 +932,22 @@ details > :last-child {
 	margin-top: 20px;
 }
 
+.note-progress {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	margin: 8px 0 20px;
+	color: var(--color-muted);
+	font-size: 13px;
+}
+
+.note-progress progress {
+	flex: 1;
+	max-width: 320px;
+	height: 8px;
+	accent-color: var(--color-text);
+}
+
 .words {
 	display: flex;
 	flex-wrap: wrap;

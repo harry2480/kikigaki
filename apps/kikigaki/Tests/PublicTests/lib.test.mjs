@@ -13,9 +13,9 @@ import {
 } from '../../Sources/Web/Public/lib/format.js';
 import { isJapanese } from '../../Sources/Web/Public/lib/japanese.js';
 import { isAtBottom, Lines } from '../../Sources/Web/Public/lib/lines.js';
-import { parse } from '../../Sources/Web/Public/lib/markdown.js';
+import { bolds, parse } from '../../Sources/Web/Public/lib/markdown.js';
 import { isNone, items, sections } from '../../Sources/Web/Public/lib/note.js';
-import { byDay, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
+import { byDay, noteProgress, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
 
 test('時間の表し方', () => {
 	assert.equal(clock(3723.9), '01:02:03');
@@ -79,6 +79,15 @@ test('ノートの見出し、箇条書き、段落を読み、HTMLは文字の�
 	]);
 });
 
+test('太字とほかの文字を分け、閉じていない印は文字のまま残す', () => {
+	assert.deepEqual(bolds('前**太**後'), [
+		{ text: '前', isBold: false },
+		{ text: '太', isBold: true },
+		{ text: '後', isBold: false },
+	]);
+	assert.deepEqual(bolds('2**3'), [{ text: '2**3', isBold: false }]);
+});
+
 test('ノートを見出しごとに分け、題と日時の行は除く', () => {
 	const note = '# 題\n\n日時\n\n## 要点\n\n- 一\n- 二\n\n## 聞き取りが怪しい所\n\nなし\n';
 	const [points, doubt] = sections(note);
@@ -101,6 +110,13 @@ test('講演を日付ごとに分け、ノートの状態を言葉にする', ()
 	);
 	assert.equal(noteStatus(talk(15)).label, '録音中');
 	assert.deepEqual(noteStatus(talk(15, 'failed')), { label: '失敗', tone: 'bad' });
+
+	const made = { talkId: 1, done: 2, total: 7 };
+	const making = { ...talk(15, 'processing'), id: 1 };
+	assert.equal(noteProgress(making, { noteProgress: made }), made);
+	assert.equal(noteProgress({ ...making, id: 2 }, { noteProgress: made }), null);
+	assert.equal(noteProgress({ ...making, noteStatus: 'done' }, { noteProgress: made }), null);
+	assert.equal(noteProgress(making, {}), null);
 });
 
 test('かなを含む文だけを日本語とみなす', () => {

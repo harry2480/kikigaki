@@ -97,17 +97,19 @@ struct NoteRulesTests {
   func markdown() {
     let text = NoteRules.markdown(
       talk: talk(name: "基調\n講演"), length: 3_900, isJapanese: false,
-      summary: .init(points: "- 点", keywords: "- 語", names: ""),
+      summary: .init(
+        overview: "流れ", points: "- 点", digest: "## 話題\n説明\n### 結論\n- 一", keywords: "- 語"),
       bodies: [
         .init(original: "A", translation: "あ", doubts: ""),
         .init(original: "B", translation: "い", doubts: "- 怪しい"),
       ], timeZone: .gmt)
     #expect(
-      text.split(separator: "\n").filter { $0.hasPrefix("#") } == [
-        "# 基調 講演", "## 要点", "## キーワード", "## 製品と技術の名前", "## 日本語訳", "## 原文",
-        "## 聞き取りが怪しい所",
+      text.split(separator: "\n").filter { $0.hasPrefix("# ") || $0.hasPrefix("## ") } == [
+        "# 基調 講演", "## 要約", "## 要点", "## まとめ", "## キーワード", "## 製品と技術の名前",
+        "## 日本語訳", "## 原文", "## 聞き取りが怪しい所",
       ])
     #expect(text.contains("2027年1月15日 08:00 / 1時間5分 / 英語"))
+    #expect(text.contains("## 要約\n\n流れ\n\n## 要点\n\n- 点\n\n## まとめ\n\n### 話題\n説明\n### 結論\n- 一\n"))
     #expect(text.contains("## 日本語訳\n\nあ\n\nい\n"))
     #expect(text.contains("## 製品と技術の名前\n\nなし\n"))
     let digestSource = NoteRules.withoutOriginal(text)

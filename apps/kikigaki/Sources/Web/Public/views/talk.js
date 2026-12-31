@@ -2,7 +2,7 @@ import { api } from '../api.js';
 import { actionButton, confirmSheet, element, run, showError } from '../dom.js';
 import { takenAt } from '../lib/exif.js';
 import { audioFileName, dateTime, duration } from '../lib/format.js';
-import { noteMessage } from '../lib/talks.js';
+import { noteMessage, noteProgress } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
 import { noteView } from '../note-view.js';
 import { openEdit } from './edit.js';
@@ -23,6 +23,9 @@ export function talkView(state, id) {
 	const title = element('h1');
 	const facts = element('p', { className: 'hint' });
 	const note = element('section', { className: 'talk-note', 'aria-label': '講演ノート' });
+	const bar = element('progress', { 'aria-label': 'ノート作成の進み具合' });
+	const barLabel = element('span');
+	const progress = element('div', { className: 'note-progress' }, bar, barLabel);
 	const questions = questionsView(id);
 	const player = element('audio', { controls: true, preload: 'none', hidden: true });
 	const actions = element('div', { className: 'talk-actions' });
@@ -223,8 +226,18 @@ export function talkView(state, id) {
 			);
 	}
 
+	function showProgress() {
+		const made = detail && noteProgress(detail.talk, state.live);
+		progress.hidden = !made;
+		if (!made) return;
+		bar.max = made.total;
+		bar.value = made.done;
+		barLabel.textContent = `${made.total}個中${made.done}個できました`;
+	}
+
 	function showNote() {
 		if (!detail) return;
+		showProgress();
 		const isDone = detail.talk.noteStatus === 'done';
 		note.replaceChildren(
 			...(detail.talk.isNoteOutdated
@@ -238,7 +251,7 @@ export function talkView(state, id) {
 				: []),
 			...(detail.note && isDone
 				? []
-				: [element('p', { className: 'muted' }, noteMessage(detail.talk))]),
+				: [element('p', { className: 'muted' }, noteMessage(detail.talk)), progress]),
 			...(detail.note
 				? [
 						...(isDone ? [] : [element('p', { className: 'muted' }, '前に作ったノート:')]),
@@ -289,6 +302,7 @@ export function talkView(state, id) {
 
 	return {
 		node,
+		live: showProgress,
 		updates: (updates) => {
 			if (updates.questionTalks.includes(id)) questions.reload().then(showTalk);
 			if (!detail) return;

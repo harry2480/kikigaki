@@ -5,7 +5,8 @@
  * @typedef {{state: "stopped" | "recording" | "paused", label: string, talkId: number | undefined,
  *   talkName: string, language: string | undefined, microphone: string | undefined, seconds: number,
  *   level: number, warnings: {id: string, message: string}[], unfinishedSegments: number,
- *   unfinishedTranslations: number, unfinishedNotes: number, isSuspended: boolean}} Live
+ *   unfinishedTranslations: number, unfinishedNotes: number,
+ *   noteProgress: {talkId: number, done: number, total: number} | undefined, isSuspended: boolean}} Live
  * @typedef {{cursor: string, live: Live,
  *   microphones: {id: string, name: string, isBuiltIn: boolean}[],
  *   languages: {id: string, label: string}[],

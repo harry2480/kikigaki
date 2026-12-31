@@ -2,7 +2,7 @@ import { element } from './dom.js';
 import { isNone, items, sections } from './lib/note.js';
 import { blocks } from './markdown-view.js';
 
-/** 講演ノート。要点から順に出し、長い本文は畳んでおく。 @param {string} source */
+/** 講演ノート。要約から順に出し、長い本文は畳んでおく。 @param {string} source */
 export function noteView(source) {
 	// 短い項目を先に、畳んだ長い本文を最後に出す
 	const all = sections(source).sort((a, b) => Number(isLong(a.title)) - Number(isLong(b.title)));
@@ -36,6 +36,7 @@ const isLong = (title) => title.startsWith('日本語訳') || title.startsWith('
 /** @param {string} title @param {import("./lib/markdown.js").Block[]} content @returns {Node[]} */
 function body(title, content) {
 	if (isNone(content)) return [element('p', { className: 'muted' }, 'なし')];
+	if (title === 'まとめ') return blocks(content);
 	const texts = items(content);
 	if (title === 'キーワード' || title === '製品と技術の名前') {
 		return [element('ul', { className: 'words' }, ...texts.map((text) => element('li', {}, text)))];
