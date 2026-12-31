@@ -82,11 +82,7 @@
     func tellsSpeakersApart(name: String) async throws {
       // 2つのファイルは別の人の声。4秒の無音の後に、代わる代わる話す
       let first = try sound("en.wav")
-      #if os(macOS)
-        let second = try sound("ja.wav")
-      #else
-        let second = try sound("other.wav")
-      #endif
+      let second = try sound("other.wav")
       let voices = [first, second, first, second, first, second]
       let lead = Array(repeating: Int16(0), count: 64_000)
       let samples = lead + voices.flatMap { $0 }
