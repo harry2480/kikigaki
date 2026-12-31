@@ -21,6 +21,7 @@ import {
 	meterValue,
 	time,
 } from '../../Sources/Web/Public/lib/format.js';
+import { byName, fileSize, moved, talkName } from '../../Sources/Web/Public/lib/imports.js';
 import { isJapanese, isMostlyForeign } from '../../Sources/Web/Public/lib/japanese.js';
 import { draftLabel, isAtBottom, isDraftShown, Lines } from '../../Sources/Web/Public/lib/lines.js';
 import { bolds, parse } from '../../Sources/Web/Public/lib/markdown.js';
@@ -352,4 +353,26 @@ test('文の8割以上が日本語以外の講演だけを、日本語以外の�
 	assert.equal(isMostlyForeign([...talk(4, 1), { text: '' }, {}]), true);
 	assert.equal(isMostlyForeign([{}]), false);
 	assert.equal(isMostlyForeign([]), false);
+});
+
+test('取り込むファイルの名前から講演名を決める', () => {
+	assert.equal(talkName('基調講演.M4A'), '基調講演');
+	assert.equal(talkName('v1.2 の話.mp3'), 'v1.2 の話');
+	assert.equal(talkName('Dr. Smith'), 'Dr. Smith');
+	assert.equal(talkName('.mp3'), '.mp3');
+	assert.equal(talkName('録音'), '録音');
+	assert.equal(talkName(`${'あ'.repeat(300)}.wav`).length, 200);
+});
+
+test('取り込む順番は、初めは名前の順にし、1つずつ動かせる', () => {
+	const files = ['10 午後.mp3', '2 午前.m4a', '1 開会.wav'].map((name) => ({ name }));
+	assert.deepEqual(
+		byName(files).map(({ name }) => name),
+		['1 開会.wav', '2 午前.m4a', '10 午後.mp3'],
+	);
+	const items = ['a', 'b', 'c'];
+	assert.deepEqual(moved(items, 0, 2), ['b', 'c', 'a']);
+	assert.deepEqual(moved(items, 2, 1), ['a', 'c', 'b']);
+	assert.deepEqual(items, ['a', 'b', 'c']);
+	assert.deepEqual([10, 12_345_678, 3_210_000_000].map(fileSize), ['1KB', '12MB', '3.2GB']);
 });

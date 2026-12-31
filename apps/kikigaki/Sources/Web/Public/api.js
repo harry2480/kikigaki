@@ -126,11 +126,14 @@ export const api = {
 	importAudio: (file, input) =>
 		call(
 			'POST',
-			`/api/import?${new URLSearchParams({
-				...input,
-				file: file.name,
-				endedAt: String(file.lastModified),
-			})}`,
+			// サーバーは「+」を空白に戻さない
+			`/api/import?${String(
+				new URLSearchParams({
+					...input,
+					file: file.name,
+					endedAt: String(file.lastModified),
+				}),
+			).replaceAll('+', '%20')}`,
 			file,
 		),
 	/** @param {number} id @returns {Promise<Question[]>} */
