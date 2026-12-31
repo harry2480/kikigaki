@@ -21,10 +21,10 @@ final class LoopingCapture: AudioCapture {
   private let base = FakeCapture()
   private let task = Locked<Task<Void, Never>?>(nil)
 
-  func microphones() -> [Microphone] { base.microphones() }
+  func sources() -> [AudioSource] { base.sources() }
 
-  func start(microphone: Microphone) async throws -> AsyncStream<CaptureEvent> {
-    let stream = try await base.start(microphone: microphone)
+  func start(source: AudioSource) async throws -> AsyncStream<CaptureEvent> {
+    let stream = try await base.start(source: source)
     let phrase = Sound.voice(5.2) + Sound.silence(1)
     task.withLock {
       $0 = Task { [base] in

@@ -29,7 +29,7 @@ import PackageDescription
 // Web → Application → Domain ← Infrastructure、組み立ては App だけで行う。
 let package = Package(
   name: "Kikigaki",
-  platforms: [.macOS(.v14)],
+  platforms: [.macOS("14.2")],
   products: [
     .executable(name: "Kikigaki", targets: ["App"])
   ],

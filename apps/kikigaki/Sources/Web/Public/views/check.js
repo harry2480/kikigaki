@@ -9,25 +9,38 @@ import {
 	textField,
 } from '../dom.js';
 import { LevelBars } from '../level-bars.js';
+import { noSoundMessage, sourceChoices, sourceHint } from '../lib/sources.js';
 
 /** 開始前の点検。 @param {import("../api.js").State} state @returns {import("../main.js").View} */
 export function checkView(state) {
 	let isClosed = false;
 	const bars = new LevelBars(32);
 
-	/** @param {import("../api.js").State} from */
-	const microphones = (from) =>
-		from.microphones.map((item) => ({
-			id: item.id,
-			label: item.isBuiltIn && !item.name.includes('内蔵') ? `${item.name}（内蔵）` : item.name,
-		}));
-	const builtIn = state.microphones.find((item) => item.isBuiltIn) ?? state.microphones[0];
-	const microphone = selectField('マイク', 'microphone', microphones(state), builtIn?.id);
-	const select = /** @type {HTMLSelectElement} */ (microphone.querySelector('select'));
+	let chosen = state.sources.find(({ kind }) => kind === 'builtInMicrophone') ?? state.sources[0];
+	const source = selectField(
+		'録る音',
+		'source',
+		sourceChoices(state.sources, undefined),
+		chosen?.id,
+	);
+	const select = /** @type {HTMLSelectElement} */ (source.querySelector('select'));
+	const hint = element('p', { className: 'hint source-note', role: 'status', hidden: true });
+	select.addEventListener('change', () => {
+		chosen = state.sources.find(({ id }) => id === select.value) ?? chosen;
+		hint.textContent = sourceHint(chosen);
+		hint.hidden = hint.textContent === '';
+		// 前に選んでいた所の結果を残さない
+		bars.clear();
+		checkCount = 0;
+		sound = { ok: undefined, message: '確認中' };
+		showChecks();
+	});
 
 	// 点検の項目。確かめる項目があれば初めから開き、その後は押したとおりにする
 	/** @type {{ok: boolean | undefined, message: string}} */
 	let sound = { ok: undefined, message: '確認中' };
+	// 今の録音元の音量を見た回数
+	let checkCount = 0;
 	let checks = state.checks;
 	/** @type {boolean | null} */
 	let isOpen = null;
@@ -51,7 +64,7 @@ export function checkView(state) {
 
 	let lastChecks = '';
 	function showChecks() {
-		const items = [{ id: 'microphone', label: 'マイク', ...sound }, ...checks];
+		const items = [{ id: 'source', label: '録る音', ...sound }, ...checks];
 		const bad = items.filter((item) => item.ok === false).length;
 		const isChecking = items.some((item) => item.ok === undefined);
 		const isShown = isOpen ?? bad > 0;
@@ -110,15 +123,21 @@ export function checkView(state) {
 
 	async function watchLevel() {
 		while (!isClosed) {
-			// 見ていない間は、マイクを使い続けない
+			// 見ていない間は、マイクやMacの音を使い続けない
 			if (!document.hidden && select.value) {
 				try {
-					const { level } = await api.check(select.value);
+					const { value } = select;
+					const { level } = await api.check(value);
+					// 待つ間に選び直していたら、前の所の音量は使わない
+					if (value !== select.value) continue;
 					bars.push(level);
+					checkCount += 1;
 					// 言葉の切れ目で表示が変わり続けないよう、直前の3秒ほどで判断する
-					sound = bars.hasSound(10)
-						? { ok: true, message: select.selectedOptions[0]?.label ?? '' }
-						: { ok: false, message: '音が入っていません' };
+					if (bars.hasSound(10)) {
+						sound = { ok: true, message: select.selectedOptions[0]?.label ?? '' };
+					} else if (checkCount >= 10) {
+						sound = { ok: false, message: noSoundMessage(chosen) };
+					}
 					showChecks();
 				} catch (error) {
 					bars.push(Number.NEGATIVE_INFINITY);
@@ -141,10 +160,10 @@ export function checkView(state) {
 			if (!latest || isClosed) continue;
 			checks = latest.checks;
 			showChecks();
-			// 点検の途中でつないだマイクも選べるようにする
-			if (JSON.stringify(latest.microphones) !== JSON.stringify(state.microphones)) {
-				state.microphones = latest.microphones;
-				setOptions(select, microphones(latest), select.value);
+			// 点検の途中でつないだマイクや、開いたアプリも選べるようにする
+			if (JSON.stringify(latest.sources) !== JSON.stringify(state.sources)) {
+				state.sources = latest.sources;
+				setOptions(select, sourceChoices(latest.sources, chosen), chosen?.id);
 			}
 		}
 	}
@@ -159,7 +178,7 @@ export function checkView(state) {
 				'div',
 				{ className: 'page-main' },
 				element('h1', { className: 'page-head' }, '開始前の点検'),
-				element('section', { className: 'level' }, element('h2', {}, 'マイクの音量'), bars.node),
+				element('section', { className: 'level' }, element('h2', {}, '録る音の大きさ'), bars.node),
 				element('section', { className: 'checks' }, toggle, list),
 				owner,
 			),
@@ -167,17 +186,18 @@ export function checkView(state) {
 				'div',
 				{ className: 'page-side' },
 				actionForm(
-					async ({ name, language, microphone }) => {
+					async ({ name, language, source }) => {
 						// 画面は、サーバーから届く状態で切り替わる
-						await api.start({ name, language, microphone });
+						await api.start({ name, language, source });
 					},
 					textField('講演名（空欄でもよい）', 'name'),
 					element(
 						'div',
 						{ className: 'pair' },
 						selectField('言語', 'language', state.languages, 'auto'),
-						microphone,
+						source,
 					),
+					hint,
 					start,
 				),
 				element(

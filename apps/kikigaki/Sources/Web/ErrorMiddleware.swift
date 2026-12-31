@@ -49,7 +49,7 @@ struct ErrorMiddleware: RouterMiddleware {
     switch error {
     case .notEnoughSpace:
       try errorResponse(.conflict, "空き容量が5GB未満なので録音を始められません")
-    case .microphoneNotFound: try errorResponse(.conflict, "選んだマイクが見つかりません")
+    case .sourceNotFound: try errorResponse(.conflict, "選んだ録音元が見つかりません")
     case .invalid(let message): try errorResponse(.badRequest, message)
     case .busy(let message): try errorResponse(.conflict, message)
     case .tailscaleUserUnknown:
@@ -61,8 +61,8 @@ struct ErrorMiddleware: RouterMiddleware {
     switch error {
     case .permissionDenied:
       "マイクが許可されていません。システム設定の「プライバシーとセキュリティ」で許可してください"
-    case .microphoneNotFound: "選んだマイクが見つかりません"
-    case .failed: "マイクからの取り込みを始められません"
+    case .sourceNotFound: "選んだ録音元が見つかりません"
+    case .failed: "音の取り込みを始められません"
     }
   }
 }

@@ -15,6 +15,12 @@ import { isJapanese } from '../../Sources/Web/Public/lib/japanese.js';
 import { isAtBottom, Lines } from '../../Sources/Web/Public/lib/lines.js';
 import { bolds, parse } from '../../Sources/Web/Public/lib/markdown.js';
 import { isNone, items, sections } from '../../Sources/Web/Public/lib/note.js';
+import {
+	noSoundMessage,
+	sourceChoices,
+	sourceHint,
+	sourceLabel,
+} from '../../Sources/Web/Public/lib/sources.js';
 import { speakerChange, speakerMessage } from '../../Sources/Web/Public/lib/speakers.js';
 import { byDay, noteProgress, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
 
@@ -202,4 +208,30 @@ test('話者の判定の様子', () => {
 	assert.equal(speakerMessage({ speakerStatus: 'done' }), '');
 	assert.match(speakerMessage({ speakerStatus: 'pending' }), /見分けています/);
 	assert.match(speakerMessage({ speakerStatus: 'failed' }), /話者を付ける/);
+});
+
+test('録音元の名前と案内', () => {
+	const builtIn = { id: 'b', name: 'MacBook Proのマイク', kind: 'builtInMicrophone' };
+	const app = { id: 'app:z', name: 'zoom.us', kind: 'app' };
+	const system = { id: 'system', name: 'Macの音すべて', kind: 'system' };
+	assert.equal(sourceLabel(builtIn), 'MacBook Proのマイク（内蔵）');
+	assert.equal(sourceLabel(app), 'zoom.usの音だけ');
+	assert.equal(sourceLabel(system), 'Macの音すべて');
+	assert.equal(sourceHint(builtIn), '');
+	for (const source of [app, system]) {
+		assert.match(sourceHint(source), /話し声は入りません/);
+		assert.match(noSoundMessage(source), /許可/);
+	}
+	assert.equal(noSoundMessage(builtIn), '音が入っていません');
+});
+
+test('選んだアプリが無くなっても、マイクには変えずに残す', () => {
+	const mic = { id: 'b', name: '内蔵マイク', kind: 'builtInMicrophone' };
+	const app = { id: 'app:z', name: 'zoom.us', kind: 'app' };
+	assert.deepEqual(sourceChoices([mic], app), [
+		{ id: 'b', label: '内蔵マイク' },
+		{ id: 'app:z', label: 'zoom.usの音だけ（見つかりません）' },
+	]);
+	assert.equal(sourceChoices([mic, app], app).length, 2);
+	assert.equal(sourceChoices([mic], undefined).length, 1);
 });

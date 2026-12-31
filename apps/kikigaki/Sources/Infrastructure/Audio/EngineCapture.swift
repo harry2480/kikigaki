@@ -12,18 +12,18 @@
     private var engine: AVAudioEngine?
     private var observer: (any NSObjectProtocol)?
     private var output: AsyncStream<CaptureEvent>.Continuation?
-    private var wanted: Microphone?
+    private var wanted: AudioSource?
     private var converter: MonoConverter?
     /// 組み立て直す前のエンジンから遅れて届いた音を捨てるための番号。
     private var generation = 0
 
     public init() {}
 
-    public func microphones() -> [Microphone] {
+    public func sources() -> [AudioSource] {
       CoreAudioDevices.microphones().map(\.microphone)
     }
 
-    public func start(microphone: Microphone) async throws -> AsyncStream<CaptureEvent> {
+    public func start(source microphone: AudioSource) async throws -> AsyncStream<CaptureEvent> {
       guard await AVCaptureDevice.requestAccess(for: .audio) else {
         throw CaptureError.permissionDenied
       }
@@ -64,11 +64,11 @@
       converter = nil
     }
 
-    private func setUp(_ microphone: Microphone) throws {
+    private func setUp(_ microphone: AudioSource) throws {
       guard
         var deviceID = CoreAudioDevices.microphones()
           .first(where: { $0.microphone.id == microphone.id })?.id
-      else { throw CaptureError.microphoneNotFound }
+      else { throw CaptureError.sourceNotFound }
 
       let engine = AVAudioEngine()
       let input = engine.inputNode
@@ -140,9 +140,10 @@
     /// 同じマイクを使えなければ内蔵マイクに切り替える。どれも使えなければ1秒ごとに試す。
     private func rebuild(after generation: Int) {
       guard generation == self.generation, let wanted, output != nil else { return }
-      let available = microphones()
+      let available = sources()
       let candidates =
-        available.filter { $0.id == wanted.id } + available.filter(\.isBuiltIn) + available
+        available.filter { $0.id == wanted.id } + available.filter { $0.kind == .builtInMicrophone }
+        + available
       for microphone in candidates {
         tearDown()
         guard (try? setUp(microphone)) != nil else { continue }
@@ -171,7 +172,7 @@
     }
   }
 
-  /// マイクの標本化周波数から、16kHz、16ビットに変える。
+  /// 取り込んだ音の標本化周波数から、16kHz、16ビットに変える。
   final class MonoConverter {
     private let source: AVAudioFormat
     private let target: AVAudioFormat

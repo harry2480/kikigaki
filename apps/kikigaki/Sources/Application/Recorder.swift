@@ -36,15 +36,15 @@ public enum RecorderError: Error, Equatable {
 public struct RecorderSnapshot: Equatable, Sendable {
   public var state = RecordingState.stopped
   public var talk: TalkInfo?
-  public var microphone: Microphone?
+  public var source: AudioSource?
   public var startedAt: Date?
   /// 保存した音の長さ。一時停止の間は増えない。
   public var length = AudioPosition.zero
   /// 直前の音の大きさ(dBFS)。
   public var level = SoundLevel.floor
   /// 選んだマイクが外れて切り替わった。
-  public var isMicrophoneSwitched = false
-  public var isMicrophoneUnavailable = false
+  public var isSourceSwitched = false
+  public var isSourceUnavailable = false
   /// 最後に音が届いた時刻。一時停止中も進む。まだ届いていなければ、録音を始めた時刻。
   public var heardAt: Date?
   /// 音声ファイルに書き込めず、音を持ち続けている。
@@ -90,12 +90,12 @@ public actor Recorder {
 
   public func snapshot() -> RecorderSnapshot { current }
 
-  public func start(talk: TalkInfo, microphone: Microphone) async throws {
+  public func start(talk: TalkInfo, source: AudioSource) async throws {
     let next = try allow(.start)
     isChanging = true
     defer { isChanging = false }
 
-    let stream = try await capture.start(microphone: microphone)
+    let stream = try await capture.start(source: source)
     let startedAt = now()
     let writer: any AudioFileWriter
     do {
@@ -110,12 +110,12 @@ public actor Recorder {
     current = RecorderSnapshot()
     current.state = next
     current.talk = talk
-    current.microphone = microphone
+    current.source = source
     current.startedAt = startedAt
     current.heardAt = startedAt
     output.yield(
       .started(
-        talk: talk, microphone: microphone.name, audioFile: writer.name, at: startedAt))
+        talk: talk, microphone: source.name, audioFile: writer.name, at: startedAt))
     consumer = Task { [weak self] in
       for await event in stream {
         await self?.receive(event)
@@ -205,7 +205,7 @@ public actor Recorder {
   private func receive(_ event: CaptureEvent) async {
     switch event {
     case .samples(let samples):
-      current.isMicrophoneUnavailable = false
+      current.isSourceUnavailable = false
       current.heardAt = now()
       // 一時停止中の音は、保存も後ろへの受け渡しもしない
       guard current.state == .recording, let writer, !samples.isEmpty else { return }
@@ -222,12 +222,12 @@ public actor Recorder {
       }
       _ = await writer.append(samples)
       current.isFileFailing = await writer.isFailing
-    case .switched(let microphone):
-      current.microphone = microphone
-      current.isMicrophoneSwitched = true
-      current.isMicrophoneUnavailable = false
+    case .switched(let source):
+      current.source = source
+      current.isSourceSwitched = true
+      current.isSourceUnavailable = false
     case .unavailable:
-      current.isMicrophoneUnavailable = true
+      current.isSourceUnavailable = true
       current.level = SoundLevel.floor
     }
   }

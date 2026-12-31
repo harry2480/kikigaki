@@ -23,6 +23,11 @@ export class LevelBars {
 		this.#show();
 	}
 
+	clear() {
+		this.values.fill(0);
+		this.#show();
+	}
+
 	#show() {
 		this.bars.forEach((bar, index) => {
 			// 音が無いときも棒の位置が分かるよう、少しだけ残す

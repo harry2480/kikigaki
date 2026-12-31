@@ -1,13 +1,13 @@
 import Domain
 import Foundation
 
-/// 録音の前に、マイクに音が入っているかを確かめる。音は保存しない。
+/// 録音の前に、選んだ所から音が入っているかを確かめる。音は保存しない。
 ///
 /// 点検の画面が開いている間だけ動かす。`check` がしばらく呼ばれなければ自分で止まる。
-public actor MicrophoneMonitor {
+public actor SourceMonitor {
   private let capture: any AudioCapture
   private let idleSeconds: Double
-  private var microphone: Microphone?
+  private var source: AudioSource?
   private var consumer: Task<Void, Never>?
   private var idleTimer: Task<Void, Never>?
   private var level = SoundLevel.floor
@@ -20,13 +20,13 @@ public actor MicrophoneMonitor {
   }
 
   /// 今の音量(dBFS)。まだ動いていなければ取り込みを始める。
-  public func check(_ microphone: Microphone) async throws -> Double {
-    if self.microphone != microphone {
+  public func check(_ source: AudioSource) async throws -> Double {
+    if self.source != source {
       await stop()
-      self.microphone = microphone
+      self.source = source
       let current = generation
       do {
-        let stream = try await capture.start(microphone: microphone)
+        let stream = try await capture.start(source: source)
         // 待っている間に止められていたら、取り込みを残さない
         guard current == generation else {
           await capture.stop()
@@ -34,12 +34,15 @@ public actor MicrophoneMonitor {
         }
         consumer = Task { [weak self] in
           for await event in stream {
-            guard case .samples(let samples) = event else { continue }
-            await self?.update(SoundLevel.decibels(samples))
+            switch event {
+            case .samples(let samples): await self?.update(SoundLevel.decibels(samples))
+            case .unavailable: await self?.update(SoundLevel.floor)
+            case .switched: break
+            }
           }
         }
       } catch {
-        self.microphone = nil
+        self.source = nil
         throw error
       }
     }
@@ -52,8 +55,8 @@ public actor MicrophoneMonitor {
     idleTimer?.cancel()
     idleTimer = nil
     level = SoundLevel.floor
-    guard microphone != nil else { return }
-    microphone = nil
+    guard source != nil else { return }
+    source = nil
     await capture.stop()
     consumer?.cancel()
     consumer = nil

@@ -1,37 +1,48 @@
 import Foundation
 
-public struct Microphone: Identifiable, Hashable, Sendable, Codable {
+/// 録る音の出どころ。
+public struct AudioSource: Identifiable, Hashable, Sendable, Codable {
+  public enum Kind: String, Sendable, Codable {
+    case builtInMicrophone, microphone
+    /// 1つのアプリが鳴らす音。
+    case app
+    /// Macの中で鳴るすべての音。
+    case system
+  }
+
   public let id: String
   public let name: String
-  public let isBuiltIn: Bool
+  public let kind: Kind
 
-  public init(id: String, name: String, isBuiltIn: Bool) {
+  public init(id: String, name: String, kind: Kind) {
     self.id = id
     self.name = name
-    self.isBuiltIn = isBuiltIn
+    self.kind = kind
   }
+
+  public var isMicrophone: Bool { kind == .builtInMicrophone || kind == .microphone }
 }
 
 public enum CaptureEvent: Sendable {
   /// 16kHz、モノラルの音。
   case samples([Int16])
-  /// 使っていたマイクが外れ、別のマイクに切り替わった。
-  case switched(to: Microphone)
-  /// 使えるマイクが無い。見つかり次第、録音に戻る。
+  /// 使っていたマイクが外れ、別のマイクに切り替わった。マイクのほかでは起きない。
+  case switched(to: AudioSource)
+  /// 使えるマイクが無いか、選んだアプリが動いていない。見つかり次第、録音に戻る。
   case unavailable
 }
 
 public enum CaptureError: Error, Equatable {
   case permissionDenied
-  case microphoneNotFound
+  case sourceNotFound
   case failed(String)
 }
 
-/// マイクからの取り込み。
+/// マイクか、Macの中の音の取り込み。
 public protocol AudioCapture: Sendable {
-  func microphones() -> [Microphone]
+  func sources() -> [AudioSource]
   /// 取り込みを始める。`stop()` で流れが終わる。
-  func start(microphone: Microphone) async throws -> AsyncStream<CaptureEvent>
+  func start(source: AudioSource) async throws -> AsyncStream<CaptureEvent>
   func stop() async
 }
 
