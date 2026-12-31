@@ -5,30 +5,37 @@ import {
 	closeButton,
 	element,
 	openSheet,
+	sheetActions,
 	showError,
 	submitButton,
 	wide,
 } from '../dom.js';
 import { dateTime, duration, time } from '../lib/format.js';
-import { byDay, noteMessage, noteStatus } from '../lib/talks.js';
+import { byDay, noteStatus } from '../lib/talks.js';
 import { markdown } from '../markdown-view.js';
-import { noteView } from '../note-view.js';
 import { openImport } from './import.js';
 import { openRename } from './rename.js';
+import { talkView } from './talk.js';
 
 /** @typedef {import("../api.js").Talk} Talk */
 
-/** 講演の一覧と、まとめ。 @param {import("../api.js").State} state @returns {import("../main.js").View} */
-export function talksView(state) {
+/**
+ * 講演の一覧と、まとめと、選んだ講演。広い画面では並べ、狭い画面ではどちらかだけを出す。
+ * @param {import("../api.js").State} state @param {number} [picked] URLで選んでいる講演
+ * @returns {import("../main.js").View}
+ */
+export function talksView(state, picked) {
 	const list = element('div');
 	const digests = element('section', { className: 'digests' });
-	const side = element('aside', { className: 'page-side', 'aria-label': '選んだ講演' });
+	const side = element('section', { className: 'talk-pane', 'aria-label': '選んだ講演' });
 	/** @type {Talk[]} */
 	let talks = [];
-	/** 広い画面で、右に出している講演。 @type {number | undefined} */
+	/** 最後に選んだ講演。 @type {number | undefined} */
 	let selected;
-	/** 右に出しているものの版。同じなら読み直さない。 */
-	let shownSide = '';
+	/** 中身を出している講演。 @type {{id: number, view: import("../main.js").View} | null} */
+	let detail = null;
+	/** 一覧が今の中身か。狭い画面で講演を読んでいる間は、一覧を読み込まない。 */
+	let isListLoaded = false;
 	/** @type {Set<number>} */
 	const opened = new Set();
 	let isClosed = false;
@@ -47,24 +54,21 @@ export function talksView(state) {
 		const link = element(
 			'a',
 			{ href: `#/talks/${talk.id}` },
-			element('span', { className: 'time' }, time(talk.startedAt)),
 			element('strong', {}, talk.displayName),
-			element('span', { className: 'length' }, duration(talk.seconds)),
-			element('span', { className: 'language' }, talk.languageLabel),
-			element('span', { className: `status ${status.tone}` }, status.label),
 			element(
 				'span',
 				{ className: 'meta' },
-				`${time(talk.startedAt)} ・ ${duration(talk.seconds)} ・ ${talk.languageLabel}　開く ›`,
+				`${time(talk.startedAt)} ・ ${duration(talk.seconds)} ・ ${talk.languageLabel}`,
+				element('span', { className: 'narrow' }, '　開く ›'),
+			),
+			element(
+				'span',
+				{ className: `status wide-only ${status.tone}` },
+				talk.noteStatus === undefined || status.label.startsWith('ノート')
+					? status.label
+					: `ノート${status.label}`,
 			),
 		);
-		if (talk.id === selected) link.setAttribute('aria-current', 'true');
-		link.addEventListener('click', (event) => {
-			// 広い画面では右に中身を出す。新しいタブで開く操作は、そのまま通す
-			if (!wide.matches || event.metaKey || event.ctrlKey || event.shiftKey) return;
-			event.preventDefault();
-			select(talk.id);
-		});
 		return element(
 			'li',
 			{},
@@ -90,13 +94,6 @@ export function talksView(state) {
 					'section',
 					{ className: 'day' },
 					element('h2', {}, group.day),
-					element(
-						'div',
-						{ className: 'talk-heads', 'aria-hidden': 'true' },
-						...['開始', '講演名', '長さ', '言語', 'ノート'].map((label) =>
-							element('span', {}, label),
-						),
-					),
 					element('ul', { className: 'talk-rows' }, ...group.talks.map(row)),
 				),
 			),
@@ -106,59 +103,21 @@ export function talksView(state) {
 		}
 	}
 
-	/** @param {number} id */
-	function select(id) {
-		selected = id;
+	/** 選んだ講演に印を付け、その中身を出す。 */
+	function showDetail() {
+		if (picked !== undefined) selected = picked;
+		// 広い画面では、選んでいなくても一番上の講演を出す。新しい講演が増えても、読んでいるものは替えない
+		const target = wide.matches ? (selected ?? detail?.id ?? talks[0]?.id) : picked;
+		node.dataset.open = picked === undefined ? 'list' : 'talk';
 		for (const link of list.querySelectorAll('a')) {
-			if (link.getAttribute('href') === `#/talks/${id}`) link.setAttribute('aria-current', 'true');
+			if (link.getAttribute('href') === `#/talks/${target}`)
+				link.setAttribute('aria-current', 'true');
 			else link.removeAttribute('aria-current');
 		}
-		showSide();
-	}
-
-	async function showSide() {
-		if (!wide.matches) return;
-		const talk = talks.find((item) => item.id === selected);
-		const key = JSON.stringify(talk ?? null);
-		if (key === shownSide) return;
-		shownSide = key;
-		if (!talk) {
-			side.replaceChildren();
-			return;
-		}
-		const body = element('div', { className: 'side-note' });
-		side.replaceChildren(
-			element('h2', {}, talk.displayName),
-			element(
-				'p',
-				{ className: 'hint' },
-				[time(talk.startedAt), duration(talk.seconds), talk.languageLabel].join(' ・ '),
-			),
-			element(
-				'div',
-				{ className: 'side-actions' },
-				element('a', { href: `#/talks/${talk.id}` }, '全部を読む'),
-				actionButton('名前と言語を変更', rename(talk)),
-				talk.noteStatus === 'failed' ? actionButton('やり直す', retry(talk), 'text bad') : null,
-			),
-			body,
-		);
-		if (talk.noteStatus !== 'done') {
-			body.append(element('p', { className: 'muted' }, noteMessage(talk)));
-			return;
-		}
-		try {
-			const { note } = await api.talk(talk.id);
-			if (isClosed) return;
-			body.append(
-				note
-					? noteView(note, { isSummary: true })
-					: element('p', { className: 'muted' }, noteMessage(talk)),
-			);
-		} catch (error) {
-			shownSide = '';
-			if (!isClosed) showError(error instanceof Error ? error.message : '読み込めません');
-		}
+		if (target === detail?.id) return;
+		detail?.view.close?.();
+		detail = target === undefined ? null : { id: target, view: talkView(state, target) };
+		side.replaceChildren(...(detail ? [detail.view.node] : []));
 	}
 
 	/** まとめる講演を選ぶ。 */
@@ -202,8 +161,7 @@ export function talksView(state) {
 						),
 					),
 				),
-				submit,
-				closeButton('戻る'),
+				sheetActions(submit, closeButton('戻る')),
 			),
 		);
 	}
@@ -251,47 +209,68 @@ export function talksView(state) {
 		const [latest, made] = await Promise.all([api.talks(), api.digests()]);
 		if (isClosed) return;
 		talks = latest;
-		if (!talks.some((talk) => talk.id === selected)) selected = talks[0]?.id;
+		isListLoaded = true;
 		showList();
 		showDigests(made);
-		await showSide();
+		if (wide.matches) showDetail();
 	}
 
 	const reload = () =>
 		load().catch((error) => {
 			if (!isClosed) showError(error.message);
 		});
-	reload();
-	wide.addEventListener('change', showSide);
-
-	return {
-		node: element(
-			'div',
-			{ className: 'page talks' },
+	/** 出ている一覧だけを、要るときに読み込む。 */
+	function loadList() {
+		if (!isListLoaded && (wide.matches || picked === undefined)) reload();
+	}
+	const node = element(
+		'div',
+		{ className: 'page talks' },
+		element(
+			'section',
+			{ className: 'page-main', 'aria-label': '講演の一覧' },
+			element('h1', { className: 'page-head' }, '講演の一覧'),
 			element(
 				'div',
-				{ className: 'page-main' },
-				element('h1', { className: 'page-head' }, '講演の一覧'),
-				element(
-					'div',
-					{ className: 'page-scroll' },
-					actionButton(
-						'音声ファイルを取り込む',
-						async () => openImport(state, load),
-						'text import-button',
-					),
-					list,
-					digests,
+				{ className: 'page-scroll' },
+				actionButton(
+					'音声ファイルを取り込む',
+					async () => openImport(state, load),
+					'text import-button',
 				),
+				list,
+				digests,
 			),
-			side,
 		),
+		side,
+	);
+	// 幅が狭くなっただけなら、質問の書きかけを消さないよう中身を残す
+	const onWidth = () => {
+		if (!wide.matches) return;
+		loadList();
+		showDetail();
+	};
+	wide.addEventListener('change', onWidth);
+	showDetail();
+	loadList();
+
+	return {
+		node,
+		select: (id) => {
+			picked = id;
+			showDetail();
+			loadList();
+		},
 		updates: (updates) => {
-			if (updates.talks.length > 0 || updates.hasDigests) reload();
+			detail?.view.updates?.(updates);
+			if (updates.talks.length === 0 && !updates.hasDigests) return;
+			isListLoaded = false;
+			loadList();
 		},
 		close: () => {
 			isClosed = true;
-			wide.removeEventListener('change', showSide);
+			detail?.view.close?.();
+			wide.removeEventListener('change', onWidth);
 		},
 	};
 }

@@ -7,22 +7,21 @@ import {
 	element,
 	openSheet,
 	selectField,
+	sheetActions,
 	showError,
 	submitButton,
 	textField,
-	wide,
 } from '../dom.js';
 import { LevelBars } from '../level-bars.js';
-import { clock, dayWithWeekday, duration, time } from '../lib/format.js';
+import { clock, time } from '../lib/format.js';
 import { isAtBottom } from '../lib/lines.js';
-import { noteStatus } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
 import { openEdit } from './edit.js';
 
 const SIZES = [
-	{ id: 'medium', label: '文字 中' },
-	{ id: 'large', label: '文字 大' },
-	{ id: 'huge', label: '文字 特大' },
+	{ id: 'medium', label: '中' },
+	{ id: 'large', label: '大' },
+	{ id: 'huge', label: '特大' },
 ];
 const SIZE_KEY = 'kikigaki.textSize';
 
@@ -33,9 +32,7 @@ export function recordingView(state) {
 	const bars = new LevelBars(12);
 	const title = element('h1');
 	const facts = element('p', { className: 'rec-meta hint' });
-	const table = element('dl', { className: 'rec-table' });
-	const today = element('ul', { className: 'plain' });
-	const originalHead = element('span', {}, '原文');
+	const last = element('p', { className: 'rec-last' });
 	const notices = element('div', { className: 'rec-notices' });
 	const lines = element('div', { className: 'rec-lines', tabIndex: 0 });
 	const toast = element('p', { className: 'toast', role: 'status', hidden: true });
@@ -47,7 +44,6 @@ export function recordingView(state) {
 	let talkId;
 	/** 読み込んでいる間に届いた変化。 @type {import("../api.js").Updates[]} */
 	let waiting = [];
-	let checks = state.checks;
 	let isClosed = false;
 
 	// 一番下を読んでいるときだけ、新しい文に合わせて送る
@@ -75,12 +71,14 @@ export function recordingView(state) {
 			updates.segments.filter((segment) => segment.talkId === talkId),
 			updates.talks.find((talk) => talk.id === talkId),
 		);
+		showLast();
 	}
 
 	/** @param {number} id */
 	async function load(id) {
 		talkId = id;
 		view = null;
+		showLast();
 		waiting = [];
 		lines.replaceChildren(element('p', { className: 'empty' }, '読み込んでいます'));
 		try {
@@ -90,6 +88,7 @@ export function recordingView(state) {
 			loaded.add(detail.segments, detail.talk);
 			view = loaded;
 			waiting.forEach(apply);
+			showLast();
 			waiting = [];
 			lines.replaceChildren(loaded.node);
 			isFollowing = true;
@@ -108,7 +107,7 @@ export function recordingView(state) {
 		0,
 		SIZES.findIndex((item) => item.id === readSize()),
 	);
-	const sizeButtons = [0, 1].map(() => {
+	const sizeButtons = ['文字 ', '文字の大きさ：'].map((prefix) => {
 		const button = element('button', { type: 'button', className: 'text' });
 		button.addEventListener('click', () => {
 			size = (size + 1) % SIZES.length;
@@ -116,16 +115,16 @@ export function recordingView(state) {
 			showSize();
 			follow();
 		});
-		return button;
+		return { button, prefix };
 	});
 	function showSize() {
 		lines.dataset.size = SIZES[size].id;
-		for (const button of sizeButtons) button.textContent = SIZES[size].label;
+		for (const { button, prefix } of sizeButtons) button.textContent = prefix + SIZES[size].label;
 	}
 	showSize();
 
 	const pause = actionButton('一時停止', async () => live(await api.pause()), 'round outline');
-	const resume = actionButton('再開', async () => live(await api.resume()), 'round solid');
+	const resume = actionButton('再開', async () => live(await api.resume()), 'round solid resume');
 	const next = actionButton('次の講演', openNext, 'round solid');
 	const stop = actionButton(
 		'停止',
@@ -156,7 +155,7 @@ export function recordingView(state) {
 			},
 			element(
 				'p',
-				{},
+				{ className: 'narrow' },
 				'区切る位置はボタンを押した時刻です。名前は後からでも付けられます。録音は止まりません。',
 			),
 			actionForm(
@@ -167,10 +166,20 @@ export function recordingView(state) {
 					live(current);
 					showToast(`${pressed}で区切りました`);
 				},
-				textField('講演名（空欄でもよい）', 'name'),
+				textField(
+					element(
+						'span',
+						{},
+						element('span', { className: 'wide-only' }, '次の'),
+						'講演名（空欄でもよい）',
+					),
+					'name',
+				),
 				selectField('言語', 'language', state.languages, 'auto'),
-				submitButton('ここで区切る', 'main'),
-				closeButton('区切らずに戻る', 'text muted'),
+				sheetActions(
+					submitButton('ここで区切る', 'main'),
+					closeButton('区切らずに戻る', 'text muted'),
+				),
 			),
 		);
 	}
@@ -197,105 +206,55 @@ export function recordingView(state) {
 		bars.push(isPaused ? Number.NEGATIVE_INFINITY : current.level);
 		title.textContent = current.talkName || '名前のない講演';
 		const language = state.languages.find((item) => item.id === current.language)?.label ?? '';
-		originalHead.textContent =
-			language && current.language !== 'auto' ? `原文（${language}）` : '原文';
 		const late = [
 			['文字起こし待ち', current.unfinishedSegments],
 			['翻訳待ち', current.unfinishedTranslations],
 			['ノート待ち', current.unfinishedNotes],
 		].filter(([, count]) => count !== 0);
-		facts.textContent = [
-			language,
-			current.microphone ?? 'マイクなし',
-			...late.map(([label, count]) => `${label} ${count}件`),
-		].join(' ・ ');
-		showTable([
-			['マイク', current.microphone ?? 'なし'],
-			...(late.length > 0 ? late : [['翻訳待ち', 0]]).map(([label, count]) => [
-				String(label),
-				`${count}件`,
-			]),
-			...checks
-				.filter((item) => item.id === 'disk' || item.id === 'power')
-				.map((item) => [item.label, item.message]),
-			[
-				'スマホから',
-				checks.find((item) => item.id === 'tailscale')?.ok ? '見られます' : '見られません',
-			],
-		]);
+		// 広い画面では、遅れている件数だけを出す
+		facts.replaceChildren(
+			element(
+				'span',
+				{ className: 'narrow' },
+				[language, current.microphone ?? 'マイクなし', '']
+					.slice(0, late.length > 0 ? 3 : 2)
+					.join(' ・ '),
+			),
+			late.map(([label, count]) => `${label} ${count}件`).join(' ・ '),
+		);
+		showText();
 		pause.hidden = isPaused;
 		resume.hidden = !isPaused;
 		if (current.talkId !== undefined && current.talkId !== talkId) {
 			load(current.talkId);
-			loadToday();
 		}
 	}
 
-	let lastTable = '';
-	/** @param {string[][]} rows */
-	function showTable(rows) {
-		if (JSON.stringify(rows) === lastTable) return;
-		lastTable = JSON.stringify(rows);
-		table.replaceChildren(
-			...rows.map(([label, value]) =>
-				element('div', {}, element('dt', {}, label), element('dd', {}, value)),
-			),
-		);
+	/** 日本語の講演は、広い画面では文章を出さず、時刻と音量を大きく出す。押せば全文を出す。 */
+	let isTextShown = false;
+	const textToggle = element('button', { type: 'button', className: 'round outline wide-only' });
+	textToggle.addEventListener('click', () => {
+		isTextShown = !isTextShown;
+		isFollowing = true;
+		showText();
+		follow();
+	});
+	function showText() {
+		const isJapanese = state.live.language === 'ja';
+		textToggle.hidden = !isJapanese;
+		textToggle.textContent = isTextShown ? '文章を隠す' : '全文を表示';
+		node.dataset.quiet = String(isJapanese && !isTextShown);
 	}
-
-	/** 広い画面でだけ出すものは、狭い画面では読み込まない。 */
-	async function loadToday() {
-		if (!wide.matches) return;
-		const talks = await api.talks().catch(() => null);
-		if (!talks || isClosed) return;
-		const date = dayWithWeekday(new Date());
-		today.replaceChildren(
-			...talks
-				.filter((talk) => dayWithWeekday(talk.startedAt) === date)
-				.map((talk) =>
-					element(
-						'li',
-						{},
-						element('strong', {}, talk.displayName),
-						element(
-							'span',
-							{ className: 'hint' },
-							talk.seconds === undefined
-								? `${time(talk.startedAt)}から ・ 録音中`
-								: `${time(talk.startedAt)} ・ ${duration(talk.seconds)} ・ ${noteStatus(talk).label}`,
-						),
-					),
-				),
-		);
+	function showLast() {
+		last.textContent = view?.latest() ?? '';
 	}
-	const watching = setInterval(async () => {
-		if (!wide.matches || document.hidden) return;
-		const current = await api.state().catch(() => null);
-		if (current) checks = current.checks;
-	}, 5000);
-	wide.addEventListener('change', loadToday);
 
 	const node = element(
 		'div',
 		{ className: 'rec' },
 		element(
-			'div',
-			{ className: 'rec-main' },
-			element('div', { className: 'rec-title' }, title, sizeButtons[0]),
-			element(
-				'div',
-				{ className: 'heads', 'aria-hidden': 'true' },
-				element('span', {}, '時刻'),
-				originalHead,
-				element('span', {}, '日本語訳'),
-			),
-			notices,
-			lines,
-			element('div', { className: 'rec-float' }, toast, latest),
-		),
-		element(
 			'section',
-			{ className: 'rec-side', 'aria-label': '録音の状態と操作' },
+			{ className: 'rec-top', 'aria-label': '録音の状態' },
 			element(
 				'div',
 				{ className: 'rec-status' },
@@ -303,28 +262,31 @@ export function recordingView(state) {
 				element(
 					'div',
 					{ className: 'rec-tools' },
-					sizeButtons[1],
+					sizeButtons[0].button,
 					element('a', { href: '#/talks' }, '講演の一覧'),
 				),
 			),
 			element('div', { className: 'rec-clock' }, timer, bars.node),
+			element('div', { className: 'rec-title' }, title),
 			facts,
-			element('div', { className: 'rec-buttons' }, pause, resume, next, stop),
-			table,
-			element(
-				'div',
-				{ className: 'rec-today' },
-				element('h2', {}, '今日の講演'),
-				today,
-				element('a', { href: '#/talks' }, '一覧を開く'),
-			),
 		),
+		notices,
+		element(
+			'div',
+			{ className: 'rec-quiet wide-only' },
+			element('p', { className: 'muted' }, '日本語の講演は翻訳せず、文字起こしを続けています'),
+			last,
+		),
+		lines,
+		element('div', { className: 'rec-float' }, toast, latest),
+		element('div', { className: 'rec-buttons' }, textToggle, pause, resume, next, stop),
 	);
 	live(state.live);
 
 	return {
 		node,
 		notices,
+		tools: sizeButtons[1].button,
 		live,
 		opened: follow,
 		updates: (updates) => {
@@ -332,14 +294,11 @@ export function recordingView(state) {
 				apply(updates);
 				follow();
 			} else waiting.push(updates);
-			if (updates.talks.length > 0) loadToday();
 		},
 		close: () => {
 			isClosed = true;
-			clearInterval(watching);
 			clearTimeout(toastTimer);
 			resizing.disconnect();
-			wide.removeEventListener('change', loadToday);
 		},
 	};
 }

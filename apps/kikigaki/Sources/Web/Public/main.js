@@ -4,13 +4,14 @@ import { listen } from './events.js';
 import { clock } from './lib/format.js';
 import { checkView } from './views/check.js';
 import { recordingView } from './views/recording.js';
-import { talkView } from './views/talk.js';
 import { talksView } from './views/talks.js';
 import { termsView } from './views/terms.js';
 
 /**
  * 1つの画面。変化を受け取る関数は、要る画面だけが持つ。`notices` は警告を置く場所で、無ければ一番上に出す。
- * @typedef {{node: Node, notices?: HTMLElement, live?: (live: import("./api.js").Live) => void,
+ * `tools` は、広い画面の一番上の右に置く操作。`select` があれば、講演を選び直しても画面を作り直さない。
+ * @typedef {{node: Node, notices?: HTMLElement, tools?: Node, select?: (id?: number) => void,
+ *   live?: (live: import("./api.js").Live) => void,
  *   updates?: (updates: import("./api.js").Updates) => void, opened?: () => void,
  *   close?: () => void}} View
  */
@@ -22,6 +23,7 @@ const notices = find('notices');
 const warnings = find('warnings');
 const connection = find('connection');
 const strip = find('strip');
+const tools = find('tools');
 
 /** @type {import("./api.js").State} */
 let state;
@@ -38,20 +40,12 @@ function wanted() {
 function open() {
 	const name = wanted();
 	closeSheets();
-	view?.close?.();
 	shown = name;
 	showError('');
-	const talk = /^talks\/(\d+)$/.exec(name);
-	if (name === 'check') view = checkView(state);
-	else if (name === 'recording') view = recordingView(state);
-	else if (name === 'talks') view = talksView(state);
-	else if (talk) view = talkView(state, Number(talk[1]));
-	else if (name === 'terms') view = termsView();
-	else view = { node: element('p', { className: 'empty' }, 'この画面はありません') };
-	if (view.notices) view.notices.append(notices);
-	else main.before(notices);
-	main.replaceChildren(view.node);
-	view.opened?.();
+	const talk = /^talks(?:\/(\d+))?$/.exec(name);
+	const id = talk?.[1] === undefined ? undefined : Number(talk[1]);
+	if (talk && view?.select) view.select(id);
+	else show(name, talk ? talksView(state, id) : undefined);
 	document.body.dataset.view = name;
 	showStrip();
 	const section = talk ? 'talks' : name;
@@ -61,6 +55,21 @@ function open() {
 		if (isCurrent) link.setAttribute('aria-current', 'page');
 		else link.removeAttribute('aria-current');
 	}
+}
+
+/** 画面を入れ替える。 @param {string} name @param {View} [talks] */
+function show(name, talks) {
+	view?.close?.();
+	if (talks) view = talks;
+	else if (name === 'check') view = checkView(state);
+	else if (name === 'recording') view = recordingView(state);
+	else if (name === 'terms') view = termsView();
+	else view = { node: element('p', { className: 'empty' }, 'この画面はありません') };
+	if (view.notices) view.notices.append(notices);
+	else main.before(notices);
+	tools.replaceChildren(...(view.tools ? [view.tools] : []));
+	main.replaceChildren(view.node);
+	view.opened?.();
 }
 
 /** 録音中にほかの画面を見ているとき、録音が続いていることを一番上に出す。 */
@@ -84,11 +93,14 @@ function showWarnings(live) {
 		!live.isSuspended
 			? '録音だけ続ける'
 			: isPowerLow
-				? '録音だけ続けています（翻訳と文字起こしは後で）'
+				? '録音だけ続けています'
 				: 'ほかの処理も再開する',
 		async () => onLive(await api.suspend(!live.isSuspended)),
 	);
 	if (isPowerLow) toggle.setAttribute('aria-pressed', String(live.isSuspended));
+	if (isPowerLow && live.isSuspended) {
+		toggle.append(element('span', { className: 'narrow' }, '（翻訳と文字起こしは後で）'));
+	}
 	warnings.replaceChildren(
 		...live.warnings
 			// 電池の警告が出ている間は、ボタンが同じことを伝える
@@ -112,6 +124,9 @@ async function reload() {
 	try {
 		state = await api.state();
 		onLive(state.live);
+		// 抜けた変化があるかもしれないので、講演の画面も作り直す
+		view?.close?.();
+		view = null;
 		open();
 	} catch (error) {
 		showError(error instanceof Error ? error.message : '読み込めません');

@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { actionButton, confirmSheet, element, run, showError, wide } from '../dom.js';
+import { actionButton, confirmSheet, element, run, showError } from '../dom.js';
 import { takenAt } from '../lib/exif.js';
 import { audioFileName, dateTime, duration } from '../lib/format.js';
 import { noteMessage } from '../lib/talks.js';
@@ -8,6 +8,7 @@ import { noteView } from '../note-view.js';
 import { openEdit } from './edit.js';
 import { openReprocess } from './import.js';
 import { questionsView } from './questions.js';
+import { openRename } from './rename.js';
 
 const TABS = [
 	{ id: 'note', label: 'ノート' },
@@ -34,7 +35,7 @@ export function talkView(state, id) {
 	let isSplitting = false;
 	let isClosed = false;
 
-	// 狭い画面では、4つのうち1つだけを出す
+	// 4つのうち1つだけを出す
 	const tabs = TABS.map((tab) => {
 		const button = element('button', { type: 'button' }, tab.label);
 		button.addEventListener('click', () => pick(tab.id));
@@ -132,11 +133,11 @@ export function talkView(state, id) {
 	});
 	const photo = actionButton('スライド写真を追加', async () => photoInput.click());
 
-	/** 今読んでいる文章。広い画面では、訳と原文も入ったノート全体。 */
+	/** 今読んでいる文章。 */
 	function shownText() {
 		const tab = node.dataset.tab;
-		if (!wide.matches && tab === 'translation') return view?.text('translation') ?? '';
-		if (!wide.matches && tab === 'original') return view?.text('text') ?? '';
+		if (tab === 'translation') return view?.text('translation') ?? '';
+		if (tab === 'original') return view?.text('text') ?? '';
 		return detail?.note ?? view?.text('text') ?? '';
 	}
 
@@ -154,10 +155,22 @@ export function talkView(state, id) {
 		await api.retry(id, true);
 		flash(remake, '順番待ちに入れました', 'ノートを作り直す');
 	});
-	const retry = actionButton('失敗した分をやり直す', async () => {
-		await api.retry(id, false);
-		flash(retry, '順番待ちに入れました', '失敗した分をやり直す');
-	});
+	const retry = actionButton(
+		'失敗した分をやり直す',
+		async () => {
+			await api.retry(id, false);
+			flash(retry, '順番待ちに入れました', '失敗した分をやり直す');
+		},
+		'text retry',
+	);
+	// 狭い画面では、一覧から変える
+	const rename = actionButton(
+		'名前と言語を変更',
+		async () => {
+			if (detail) openRename(detail.talk, state, load);
+		},
+		'text wide-only',
+	);
 	const split = actionButton('講演を分ける', async () => {
 		isSplitting = !isSplitting;
 		split.textContent = isSplitting ? '分けるのをやめる' : '講演を分ける';
@@ -173,7 +186,7 @@ export function talkView(state, id) {
 		const { startedAt, displayName } = detail.talk;
 		element('a', { href: audioURL, download: audioFileName(startedAt, displayName) }).click();
 	});
-	actions.append(copy, photo, remake, retry, split, reprocess, saveAudio, photoInput);
+	actions.append(copy, remake, retry, rename, photo, split, reprocess, saveAudio, photoInput);
 
 	/** @type {Map<HTMLButtonElement, number>} */
 	const timers = new Map();
@@ -265,18 +278,7 @@ export function talkView(state, id) {
 				'div',
 				{ className: 'talk-body' },
 				element('aside', { className: 'talk-aside' }, note, questions.node),
-				element(
-					'section',
-					{ className: 'talk-lines', 'aria-label': '原文と日本語訳' },
-					element(
-						'div',
-						{ className: 'heads', 'aria-hidden': 'true' },
-						element('span', {}, '時刻'),
-						element('span', {}, '原文'),
-						element('span', {}, '日本語訳'),
-					),
-					transcript,
-				),
+				element('section', { className: 'talk-lines', 'aria-label': '原文と日本語訳' }, transcript),
 			),
 		),
 	);
