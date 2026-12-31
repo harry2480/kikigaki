@@ -31,7 +31,7 @@
 
 ## 使い始める
 
-macOS 14.2以降のMac、Xcode、pnpm、ログイン済みのClaude Codeを使います。動くことを確かめたのは、Apple SiliconのMacだけです。Windows 11でも、一部の機能を除いて動くように作ってありますが、実物のPCではまだ確かめていません。手順は [Windowsで使う](docs/Windowsで使う.md) にあります。
+macOS 14.2以降のMac、Xcode、pnpm、ログイン済みのClaude Codeを使います。動くことを確かめたのは、Apple SiliconのMacだけです。Windows 11でも動くように作ってありますが、実物のPCではまだ確かめていません。手順は [Windowsで使う](docs/Windowsで使う.md) にあります。
 
 1. 依存を入れて組み立てる
 
@@ -60,7 +60,7 @@ macOS 14.2以降のMac、Xcode、pnpm、ログイン済みのClaude Codeを使�
 | アプリ | Swift 6、macOS 14.2以降 |
 | 録音 | AVAudioEngine（マイク）、Core Audioのtap（Macの中の音） |
 | 文字起こし | transcribe.cpp + Cohere Transcribe 2（予備: FluidAudio） |
-| 話者の識別 | FluidAudio（pyannote community-1） |
+| 話者の識別 | FluidAudio（pyannote community-1）。Windowsではtranscribe.cpp（Nemotron 3 Diarization） |
 | 翻訳とノート | Claude Codeの `claude -p`（APIキーがあれば月次のAPIクレジットを先に使い、切れたらサブスク） |
 | 画面 | Hummingbird、HTMLとJavaScript、Server-Sent Events |
 | 保存 | SQLite（GRDB）、WAV、Markdown |
