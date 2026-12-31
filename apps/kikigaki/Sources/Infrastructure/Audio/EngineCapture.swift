@@ -89,11 +89,13 @@
         let samples = Self.mixDown(buffer)
         self?.queue.async { [weak self] in self?.deliver(samples, generation: current) }
       }
-      // マイクが外れたり設定が変わったりすると、エンジンが止まってこの通知が来る
+      // マイクが外れたり設定が変わったりすると、この通知が来る
       observer = NotificationCenter.default.addObserver(
         forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
       ) { [weak self] _ in
-        self?.queue.async { [weak self] in self?.rebuild(after: current) }
+        self?.queue.async { [weak self] in
+          self?.configurationChanged(after: current, deviceID: deviceID, format: format)
+        }
       }
       engine.prepare()
       do {
@@ -109,6 +111,30 @@
         !converted.isEmpty
       else { return }
       output?.yield(.samples(converted))
+    }
+
+    /// マイクを選んだだけでもこの通知が来る。そのたびに組み立て直すと、また通知が来て、
+    /// 音が1つも届かないまま繰り返すため、同じマイクが動き続けていれば何もしない。
+    private func configurationChanged(
+      after generation: Int, deviceID: AudioDeviceID, format: AVAudioFormat
+    ) {
+      guard generation == self.generation else { return }
+      if let engine, engine.isRunning, Self.currentDevice(engine.inputNode) == deviceID,
+        CoreAudioDevices.microphones().contains(where: { $0.id == deviceID }),
+        engine.inputNode.outputFormat(forBus: 0) == format
+      {
+        return
+      }
+      rebuild(after: generation)
+    }
+
+    private static func currentDevice(_ input: AVAudioInputNode) -> AudioDeviceID? {
+      guard let unit = input.audioUnit else { return nil }
+      var id = AudioDeviceID()
+      var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+      let status = AudioUnitGetProperty(
+        unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &id, &size)
+      return status == noErr ? id : nil
     }
 
     /// 同じマイクを使えなければ内蔵マイクに切り替える。どれも使えなければ1秒ごとに試す。
