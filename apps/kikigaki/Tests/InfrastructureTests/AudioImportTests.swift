@@ -6,6 +6,48 @@
 
   @testable import Infrastructure
 
+  extension WAVFileStore {
+    fileprivate func adopt(_ upload: URL, endedAt: Date, ffmpeg: URL? = nil) throws
+      -> StoredAudioFile
+    {
+      try adopt([upload], firstEndedAt: endedAt, now: .distantFuture, ffmpeg: ffmpeg)
+    }
+  }
+
+  @Test("分かれたファイルを、形式が違っても順につなぎ、初めのファイルから時刻を数える")
+  func joinsFiles() throws {
+    let directory = try TemporaryDirectory()
+    let store = try WAVFileStore(directory: directory.url)
+    let first = try store.makeUpload(fileName: "1.m4a")
+    try writeStereo(to: first, seconds: 2)
+    let second = try store.makeUpload(fileName: "2.mkv")
+    try Data(repeating: 7, count: 5_000).write(to: second)
+    let ended = Date(timeIntervalSince1970: 1_800_000_000)
+    // macOSで読めない2つ目だけを、1秒の無音に変える
+    let silence = try script("head -c 32000 /dev/zero", "silence", directory)
+    let file = try store.adopt(
+      [first, second, first], firstEndedAt: ended, now: .distantFuture, ffmpeg: silence)
+    let one = try store.adopt(first, endedAt: ended).length
+    #expect(file.length.frames == one.frames * 2 + 16_000)
+    #expect(abs(file.modifiedAt.timeIntervalSince(ended) - one.seconds - 1) < 0.001)
+    func isSilent(at seconds: Double) throws -> Bool {
+      let start = AudioPosition(seconds: seconds)
+      let range = try #require(AudioRange(start: start, end: .init(frames: start.frames + 1_600)))
+      return try store.read(file.name, range: range).allSatisfy { $0 == 0 }
+    }
+    #expect(try !isSilent(at: 1))
+    #expect(try isSilent(at: one.seconds + 0.5))
+    #expect(try !isSilent(at: one.seconds + 2))
+    // 終わりを未来にしない
+    #expect(
+      try store.adopt([first, first], firstEndedAt: ended, now: ended, ffmpeg: nil).modifiedAt
+        == ended)
+    #expect(throws: AudioImportError.inFile(2, .needsConverter)) {
+      try store.adopt([first, second], firstEndedAt: ended, now: ended, ffmpeg: nil)
+    }
+    #expect(try store.repairAll().count == 3)
+  }
+
   @Test("44.1kHz、2チャンネルのAACを、録音と同じ形に変えて加える")
   func importsCompressedStereo() throws {
     let directory = try TemporaryDirectory()

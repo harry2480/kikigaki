@@ -90,6 +90,8 @@ public enum AudioImportError: Error, Equatable {
   case needsConverter
   /// 1つのWAVファイルに収まらない。
   case tooLong
+  /// つなぐファイルのうち、上から何番目かで起きた失敗。1から数える。
+  indirect case inFile(Int, AudioImportError)
 }
 
 /// ほかの機器で録った音声の取り込み。
@@ -97,8 +99,13 @@ public protocol AudioImporter: Sendable {
   /// 受け取ったファイルを一時的に置く場所。`fileName` は形式を知るためだけに使う。
   func makeUpload(fileName: String) throws -> URL
   func discard(_ upload: URL)
-  /// 録音と同じ形に変え、音声ファイルの置き場所に加える。途中で失敗したら何も加えない。
-  func adopt(_ upload: URL, endedAt: Date) throws -> StoredAudioFile
+  /// 録音と同じ形に変え、順につないで1つの音声ファイルとして置き場所に加える。
+  /// 途中で失敗したら何も加えない。
+  ///
+  /// - Parameters:
+  ///   - firstEndedAt: 初めのファイルの音の、最後の時刻。
+  ///   - now: 音声の終わりは、これより後にしない。
+  func adopt(_ uploads: [URL], firstEndedAt: Date, now: Date) throws -> StoredAudioFile
 }
 
 /// 声があるかを調べる。1つの録音の間、順番に音を渡す。

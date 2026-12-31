@@ -65,14 +65,18 @@ extension KikigakiService {
 
   public nonisolated func discardUpload(_ upload: URL) { parts.importer.discard(upload) }
 
-  /// 録音と同じ形に変え、1つの講演として加える。`endedAt` は音声の最後の時刻。
-  public func importAudio(_ upload: URL, _ info: TalkInfo, endedAt: Date) async throws -> Talk {
+  /// 録音と同じ形に変え、順につないで1つの講演として加える。
+  /// `firstEndedAt` は、初めのファイルの音の最後の時刻。
+  public func importAudio(_ uploads: [URL], _ info: TalkInfo, firstEndedAt: Date) async throws
+    -> Talk
+  {
     try await checkCanPrepare()
     isPreparing = true
     defer { isPreparing = false }
     let parts = parts
     let talk = try await Task.detached(priority: .utility) {
-      let file = try parts.importer.adopt(upload, endedAt: min(endedAt, parts.now()))
+      let file = try parts.importer.adopt(
+        uploads, firstEndedAt: firstEndedAt, now: parts.now())
       let startedAt = file.modifiedAt.addingTimeInterval(-file.length.seconds)
       // ここから後で落ちても、次の起動で録音と同じように直せる
       let session = try await parts.sessions.create(

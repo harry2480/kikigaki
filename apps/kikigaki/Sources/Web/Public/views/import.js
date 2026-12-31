@@ -9,6 +9,7 @@ import {
 	sheetActions,
 	showError,
 	submitButton,
+	textField,
 } from '../dom.js';
 import { byName, fileSize, moved, talkName } from '../lib/imports.js';
 
@@ -72,7 +73,8 @@ export function acceptDrops(current) {
 }
 
 /**
- * ほかの機器で録った音声の取り込み。並んだ順に1つずつ送り、その順に文字起こしされる。
+ * ほかの機器で録った音声の取り込み。ファイルごとに別の講演にするか、つなげて1つの講演にする。
+ * 並んだ順に送り、その順に文字起こしされる。
  * @param {import("../api.js").State} state @param {File[]} [first] 初めから並べておくファイル
  */
 export function openImport(state, first = []) {
@@ -81,15 +83,30 @@ export function openImport(state, first = []) {
 	let isSending = false;
 	/** 今のファイルを送り終えたら止める。 */
 	let isStopping = false;
+	/** つなげて送っている間。 */
+	let isJoining = false;
 	/** @type {Item | null} */
 	let dragged = null;
 
 	const list = element('ol', { className: 'import-files', 'aria-label': '取り込む順番' });
-	const hint = element(
-		'p',
-		{ hidden: true },
-		'上から順に文字起こしします。1つのファイルが1つの講演になります。',
+	const hint = element('p', { hidden: true });
+	const separate = element('input', { type: 'radio', name: 'grouping', checked: true });
+	const joined = element('input', { type: 'radio', name: 'grouping' });
+	const grouping = element(
+		'div',
+		{ className: 'choices', role: 'radiogroup', 'aria-label': '講演の分け方', hidden: true },
+		element('label', { className: 'choice' }, separate, 'ファイルごとに別の講演にする'),
+		element('label', { className: 'choice' }, joined, 'つなげて1つの講演にする'),
 	);
+	grouping.addEventListener('change', () => draw());
+	const joinedField = textField('講演名（空欄でもよい）', 'joinedName');
+	const joinedName = /** @type {HTMLInputElement} */ (joinedField.querySelector('input'));
+	/** 自分で直した講演名は、並べ替えても変えない。 */
+	let isNamed = false;
+	joinedName.addEventListener('input', () => {
+		isNamed = true;
+	});
+	joinedName.addEventListener('keydown', keepOpen);
 	// 拡張子では選ばせない。中身を見て、読めるかをMacで決める
 	const input = element('input', { type: 'file', multiple: true, hidden: true });
 	input.addEventListener('change', () => {
@@ -120,10 +137,7 @@ export function openImport(state, first = []) {
 			placeholder: '講演名（空欄でもよい）',
 			'aria-label': `${label}の講演名`,
 		});
-		// 名前を決めるEnterで、取り込みを始めない
-		name.addEventListener('keydown', (event) => {
-			if (event.key === 'Enter') event.preventDefault();
-		});
+		name.addEventListener('keydown', keepOpen);
 		const icon = (/** @type {string} */ text, /** @type {string} */ title) =>
 			element('button', { type: 'button', className: 'icon', 'aria-label': title, title }, text);
 		const up = icon('↑', `${label}を1つ上へ`);
@@ -196,13 +210,18 @@ export function openImport(state, first = []) {
 		(same.disabled ? other : same).focus();
 	}
 
+	/** つなげるのは、2つ以上あるときだけ。 */
+	const isJoined = () => isJoining || (joined.checked && items.filter(isMovable).length > 1);
+
 	function draw() {
+		const isOne = isJoined();
 		items.forEach((item, index) => {
 			const canMove = isMovable(item);
 			item.up.disabled = !canMove || !isMovable(items[index - 1]);
 			item.down.disabled = !canMove || !isMovable(items[index + 1]);
 			item.remove.disabled = !canMove;
 			item.name.disabled = !canMove;
+			item.name.hidden = isOne;
 			item.handle.draggable = canMove;
 			item.node.dataset.state = item.state;
 			if (item.state !== 'failed') {
@@ -223,15 +242,57 @@ export function openImport(state, first = []) {
 		const waiting = items.filter(({ state }) => state === 'waiting').length;
 		const rest = items.filter(isMovable).length;
 		hint.hidden = items.length === 0;
+		hint.textContent = isOne
+			? '上から順につなげて、1つの講演として文字起こしします。'
+			: '上から順に文字起こしします。1つのファイルが1つの講演になります。';
+		grouping.hidden = !isJoining && rest < 2;
+		separate.disabled = isSending;
+		joined.disabled = isSending;
+		joinedField.hidden = !isOne;
+		joinedName.disabled = isSending;
+		const top = items.find(isMovable);
+		if (!isNamed && top) joinedName.value = talkName(top.file.name);
 		submit.disabled = isSending || rest === 0;
-		submit.textContent = isSending
-			? `取り込んでいます（残り${waiting + 1}件）。この画面を開いたままにしてください`
-			: rest > 0
-				? `${rest}件を取り込む`
-				: '取り込む';
+		submit.textContent = isJoining
+			? '取り込んでいます。この画面を開いたままにしてください'
+			: isSending
+				? `取り込んでいます（残り${waiting + 1}件）。この画面を開いたままにしてください`
+				: rest > 0
+					? `${rest}件を${isOne ? 'つなげて' : ''}取り込む`
+					: '取り込む';
 		close.hidden = isSending;
-		stop.hidden = !isSending || waiting === 0;
+		stop.hidden = !isSending || isJoining || waiting === 0;
 		stop.disabled = isStopping;
+	}
+
+	/** 全部を1回で送る。1つでも読めなければ、何も加わらない。 @param {string} language */
+	async function sendJoined(language) {
+		const group = items.filter(isMovable);
+		isSending = true;
+		isJoining = true;
+		for (const item of group) item.state = 'sending';
+		draw();
+		try {
+			await api.importAudio(
+				group.map(({ file }) => file),
+				{ name: joinedName.value.trim(), language },
+			);
+			for (const item of group) item.state = 'done';
+		} catch (error) {
+			for (const item of group) item.state = 'waiting';
+			throw error;
+		} finally {
+			isSending = false;
+			isJoining = false;
+		}
+		finish();
+	}
+
+	/** 残りが無ければ閉じ、講演の一覧を出す。 */
+	function finish() {
+		if (items.some(isMovable)) return;
+		dialog.close();
+		if (!location.hash.startsWith('#/talks')) location.hash = '#/talks';
 	}
 
 	/** @param {string} language */
@@ -247,7 +308,7 @@ export function openImport(state, first = []) {
 				item.state = 'sending';
 				draw();
 				try {
-					await api.importAudio(item.file, { name: item.name.value.trim(), language });
+					await api.importAudio([item.file], { name: item.name.value.trim(), language });
 					item.state = 'done';
 				} catch (error) {
 					item.state = 'failed';
@@ -259,9 +320,7 @@ export function openImport(state, first = []) {
 		}
 		const failed = items.filter(({ state }) => state === 'failed').length;
 		if (failed > 0) throw new Error(`${failed}件を取り込めませんでした`);
-		if (items.some(isMovable)) return;
-		dialog.close();
-		if (!location.hash.startsWith('#/talks')) location.hash = '#/talks';
+		finish();
 	}
 
 	const warn = (/** @type {BeforeUnloadEvent} */ event) => {
@@ -285,7 +344,7 @@ export function openImport(state, first = []) {
 		actionForm(
 			async ({ language }) => {
 				try {
-					await send(language);
+					await (isJoined() ? sendJoined(language) : send(language));
 				} finally {
 					// ボタンを戻す処理より後に、残りの数に合わせる
 					setTimeout(draw);
@@ -298,7 +357,9 @@ export function openImport(state, first = []) {
 				choose,
 				input,
 			),
+			grouping,
 			hint,
+			joinedField,
 			list,
 			selectField('言語（すべてに使う）', 'language', state.languages, 'auto'),
 			sheetActions(submit, close, stop),
@@ -311,6 +372,11 @@ export function openImport(state, first = []) {
 	addEventListener('beforeunload', warn);
 	addToOpen = add;
 	add(first);
+}
+
+/** 名前を決めるEnterで、取り込みを始めない。 @param {KeyboardEvent} event */
+function keepOpen(event) {
+	if (event.key === 'Enter') event.preventDefault();
 }
 
 /**

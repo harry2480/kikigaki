@@ -46,6 +46,41 @@ struct ExtrasTests {
     }
   }
 
+  @Test("分かれたファイルを、1つの講演につなぐ")
+  func joinsAudio() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      let parts = [wav(Sound.voice(6) + Sound.silence(1)), wav(Sound.voice(3)), Data([1, 2, 3])]
+      func upload(_ sizes: [Int], _ parts: ArraySlice<Data>) async throws -> (
+        status: HTTPResponse.Status, json: Any?
+      ) {
+        let files = parts.map { _ in "&file=a.wav" }.joined()
+        let sizes = sizes.map(String.init).joined(separator: ",")
+        return try await client.upload(
+          "/api/import?name=&language=en&sizes=\(sizes)&endedAt=1700000000000\(files)",
+          parts.reduce(Data(), +))
+      }
+      let joined = try await upload(parts[..<2].map(\.count), parts[..<2])
+      #expect(joined.status == .ok)
+      let id = try #require((joined.json as? [String: Any])?["id"] as? Int64)
+      let talks = try await fixture.database.talks.all()
+      #expect(talks.map(\.id) == [id])
+      #expect(talks.first?.end == AudioPosition(seconds: 10))
+      #expect(talks.first?.startedAt == Date(timeIntervalSince1970: 1_700_000_000 - 7))
+
+      let broken = try await upload(parts.map(\.count), parts[...])
+      #expect(broken.status == .unprocessableContent)
+      #expect(((broken.json as? [String: Any])?["message"] as? String)?.contains("3つ目") == true)
+      let total = parts[0].count + parts[1].count
+      for sizes in [[total], [total, 0], [1, 2], [-1, total + 1]] {
+        #expect(try await upload(sizes, parts[..<2]).status == .badRequest)
+      }
+      #expect(try await fixture.database.talks.all().count == 1)
+      let importing = fixture.directory.url.appendingPathComponent("audio/.importing")
+      #expect(try FileManager.default.contentsOfDirectory(atPath: importing.path).isEmpty)
+    }
+  }
+
   @Test("読めないファイル、録音中、空き容量不足では取り込まず、記録も残さない")
   func refusesImport() async throws {
     let fixture = try WebFixture()
