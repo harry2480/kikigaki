@@ -11,7 +11,7 @@ import {
 	wide,
 } from '../dom.js';
 import { dateTime, duration, time } from '../lib/format.js';
-import { byDay, noteStatus } from '../lib/talks.js';
+import { byDay, noteProgress, noteStatus } from '../lib/talks.js';
 import { markdown } from '../markdown-view.js';
 import { openImport } from './import.js';
 import { openRename } from './rename.js';
@@ -40,6 +40,14 @@ export function talksView(state, picked) {
 	const opened = new Set();
 	let isClosed = false;
 
+	/** 一覧に出すノートの状態。作っている間は、進み具合も添える。 @param {Talk} talk */
+	function statusText(talk) {
+		const { label } = noteStatus(talk);
+		if (talk.noteStatus === undefined || label.startsWith('ノート')) return label;
+		const made = noteProgress(talk, state.live);
+		return `ノート${label}${made ? ` ${made.done}/${made.total}` : ''}`;
+	}
+
 	/** @param {Talk} talk */
 	const rename = (talk) => async () => openRename(talk, state, load);
 	/** @param {Talk} talk */
@@ -61,13 +69,7 @@ export function talksView(state, picked) {
 				`${time(talk.startedAt)} ・ ${duration(talk.seconds)} ・ ${talk.languageLabel}`,
 				element('span', { className: 'narrow' }, '　開く ›'),
 			),
-			element(
-				'span',
-				{ className: `status wide-only ${status.tone}` },
-				talk.noteStatus === undefined || status.label.startsWith('ノート')
-					? status.label
-					: `ノート${status.label}`,
-			),
+			element('span', { className: `status wide-only ${status.tone}` }, statusText(talk)),
 		);
 		return element(
 			'li',
@@ -256,6 +258,14 @@ export function talksView(state, picked) {
 
 	return {
 		node,
+		live: (live) => {
+			detail?.view.live?.(live);
+			for (const talk of talks) {
+				const status = list.querySelector(`a[href="#/talks/${talk.id}"] .status`);
+				const text = statusText(talk);
+				if (status && status.textContent !== text) status.textContent = text;
+			}
+		},
 		select: (id) => {
 			picked = id;
 			showDetail();

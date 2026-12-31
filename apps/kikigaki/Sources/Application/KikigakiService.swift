@@ -25,6 +25,8 @@ public struct LiveState: Equatable, Sendable {
   public let unfinishedSegments: Int
   public let unfinishedTranslations: Int
   public let unfinishedNotes: Int
+  /// 作っているノートの進み具合。作っていなければnil。
+  public let noteProgress: NoteProgress?
   /// 録音だけを続け、ほかの処理を後回しにしている。
   public let isSuspended: Bool
 }
@@ -325,6 +327,7 @@ public actor KikigakiService {
       unfinishedSegments: (try? await parts.segments.countUnfinished()) ?? 0,
       unfinishedTranslations: (try? await parts.translations.countUnfinished()) ?? 0,
       unfinishedNotes: (try? await parts.notes.countUnfinished()) ?? 0,
+      noteProgress: await note.progress,
       isSuspended: isSuspended)
   }
 

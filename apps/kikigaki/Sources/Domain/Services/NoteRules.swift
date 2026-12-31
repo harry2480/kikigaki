@@ -17,12 +17,21 @@ public struct NoteBody: Equatable, Sendable {
 }
 
 public struct NoteSummary: Equatable, Sendable {
+  /// 話の流れに沿った要約。
+  public let overview: String
   public let points: String
+  /// 結論と、持ち帰ること。
+  public let conclusion: String
   public let keywords: String
   public let names: String
 
-  public init(points: String, keywords: String, names: String) {
+  public init(
+    overview: String = "", points: String = "", conclusion: String = "", keywords: String = "",
+    names: String = ""
+  ) {
+    self.overview = overview
     self.points = points
+    self.conclusion = conclusion
     self.keywords = keywords
     self.names = names
   }
@@ -83,7 +92,9 @@ public enum NoteRules {
     }
     let originals = join(bodies.map(\.original))
     let sections = [
+      ("要約", join([summary.overview])),
       ("要点", join([summary.points])),
+      ("まとめ", join([summary.conclusion])),
       ("キーワード", join([summary.keywords])),
       ("製品と技術の名前", join([summary.names])),
       ("日本語訳", isJapanese ? originals : join(bodies.map(\.translation))),

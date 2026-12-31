@@ -15,7 +15,7 @@ import { isJapanese } from '../../Sources/Web/Public/lib/japanese.js';
 import { isAtBottom, Lines } from '../../Sources/Web/Public/lib/lines.js';
 import { parse } from '../../Sources/Web/Public/lib/markdown.js';
 import { isNone, items, sections } from '../../Sources/Web/Public/lib/note.js';
-import { byDay, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
+import { byDay, noteProgress, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
 
 test('時間の表し方', () => {
 	assert.equal(clock(3723.9), '01:02:03');
@@ -101,6 +101,13 @@ test('講演を日付ごとに分け、ノートの状態を言葉にする', ()
 	);
 	assert.equal(noteStatus(talk(15)).label, '録音中');
 	assert.deepEqual(noteStatus(talk(15, 'failed')), { label: '失敗', tone: 'bad' });
+
+	const made = { talkId: 1, done: 2, total: 7 };
+	const making = { ...talk(15, 'processing'), id: 1 };
+	assert.equal(noteProgress(making, { noteProgress: made }), made);
+	assert.equal(noteProgress({ ...making, id: 2 }, { noteProgress: made }), null);
+	assert.equal(noteProgress({ ...making, noteStatus: 'done' }, { noteProgress: made }), null);
+	assert.equal(noteProgress(making, {}), null);
 });
 
 test('かなを含む文だけを日本語とみなす', () => {

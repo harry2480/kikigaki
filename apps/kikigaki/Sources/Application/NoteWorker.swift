@@ -1,6 +1,13 @@
 import Domain
 import Foundation
 
+/// 作っているノートの進み具合。15分ぶんずつの本文と、最後の要約を1つずつ数える。
+public struct NoteProgress: Equatable, Sendable {
+  public let talkID: Talk.ID
+  public let done: Int
+  public let total: Int
+}
+
 /// 終わった講演のノートを、古い順に1つずつ作る。録音を待たせない。
 public actor NoteWorker {
   private let notes: any NoteRepository
@@ -15,6 +22,8 @@ public actor NoteWorker {
 
   private var retries = RetryBook<Talk.ID>()
   private var isSuspended = false
+  /// 作っていない間はnil。
+  private(set) var progress: NoteProgress?
   private let loop = WorkLoop()
 
   public init(
@@ -73,7 +82,10 @@ public actor NoteWorker {
     let resting = retries.resting(at: now())
     guard let talk = try? await notes.claimNext(excluding: resting) else { return false }
     onChange(talk.id)
-    defer { onChange(talk.id) }
+    defer {
+      progress = nil
+      onChange(talk.id)
+    }
     let startedAt = now()
     do {
       let file = try await makeNote(talk)
@@ -107,22 +119,30 @@ public actor NoteWorker {
       uniqueKeysWithValues: try await notes.parts(talkID: talk.id).map { ($0.index, $0.content) })
 
     var bodies: [NoteBody] = []
-    var summary = NoteSummary(points: "", keywords: "", names: "")
+    var summary = NoteSummary()
     if !texts.isEmpty {
-      for (index, group) in NoteRules.split(spoken, from: talk.start).enumerated() {
+      let groups = NoteRules.split(spoken, from: talk.start)
+      func report(_ count: Int) {
+        progress = .init(talkID: talk.id, done: count, total: groups.count + 1)
+      }
+      report(0)
+      for (index, group) in groups.enumerated() {
         let result = try await part(
           index, of: talk.id, done: done[index],
           instructions: Prompts.noteBody(isJapanese: isJapanese),
           input: Prompts.noteBodyInput(group, from: talk.start, terms: terms),
           sections: Prompts.bodySections)
         bodies.append(.init(original: result[0], translation: result[1], doubts: result[2]))
+        report(index + 1)
       }
       let whole = bodies.map { $0.translation.isEmpty ? $0.original : $0.translation }
       let result = try await part(
         NotePart.summaryIndex, of: talk.id, done: done[NotePart.summaryIndex],
         instructions: Prompts.noteSummary,
         input: Prompts.noteSummaryInput(whole, terms: terms), sections: Prompts.summarySections)
-      summary = .init(points: result[0], keywords: result[1], names: result[2])
+      summary = .init(
+        overview: result[0], points: result[1], conclusion: result[2], keywords: result[3],
+        names: result[4])
     }
 
     // 作っている間に名前が変わっていれば、新しい名前を使う

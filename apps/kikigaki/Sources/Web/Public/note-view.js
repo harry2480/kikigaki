@@ -2,7 +2,7 @@ import { element } from './dom.js';
 import { isNone, items, sections } from './lib/note.js';
 import { blocks } from './markdown-view.js';
 
-/** 講演ノート。要点から順に出し、長い本文は畳んでおく。 @param {string} source */
+/** 講演ノート。要約から順に出し、長い本文は畳んでおく。 @param {string} source */
 export function noteView(source) {
 	// 短い項目を先に、畳んだ長い本文を最後に出す
 	const all = sections(source).sort((a, b) => Number(isLong(a.title)) - Number(isLong(b.title)));

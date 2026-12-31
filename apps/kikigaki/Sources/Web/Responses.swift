@@ -10,6 +10,12 @@ struct LiveResponse: Encodable, Equatable {
     let message: String
   }
 
+  struct Progress: Encodable, Equatable {
+    let talkId: Int64
+    let done: Int
+    let total: Int
+  }
+
   let state: RecordingState
   let label: String
   let talkId: Int64?
@@ -24,6 +30,8 @@ struct LiveResponse: Encodable, Equatable {
   let unfinishedSegments: Int
   let unfinishedTranslations: Int
   let unfinishedNotes: Int
+  /// 作っているノートの進み具合。作っていなければnil。
+  let noteProgress: Progress?
   let isSuspended: Bool
 
   init(_ live: LiveState) {
@@ -41,6 +49,9 @@ struct LiveResponse: Encodable, Equatable {
     unfinishedSegments = live.unfinishedSegments
     unfinishedTranslations = live.unfinishedTranslations
     unfinishedNotes = live.unfinishedNotes
+    noteProgress = live.noteProgress.map {
+      .init(talkId: $0.talkID, done: $0.done, total: $0.total)
+    }
     isSuspended = live.isSuspended
   }
 }

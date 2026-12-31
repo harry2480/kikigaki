@@ -46,8 +46,10 @@ private struct WorkerFixture {
     return talk
   }
 
-  func noteWorker() -> NoteWorker {
+  func noteWorker(model: (any LanguageModel)? = nil) -> NoteWorker {
     let clock = clock
+    let gate =
+      model.map { LanguageModelGate(base: $0, network: network, now: { clock.current }) } ?? gate
     return .init(
       notes: database.notes, talks: database.talks, segments: database.segments,
       terms: database.terms, store: store, gate: gate, log: log, now: { clock.current })
@@ -67,6 +69,19 @@ private struct WorkerFixture {
   }
 }
 
+/// 呼ばれるたびに、ノートの進み具合を書き留める。
+private final class ProgressProbe: LanguageModel {
+  let worker = Locked<NoteWorker?>(nil)
+  let seen = Locked<[NoteProgress?]>([])
+  private let base = FakeLanguageModel()
+
+  func respond(to request: LanguageModelRequest) async throws -> String {
+    let progress = await worker.current?.progress
+    seen.withLock { $0.append(progress) }
+    return try await base.respond(to: request)
+  }
+}
+
 @Suite("ノート作成")
 struct NoteWorkerTests {
   @Test("15分ぶんずつと全体の1回で作り、用語を添え、原文を変えない")
@@ -81,7 +96,9 @@ struct NoteWorkerTests {
     let done = try #require(try await fixture.database.talks.find(talk.id))
     #expect(done.noteStatus == .done)
     let markdown = try fixture.store.read(try #require(done.noteFile))
-    #expect(markdown.contains("- 要点の中身"))
+    for name in Prompts.summarySections {
+      #expect(markdown.contains("## \(name)\n\n- \(name)の中身"))
+    }
     #expect(markdown.contains("## 日本語訳\n\n- 日本語訳の中身\n\n- 日本語訳の中身"))
     let requests = fixture.model.requests.current
     #expect(requests.count == 3)
@@ -89,6 +106,21 @@ struct NoteWorkerTests {
     #expect(requests.allSatisfy { $0.input.contains("クロード → Claude") })
     #expect(!requests[0].instructions.contains("one"))
     #expect(try await fixture.database.segments.all(talkID: talk.id) == before)
+  }
+
+  @Test("作っている間だけ、できた数を知らせる")
+  func progress() async throws {
+    let fixture = try WorkerFixture()
+    let talk = try await fixture.makeTalk(["one", "two"], spacing: 900)
+    let model = ProgressProbe()
+    let worker = fixture.noteWorker(model: model)
+    model.worker.withLock { $0 = worker }
+    await worker.processAll()
+    #expect(
+      model.seen.current
+        == (0...2).map { NoteProgress(talkID: talk.id, done: $0, total: 3) })
+    #expect(await worker.progress == nil)
+    #expect(try await fixture.noteStatus(talk) == .done)
   }
 
   @Test("失敗は30秒、2分、10分後にやり直し、その後は手動に回る")
