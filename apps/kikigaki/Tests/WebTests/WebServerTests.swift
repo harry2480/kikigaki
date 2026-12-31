@@ -38,6 +38,8 @@ struct WebFixture {
   let owner = FakeOwnerStore()
   /// 時計を進める秒数。
   let elapsed = Locked(0.0)
+  /// 入れておくと時計が止まり、`elapsed` の分だけ進む。
+  let stoppedAt = Locked<Date?>(nil)
   /// ゴミ箱の代わり。利用者のゴミ箱には入れない。
   let trashed = Locked<[String]>([])
   let isTrashFailing = Locked(false)
@@ -47,6 +49,7 @@ struct WebFixture {
     directory = try TemporaryDirectory()
     database = try AppDatabase(path: directory.path("data.sqlite"))
     let elapsed = elapsed
+    let stoppedAt = stoppedAt
     let trashed = trashed
     let isTrashFailing = isTrashFailing
     let folder = try KikigakiFolder(root: directory.url)
@@ -75,7 +78,7 @@ struct WebFixture {
           trashed.withLock { $0.append(url.lastPathComponent) }
         },
         interruptedWork: database.interruptedWork,
-        now: { Date().addingTimeInterval(elapsed.current) }))
+        now: { (stoppedAt.current ?? Date()).addingTimeInterval(elapsed.current) }))
   }
 
   func run(_ body: @escaping @Sendable (Client) async throws -> Void) async throws {
@@ -343,6 +346,8 @@ struct WebServerTests {
   @Test("録音中に音が届かなければ警告し、届くと消える")
   func noSound() async throws {
     let fixture = try WebFixture()
+    // テストの実行が遅れても、その分を「音が届かない時間」に数えない
+    fixture.stoppedAt.withLock { $0 = Date() }
     try await fixture.run { client async throws -> Void in
       @Sendable func isWarned() async -> Bool {
         await fixture.service.live().warnings.contains { $0.id == "noSound" }

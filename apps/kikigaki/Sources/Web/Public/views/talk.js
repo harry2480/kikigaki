@@ -10,11 +10,13 @@ import { noteMessage } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
 import { noteView } from '../note-view.js';
 import { loadFailed, loading, progressBar } from '../progress-view.js';
+import { SelectionBar } from '../selection-bar.js';
 import { Toast } from '../toast.js';
 import { confirmDelete } from './delete.js';
 import { openReprocess } from './import.js';
 import { questionsView } from './questions.js';
 import { openRename } from './rename.js';
+import { openReplace } from './replace.js';
 import { Review } from './review.js';
 import { openSpeaker } from './speaker.js';
 
@@ -53,6 +55,10 @@ export function talkView(state, id, onDeleted) {
 	const review = new Review(id, toast, {
 		play: state.isLocal ? play : undefined,
 		showOriginal: () => pick('original'),
+	});
+	const selection = new SelectionBar((range) => view?.locate(range) ?? null, {
+		play: state.isLocal ? play : undefined,
+		replace,
 	});
 	const speakerState = element('p', { className: 'hint', role: 'status', hidden: true });
 
@@ -124,6 +130,7 @@ export function talkView(state, id, onDeleted) {
 				if (isStale) showLines();
 			},
 			play: state.isLocal && talk.seconds !== undefined ? play : undefined,
+			replace,
 			deletePhoto,
 			speakers: talk.speakers,
 			nameSpeaker: (speaker) => openSpeaker(id, speaker, load),
@@ -141,6 +148,21 @@ export function talkView(state, id, onDeleted) {
 	function showReview() {
 		review.talk = detail?.talk ?? null;
 		review.draw();
+	}
+
+	/** 語句をまとめて、または選んだ所だけ置き換える。 @param {string} phrase */
+	function replace(phrase) {
+		openReplace(id, phrase, {
+			segments: () => view?.segments() ?? [],
+			put: (segments) => {
+				for (const segment of segments) view?.put(segment);
+				showReview();
+			},
+			reload: load,
+			toast,
+			play: state.isLocal && detail?.talk.seconds !== undefined ? play : undefined,
+			player,
+		});
 	}
 
 	/** @param {number} position 録音の中の位置(秒) */
@@ -168,6 +190,7 @@ export function talkView(state, id, onDeleted) {
 		);
 	}
 
+	const replaceAll = actionButton('語句を置き換える', async () => replace(''));
 	const photoInput = element('input', {
 		type: 'file',
 		accept: 'image/jpeg,image/png,image/webp',
@@ -276,6 +299,7 @@ export function talkView(state, id, onDeleted) {
 		remake,
 		retry,
 		rename,
+		replaceAll,
 		photo,
 		split,
 		identify,
@@ -312,6 +336,7 @@ export function talkView(state, id, onDeleted) {
 		remake.hidden = !isEnded;
 		reprocess.hidden = !isEnded;
 		remove.hidden = !isEnded;
+		replaceAll.hidden = !segments.some(({ text }) => text);
 		identify.hidden =
 			!canTellSpeakers() ||
 			!isEnded ||
@@ -430,7 +455,7 @@ export function talkView(state, id, onDeleted) {
 			),
 		),
 	);
-	node.append(element('div', { className: 'talk-float' }, toast.node), player);
+	node.append(element('div', { className: 'talk-float' }, toast.node), player, selection.node);
 	pick('note');
 	showTabs();
 	reload();
@@ -477,6 +502,7 @@ export function talkView(state, id, onDeleted) {
 			isClosed = true;
 			view?.leave();
 			toast.close();
+			selection.close();
 			questions.close();
 			player.pause();
 			for (const timer of timers.values()) clearTimeout(timer);

@@ -35,4 +35,7 @@ xcuserdata/
 *.mlmodelc/
 *.mlpackage/
 
+# スマホから開くためのQRコード（自分の環境のURLが入っている）
+/url.png
+
 .vscode/settings.json

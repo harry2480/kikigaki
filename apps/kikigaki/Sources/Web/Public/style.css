@@ -1545,6 +1545,103 @@ button.add {
 	font-size: 14px;
 }
 
+/* 文字を選んだときの操作 */
+
+.selection-bar {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: 4;
+	display: flex;
+	color: var(--color-on-solid);
+	background: var(--color-text);
+	border-radius: 10px;
+}
+
+.selection-bar button {
+	min-height: 44px;
+	padding: 0 16px;
+	color: inherit;
+	font-size: 14px;
+	font-weight: 700;
+}
+
+/* 語句の置き換え */
+
+.matches-head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 16px;
+	align-items: center;
+}
+
+.matches-head p {
+	flex: 1 1 100%;
+}
+
+.matches {
+	min-height: 120px;
+	max-height: 40dvh;
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	border-block: 1px solid var(--color-line);
+	list-style: none;
+}
+
+.matches li {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	padding: 4px 0;
+}
+
+.matches li + li {
+	border-top: 1px solid var(--color-line);
+}
+
+.matches label {
+	flex: 1;
+	flex-direction: row;
+	gap: 12px;
+	align-items: center;
+	min-width: 0;
+	min-height: 44px;
+	color: inherit;
+	font-size: 15px;
+	font-weight: 400;
+}
+
+.matches label > span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.matches input {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	accent-color: var(--color-text);
+}
+
+.matches time {
+	display: block;
+	color: var(--color-muted);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.matches mark {
+	color: inherit;
+	background: var(--color-warning-surface);
+	border-bottom: 2px solid var(--color-warning);
+	font-weight: 700;
+}
+
+.matches .plain {
+	flex: none;
+}
+
 /* 狭い画面だけの出し分け */
 
 @media (max-width: 899.98px) {

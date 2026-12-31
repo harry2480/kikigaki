@@ -14,11 +14,13 @@ export class LinesView {
 	 *   toast?: import("./toast.js").Toast, review?: import("./views/review.js").Review,
 	 *   released?: () => void,
 	 *   play?: (position: number) => void,
+	 *   replace?: (phrase: string) => void,
 	 *   speakers?: import("./api.js").Speaker[],
 	 *   nameSpeaker?: (speaker: import("./api.js").Speaker) => void,
 	 *   deletePhoto?: (photo: import("./api.js").Photo) => void}} [options]
 	 *   `extra` は各行に足すもの。`toast` があれば、文を押すとその場で直せる。`review` があれば、
-	 *   怪しい所に印を付ける。`released` は、直し終えて行を作り直せるようになったときに呼ぶ。`play` があれば、時刻を押すとその位置を渡す。`speakers` があれば、話者が変わる所に
+	 *   怪しい所に印を付ける。`released` は、直し終えて行を作り直せるようになったときに呼ぶ。`play` があれば、時刻を押すとその位置を渡す。
+	 *   `replace` があれば、直している間に選んだ語句を渡す。`speakers` があれば、話者が変わる所に
 	 *   名前を出し、押すと `nameSpeaker` に渡す
 	 */
 	constructor(language, options = {}) {
@@ -136,6 +138,32 @@ export class LinesView {
 	/** @param {number} id @returns {HTMLElement | null | undefined} */
 	#sentence(id) {
 		return this.node.children[this.#index(id)]?.querySelector('.original');
+	}
+
+	/** 選んだ範囲が、どの文の何文字目からか。文の中から始まっていなければnull。 @param {Range} range */
+	locate(range) {
+		const start = range.startContainer;
+		const sentence = (start instanceof Element ? start : start.parentElement)?.closest(
+			'.original, .translation',
+		);
+		const row = sentence?.closest('li');
+		const line = row && this.lines.items[[...this.node.children].indexOf(row)];
+		if (!sentence || line?.kind !== 'segment' || !line.value.text) return null;
+		const isOriginal = sentence.matches('.original');
+		const before = document.createRange();
+		before.setStart(sentence, 0);
+		before.setEnd(range.startContainer, range.startOffset);
+		// 次の文まで選んでいても、初めの文の分だけを使う
+		const inside = range.cloneRange();
+		if (!sentence.contains(range.endContainer)) inside.setEnd(sentence, sentence.childNodes.length);
+		const phrase = inside.toString().trim();
+		if (phrase === '') return null;
+		return {
+			segment: line.value,
+			offset: isOriginal ? before.toString().length : 0,
+			length: line.value.text.length,
+			phrase: isOriginal ? phrase : '',
+		};
 	}
 
 	/** @param {number} index @param {HTMLElement} row */
