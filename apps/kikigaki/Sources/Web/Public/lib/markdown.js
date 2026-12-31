@@ -34,3 +34,11 @@ export function parse(source) {
 	}
 	return blocks;
 }
+
+/** 「**」で挟んだ太字と、ほかの文字に分ける。 @param {string} text */
+export function bolds(text) {
+	return text
+		.split(/\*\*(.+?)\*\*/)
+		.map((part, index) => ({ text: part, isBold: index % 2 === 1 }))
+		.filter((part) => part.text !== '');
+}

@@ -36,6 +36,7 @@ const isLong = (title) => title.startsWith('日本語訳') || title.startsWith('
 /** @param {string} title @param {import("./lib/markdown.js").Block[]} content @returns {Node[]} */
 function body(title, content) {
 	if (isNone(content)) return [element('p', { className: 'muted' }, 'なし')];
+	if (title === 'まとめ') return blocks(content);
 	const texts = items(content);
 	if (title === 'キーワード' || title === '製品と技術の名前') {
 		return [element('ul', { className: 'words' }, ...texts.map((text) => element('li', {}, text)))];

@@ -20,18 +20,18 @@ public struct NoteSummary: Equatable, Sendable {
   /// 話の流れに沿った要約。
   public let overview: String
   public let points: String
-  /// 結論と、持ち帰ること。
-  public let conclusion: String
+  /// 話題ごとの見出しを付けた、詳しいまとめ。Markdown。
+  public let digest: String
   public let keywords: String
   public let names: String
 
   public init(
-    overview: String = "", points: String = "", conclusion: String = "", keywords: String = "",
+    overview: String = "", points: String = "", digest: String = "", keywords: String = "",
     names: String = ""
   ) {
     self.overview = overview
     self.points = points
-    self.conclusion = conclusion
+    self.digest = digest
     self.keywords = keywords
     self.names = names
   }
@@ -94,7 +94,7 @@ public enum NoteRules {
     let sections = [
       ("要約", join([summary.overview])),
       ("要点", join([summary.points])),
-      ("まとめ", join([summary.conclusion])),
+      ("まとめ", join([withLowerHeadings(summary.digest)])),
       ("キーワード", join([summary.keywords])),
       ("製品と技術の名前", join([summary.names])),
       ("日本語訳", isJapanese ? originals : join(bodies.map(\.translation))),
@@ -107,6 +107,11 @@ public enum NoteRules {
     ].joined(separator: " / ")
     return "# \(title)\n\n\(facts)\n\n"
       + sections.map { "## \($0.0)\n\n\($0.1)\n" }.joined(separator: "\n")
+  }
+
+  /// ノートの項目の見出しと混ざらないよう、中の見出しを3段目より下にそろえる。
+  private static func withLowerHeadings(_ markdown: String) -> String {
+    markdown.replacing(/(?m)^#{1,2}[ \t]+/, with: "### ")
   }
 
   /// まとめに使うため、整えた原文を除く。日本語の本文は「日本語訳」に残る。

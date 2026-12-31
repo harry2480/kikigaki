@@ -13,7 +13,7 @@ import {
 } from '../../Sources/Web/Public/lib/format.js';
 import { isJapanese } from '../../Sources/Web/Public/lib/japanese.js';
 import { isAtBottom, Lines } from '../../Sources/Web/Public/lib/lines.js';
-import { parse } from '../../Sources/Web/Public/lib/markdown.js';
+import { bolds, parse } from '../../Sources/Web/Public/lib/markdown.js';
 import { isNone, items, sections } from '../../Sources/Web/Public/lib/note.js';
 import { byDay, noteProgress, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
 
@@ -77,6 +77,15 @@ test('ノートの見出し、箇条書き、段落を読み、HTMLは文字の�
 		{ type: 'list', items: ['一', '二\n続き'] },
 		{ type: 'paragraph', text: '<b>x</b>\n二行目' },
 	]);
+});
+
+test('太字とほかの文字を分け、閉じていない印は文字のまま残す', () => {
+	assert.deepEqual(bolds('前**太**後'), [
+		{ text: '前', isBold: false },
+		{ text: '太', isBold: true },
+		{ text: '後', isBold: false },
+	]);
+	assert.deepEqual(bolds('2**3'), [{ text: '2**3', isBold: false }]);
 });
 
 test('ノートを見出しごとに分け、題と日時の行は除く', () => {

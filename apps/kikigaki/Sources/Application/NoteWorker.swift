@@ -141,7 +141,7 @@ public actor NoteWorker {
         instructions: Prompts.noteSummary,
         input: Prompts.noteSummaryInput(whole, terms: terms), sections: Prompts.summarySections)
       summary = .init(
-        overview: result[0], points: result[1], conclusion: result[2], keywords: result[3],
+        overview: result[0], points: result[1], digest: result[2], keywords: result[3],
         names: result[4])
     }
 
