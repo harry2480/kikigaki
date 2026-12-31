@@ -217,7 +217,8 @@ struct YouTubeTests {
     let start = ContinuousClock.now
     await capture.stop()
     for await _ in stream {}
-    #expect(ContinuousClock.now - start < .seconds(1))
+    // 30秒動き続けるプログラムを待たない。混んだCIでも落ちないよう、余裕を持たせる
+    #expect(ContinuousClock.now - start < .seconds(5))
     #if !os(Windows)
       let text = try String(contentsOfFile: directory.path("pid"), encoding: .utf8)
       let pid = try #require(Int32(text.trimmingCharacters(in: .whitespacesAndNewlines)))
