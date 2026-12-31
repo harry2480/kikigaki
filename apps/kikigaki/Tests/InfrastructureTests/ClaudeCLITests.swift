@@ -52,6 +52,100 @@ struct ClaudeCLITests {
       printf '{"is_error":false,"result":"%s|%s|%s"}' "$body" "$ANTHROPIC_API_KEY" "$KEEP"
       """#, environment: ["ANTHROPIC_API_KEY": "secret", "KEEP": "yes"])
     #expect(try await cli.respond(to: request()) == "本文||yes")
+    #expect(try await cli.respond(to: request(), apiKey: "k") == "本文|k|yes")
+  }
+
+  @Test("Claude Codeの中から起動しても、その設定を引き継がない")
+  func inheritedEnvironment() {
+    let environment = ExecutableFinder.environment(from: [
+      "ANTHROPIC_BASE_URL": "https://example.com", "ANTHROPIC_AUTH_TOKEN": "t",
+      "CLAUDE_CODE_ENTRYPOINT": "x", "CLAUDECODE": "1", "HOME": "/h",
+    ])
+    #expect(Set(environment.keys) == ["HOME", "PATH"])
+  }
+
+  /// キーがあるときと無いときで、違う動きをするClaude。
+  private func creditFirst(
+    withKey: String, key: String? = "k", now: @escaping @Sendable () -> Date = { Date() }
+  ) throws -> CreditFirstClaude {
+    let cli = try cli(
+      """
+      if [ -n "$ANTHROPIC_API_KEY" ]; then
+      \(withKey)
+      else echo '{"result":"サブスク"}'; fi
+      """)
+    return CreditFirstClaude(cli: cli, findKey: { key }, now: now)
+  }
+
+  @Test("キーがあればAPIを使い、無ければサブスクを使う")
+  func creditFirst() async throws {
+    let script = #"echo '{"result":"API"}'"#
+    let withKey = try creditFirst(withKey: script)
+    #expect(try await withKey.respond(to: request()) == "API")
+    #expect(await withKey.creditStatus() == .ready)
+    let withoutKey = try creditFirst(withKey: script, key: nil)
+    #expect(try await withoutKey.respond(to: request()) == "サブスク")
+    #expect(await withoutKey.creditStatus() == .noKey)
+  }
+
+  @Test(
+    "APIが使えなければサブスクで呼び直す",
+    arguments: [
+      ("Credit balance is too low", "null", CreditFirstClaude.CreditStatus.exhausted),
+      ("", "429", .exhausted),
+      ("Invalid API key · Fix external API key", "401", .rejected),
+      ("Your ANTHROPIC_API_KEY belongs to a disabled organization", "null", .rejected),
+      // 原因が分からない失敗では、次もAPIを先に使う
+      ("ほかの失敗", "500", .ready),
+    ])
+  func fallback(text: String, status: String, expected: CreditFirstClaude.CreditStatus)
+    async throws
+  {
+    let claude = try creditFirst(
+      withKey: """
+        echo '{"is_error":true,"api_error_status":\(status),"result":"\(text)"}'; exit 1
+        """)
+    #expect(try await claude.respond(to: request()) == "サブスク")
+    #expect(await claude.creditStatus() == expected)
+  }
+
+  @Test("クレジットが切れたら15分はサブスクだけを使い、その後にまたAPIを試す")
+  func creditRest() async throws {
+    let date = Locked(Date(timeIntervalSince1970: 0))
+    let calls = directory.path("calls")
+    let claude = try creditFirst(
+      withKey: """
+        echo x >> '\(calls)'
+        if [ $(wc -l < '\(calls)') -eq 1 ]
+        then echo '{"is_error":true,"result":"Credit balance is too low"}'; exit 1
+        else echo '{"result":"API"}'; fi
+        """, now: { date.current })
+    #expect(try await claude.respond(to: request()) == "サブスク")
+    date.withLock { $0 = Date(timeIntervalSince1970: 899) }
+    #expect(try await claude.respond(to: request()) == "サブスク")
+    date.withLock { $0 = Date(timeIntervalSince1970: 900) }
+    #expect(try await claude.respond(to: request()) == "API")
+    #expect(await claude.creditStatus() == .ready)
+  }
+
+  @Test("APIの時間切れは待ちを重ねずに失敗とし、やり直しはサブスクで呼ぶ")
+  func creditTimeout() async throws {
+    let claude = try creditFirst(withKey: "exec sleep 30")
+    await #expect(throws: LanguageModelError.timedOut) {
+      try await claude.respond(to: request(timeout: 0.5))
+    }
+    #expect(try await claude.respond(to: request()) == "サブスク")
+  }
+
+  @Test("点検では、ログインとAPIクレジットの状態を合わせて伝える")
+  func preflight() {
+    func result(_ isLoggedIn: Bool, _ credit: CreditFirstClaude.CreditStatus) -> CheckResult {
+      CommandLineServices.claudeResult(["loggedIn": isLoggedIn], credit: credit)
+    }
+    #expect(result(true, .noKey) == .init(isOK: true, message: "ログイン済み"))
+    #expect(result(true, .exhausted).isOK)
+    #expect(!result(true, .rejected).isOK)
+    #expect(!result(false, .ready).isOK)
   }
 
   @Test("大きな文章を渡しても詰まらない")
@@ -122,6 +216,23 @@ struct ClaudeCLITests {
         schema: schema, timeout: 60))
     let object = try JSONSerialization.jsonObject(with: Data(response.utf8)) as? [String: String]
     #expect(JapaneseText.isJapanese(object?["text"] ?? ""))
+  }
+
+  /// キーが無視されていれば、切り替わらずに成功してしまう。
+  @Test(
+    "本物のClaudeで、使えないキーを渡すとサブスクに切り替わる",
+    .enabled(if: ProcessInfo.processInfo.environment["KIKIGAKI_TEST_CLAUDE"] != nil))
+  func realFallback() async throws {
+    let path = try #require(ProcessInfo.processInfo.environment["KIKIGAKI_TEST_CLAUDE"])
+    let claude = CreditFirstClaude(
+      cli: ClaudeCLI(findExecutable: { URL(fileURLWithPath: path) }),
+      findKey: { "sk-ant-invalid" })
+    let response = try await claude.respond(
+      to: .init(
+        model: .haiku, instructions: "入力を日本語に訳してください。", input: "Good morning.",
+        timeout: 60))
+    #expect(JapaneseText.isJapanese(response))
+    #expect(await claude.creditStatus() == .rejected)
   }
 }
 

@@ -31,6 +31,11 @@ public struct ClaudeCLI: LanguageModel {
   }
 
   public func respond(to request: LanguageModelRequest) async throws -> String {
+    try await respond(to: request, apiKey: nil)
+  }
+
+  /// `apiKey` を渡すとAPIの課金、nilならログインしているサブスクで動く。
+  func respond(to request: LanguageModelRequest, apiKey: String?) async throws -> String {
     guard let executable = findExecutable() else {
       throw LanguageModelError.failed("Claude Codeが見つかりません")
     }
@@ -40,11 +45,13 @@ public struct ClaudeCLI: LanguageModel {
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
 
+    var environment = ExecutableFinder.environment(from: baseEnvironment)
+    environment["ANTHROPIC_API_KEY"] = apiKey
     let result: ProcessResult
     do {
       result = try await ProcessRunner.run(
         executable, arguments: Self.arguments(for: request), input: Data(request.input.utf8),
-        environment: ExecutableFinder.environment(from: baseEnvironment), directory: directory,
+        environment: environment, directory: directory,
         timeout: request.timeout)
     } catch {
       throw LanguageModelError.failed("Claude Codeを起動できません")
@@ -94,12 +101,18 @@ public struct ClaudeCLI: LanguageModel {
     let text = text.lowercased()
     func contains(_ words: [String]) -> Bool { words.contains { text.contains($0) } }
     if status == 401 || status == 403
-      || contains(["/login", "not logged in", "invalid api key", "authentication", "oauth token"])
+      || contains([
+        "/login", "not logged in", "invalid api key", "authentication", "oauth token",
+        "disabled organization", "organization has been disabled",
+      ])
     {
       return .notLoggedIn
     }
     if status == 429
-      || contains(["usage limit", "limit reached", "hit your", "rate limit", "out of extra usage"])
+      || contains([
+        "usage limit", "limit reached", "hit your", "rate limit", "out of extra usage",
+        "credit balance", "spend limit",
+      ])
     {
       return .usageLimit
     }

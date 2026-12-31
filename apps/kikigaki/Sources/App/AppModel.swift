@@ -51,6 +51,7 @@
       let database = try AppDatabase(path: folder.database.path)
       let speechModel = folder.speechModel.path
       let audio = try WAVFileStore(directory: folder.audio)
+      let claude = CreditFirstClaude()
       return .init(
         capture: MacCapture(), monitorCapture: MacCapture(),
         audio: audio, importer: audio,
@@ -58,9 +59,9 @@
         makeDetector: { try SileroSpeechDetector(modelPath: speechModel) },
         transcriber: CohereTranscriber(modelPath: folder.transcriptionModel.path),
         diarizer: FluidSpeakerDiarizer(model: folder.speakerModel),
-        languageModel: ClaudeCLI(), network: PathNetworkStatus(),
+        languageModel: claude, network: PathNetworkStatus(),
         device: MacStatus(folder: folder.root),
-        external: CommandLineServices(port: WebServer.defaultPort),
+        external: CommandLineServices(port: WebServer.defaultPort, claude: claude),
         owner: FileOwnerStore(folder: folder),
         noteStore: MarkdownNoteStore(directory: folder.notes),
         log: FileActivityLog(directory: folder.logs),
