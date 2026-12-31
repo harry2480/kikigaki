@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isSend } from '../../Sources/Web/Public/lib/chat.js';
 import {
+	citations,
+	segmentHash,
+	talkPath,
+	withoutOpenCitation,
+} from '../../Sources/Web/Public/lib/cite.js';
+import {
 	marks,
 	nextPhrase,
 	normalize,
@@ -324,6 +330,33 @@ test('怪しい語句の探し方と置き換え', () => {
 	assert.equal(replacePhrase('最起動と最起動', '最起動', '再起動'), '再起動と再起動');
 	assert.equal(replacePhrase('a $1 b', 'a', '$&'), '$& $1 b');
 	assert.equal(normalize('  1行目 \n\n 2行目 '), '1行目 2行目');
+});
+
+test('答えから根拠の印を読む', () => {
+	assert.deepEqual(citations('短い答え [10:05 #12]。次は[9:07]'), [
+		'短い答え ',
+		{ time: '10:05', id: 12 },
+		'。次は',
+		{ time: '9:07' },
+	]);
+	assert.deepEqual(citations('[10:05 #12、10:07 #15][10:08 #16〜10:09 #17]'), [
+		{ time: '10:05', id: 12 },
+		{ time: '10:07', id: 15 },
+		{ time: '10:08', id: 16 },
+		{ time: '10:09', id: 17 },
+	]);
+	assert.deepEqual(citations('配列[0]と[メモ]、12:30'), ['配列[0]と[メモ]、12:30']);
+	assert.equal(withoutOpenCitation('答え [10:05 #1'), '答え ');
+	assert.equal(withoutOpenCitation('答え [10:05 #1]'), '答え [10:05 #1]');
+	assert.equal(withoutOpenCitation('配列[a'), '配列[a');
+});
+
+test('発言へのURL', () => {
+	assert.deepEqual(talkPath(segmentHash(3, 12).slice(2)), { talkId: 3, segmentId: 12 });
+	assert.deepEqual(talkPath('talks/3'), { talkId: 3, segmentId: undefined });
+	assert.deepEqual(talkPath('talks'), { talkId: undefined, segmentId: undefined });
+	assert.equal(talkPath('talks/3/segments/'), null);
+	assert.equal(talkPath('terms'), null);
 });
 
 test('質問は、変換を決めるEnterでは送らない', () => {

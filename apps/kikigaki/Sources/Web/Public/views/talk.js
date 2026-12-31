@@ -46,7 +46,17 @@ export function talkView(state, id, onDeleted) {
 	});
 	/** 処理の名前ごとの棒。 @type {Map<string, ReturnType<typeof progressBar>>} */
 	const bars = new Map();
-	const questions = questionsView(id);
+	const questions = questionsView(id, jump);
+	/** 根拠の発言へ移る前に見ていた所。 @type {{tab: string, top: number} | null} */
+	let origin = null;
+	/** 文を読み込んだ後に移る発言。 @type {import("../lib/cite.js").Citation | null} */
+	let waitingJump = null;
+	const goBack = element(
+		'button',
+		{ type: 'button', className: 'pill go-back', hidden: true },
+		'質問に戻る',
+	);
+	goBack.addEventListener('click', () => leaveEvidence());
 	const player = element('audio', { controls: true, preload: 'none', hidden: true });
 	const actions = element('div', { className: 'talk-actions' });
 	const transcript = element('div');
@@ -85,10 +95,43 @@ export function talkView(state, id, onDeleted) {
 	/** @param {string} tab */
 	function pick(tab) {
 		node.dataset.tab = tab;
+		if (tab === 'question') origin = null;
+		goBack.hidden = origin === null;
 		tabs.forEach((button, index) => {
 			button.setAttribute('aria-pressed', String(TABS[index].id === tab));
 		});
 		if (tab === 'question') questions.opened();
+	}
+
+	const scroller = () => /** @type {HTMLElement} */ (node.querySelector('.talk-scroll'));
+
+	/** 根拠の発言を、原文の中で見せる。 @param {import("../lib/cite.js").Citation} citation */
+	function jump(citation) {
+		if (!detail || !view) {
+			waitingJump = citation;
+			return;
+		}
+		const spoken = view.segments().filter(({ text }) => text);
+		const target =
+			citation.id === undefined
+				? spoken.find(({ at }) => time(at) === citation.time)
+				: spoken.find((segment) => segment.id === citation.id);
+		if (!target) {
+			toast.show('この発言は見つかりません。消したか、分けた講演に移っています');
+			return;
+		}
+		if (node.dataset.tab === 'question') origin = { tab: 'question', top: scroller().scrollTop };
+		pick('original');
+		view.cite(target.id);
+	}
+
+	/** 根拠を見る前の所に戻る。 */
+	function leaveEvidence() {
+		if (!origin) return;
+		const { tab, top } = origin;
+		origin = null;
+		pick(tab);
+		scroller().scrollTop = top;
 	}
 
 	/** 日本語の講演では訳のタブを出さず、文字起こしを1つにまとめる。 */
@@ -456,6 +499,11 @@ export function talkView(state, id, onDeleted) {
 		showTalk();
 		showNote();
 		showLines();
+		if (waitingJump) {
+			const citation = waitingJump;
+			waitingJump = null;
+			jump(citation);
+		}
 	}
 
 	const reload = () =>
@@ -501,7 +549,11 @@ export function talkView(state, id, onDeleted) {
 			),
 		),
 	);
-	node.append(element('div', { className: 'talk-float' }, toast.node), player, selection.node);
+	node.append(
+		element('div', { className: 'talk-float' }, goBack, toast.node),
+		player,
+		selection.node,
+	);
 	pick('note');
 	showTabs();
 	reload();
@@ -510,6 +562,11 @@ export function talkView(state, id, onDeleted) {
 	return {
 		node,
 		live: showProgress,
+		select: (segmentId) => {
+			// 戻るボタンで、発言のURLから講演のURLに戻ったとき
+			if (segmentId === undefined) leaveEvidence();
+			else jump({ time: '', id: segmentId });
+		},
 		answer: (answer) => {
 			if (answer.talkId === id) questions.answer(answer);
 		},

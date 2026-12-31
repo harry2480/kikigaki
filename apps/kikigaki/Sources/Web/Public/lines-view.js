@@ -130,6 +130,16 @@ export class LinesView {
 		});
 	}
 
+	/** この文を、しばらく目立たせて見せる。 @param {number} id */
+	cite(id) {
+		this.scrollTo(id);
+		const row = this.node.children[this.#index(id)];
+		for (const other of this.node.querySelectorAll('.cited')) other.classList.remove('cited');
+		row?.classList.add('cited');
+		setTimeout(() => row?.classList.remove('cited'), 4000);
+		this.focus(id);
+	}
+
 	/** @param {number} id */
 	#index(id) {
 		return this.lines.items.findIndex((line) => line.kind === 'segment' && line.id === id);

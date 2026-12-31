@@ -70,14 +70,22 @@ func realClaude() async throws {
   for text in ["デプロイは何分から何分に縮みましたか", "使ったデータベースの名前は何ですか"] {
     _ = try await database.questions.create(talkID: talk.id, text: text, at: start)
   }
+  let drafts = Locked<[AnswerDraft]>([])
   await QuestionWorker(
     questions: database.questions, segments: database.segments, speakers: database.speakers,
-    terms: database.terms, gate: gate, log: log
+    terms: database.terms, gate: gate, log: log,
+    onDraft: { draft in if let draft { drafts.withLock { $0.append(draft) } } }
   ).processAll()
   let answers = try await database.questions.all(talkID: talk.id).map { $0.answer ?? "" }
   print("答え:", answers)
   #expect(answers[0].contains("40") && answers[0].contains("6"))
   #expect(answers[1].contains("触れられていません"))
+  // 根拠の印から、時間を短くした話の文へ移れる
+  let ids = try await database.segments.all(talkID: talk.id).map(\.id)
+  let cited = answers[0].matches(of: /\[\d\d:\d\d #(\d+)\]/).compactMap { Int64($0.1) }
+  #expect(cited.contains(ids[0]))
+  #expect(cited.allSatisfy(ids.contains))
+  #expect(drafts.current.count > 2)
   #expect(log.messages.current.allSatisfy { !$0.contains("失敗") })
 }
 

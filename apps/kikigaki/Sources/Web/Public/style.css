@@ -1455,6 +1455,41 @@ body.dropping::after {
 	}
 }
 
+.cite {
+	display: inline-block;
+	min-height: 0;
+	margin-inline: 2px;
+	padding: 0 8px;
+	color: var(--color-link);
+	background: var(--color-card);
+	border: 1px solid var(--color-line);
+	border-radius: 10px;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 700;
+	line-height: 1.7;
+	text-decoration: none;
+}
+
+.cite:hover {
+	border-color: var(--color-link);
+}
+
+.lines li {
+	transition: background-color 0.6s;
+}
+
+.lines li.cited {
+	background: var(--color-warning-surface);
+	transition: none;
+}
+
+.go-back {
+	position: absolute;
+	right: 16px;
+	bottom: 12px;
+}
+
 .composer {
 	position: sticky;
 	bottom: 0;

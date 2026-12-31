@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { actionButton, closeSheets, element, showError } from './dom.js';
 import { listen } from './events.js';
+import { talkPath } from './lib/cite.js';
 import { clock } from './lib/format.js';
 import { host } from './lib/host.js';
 import { checkView } from './views/check.js';
@@ -11,8 +12,8 @@ import { termsView } from './views/terms.js';
 
 /**
  * 1つの画面。変化を受け取る関数は、要る画面だけが持つ。`notices` は警告を置く場所で、無ければ一番上に出す。
- * `tools` は、広い画面の一番上の右に置く操作。`select` があれば、講演を選び直しても画面を作り直さない。
- * @typedef {{node: Node, notices?: HTMLElement, tools?: Node, select?: (id?: number) => void,
+ * `tools` は、広い画面の一番上の右に置く操作。`select` があれば、講演や発言を選び直しても画面を作り直さない。
+ * @typedef {{node: Node, notices?: HTMLElement, tools?: Node, select?: (id?: number, segmentId?: number) => void,
  *   live?: (live: import("./api.js").Live) => void,
  *   updates?: (updates: import("./api.js").Updates) => void,
  *   answer?: (answer: import("./api.js").Answer) => void, opened?: () => void,
@@ -45,10 +46,9 @@ function open() {
 	closeSheets();
 	shown = name;
 	showError('');
-	const talk = /^talks(?:\/(\d+))?$/.exec(name);
-	const id = talk?.[1] === undefined ? undefined : Number(talk[1]);
-	if (talk && view?.select) view.select(id);
-	else show(name, talk ? talksView(state, id) : undefined);
+	const talk = talkPath(name);
+	if (talk && view?.select) view.select(talk.talkId, talk.segmentId);
+	else show(name, talk ? talksView(state, talk.talkId, talk.segmentId) : undefined);
 	document.body.dataset.view = name;
 	showStrip();
 	const section = talk ? 'talks' : name;

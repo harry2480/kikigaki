@@ -1,17 +1,22 @@
 import { api } from '../api.js';
 import { actionButton, element, run, showError } from '../dom.js';
 import { isSend } from '../lib/chat.js';
+import { segmentHash, withoutOpenCitation } from '../lib/cite.js';
 import { isAtBottom } from '../lib/lines.js';
 import { markdown } from '../markdown-view.js';
 import { loadFailed, loading } from '../progress-view.js';
 
 /** @typedef {import("../api.js").Question} Question */
+/** @typedef {import("../lib/cite.js").Citation} Citation */
 
 /** 画面のキーボードを使う端末か。 */
 const touch = matchMedia('(pointer: coarse)');
 
-/** 講演への質問と答え。やり取りの形で並べ、答えはできた所から出す。 @param {number} talkId */
-export function questionsView(talkId) {
+/**
+ * 講演への質問と答え。やり取りの形で並べ、答えはできた所から出す。
+ * @param {number} talkId @param {(citation: Citation) => void} jump 根拠の発言へ移る
+ */
+export function questionsView(talkId, jump) {
 	const list = element(
 		'div',
 		{ className: 'chat', role: 'log' },
@@ -55,9 +60,30 @@ export function questionsView(talkId) {
 		if (isFollowing && box && view.node.offsetParent) box.scrollTop = box.scrollHeight;
 	}
 
+	/** @param {Citation} citation */
+	function cite(citation) {
+		const { time, id } = citation;
+		const label = `${time}の発言へ移る`;
+		if (id === undefined) {
+			const button = element('button', { type: 'button', className: 'cite', title: label }, time);
+			button.addEventListener('click', () => jump(citation));
+			return button;
+		}
+		const link = element(
+			'a',
+			{ className: 'cite', href: segmentHash(talkId, id), title: label },
+			time,
+		);
+		link.addEventListener('click', () => {
+			// 同じ所をもう一度押したときは、URLが変わらないので、自分で移る
+			if (location.hash === link.hash) jump(citation);
+		});
+		return link;
+	}
+
 	/** @param {Question} question */
 	function answerNode(question) {
-		if (question.answer !== undefined) return markdown(question.answer);
+		if (question.answer !== undefined) return markdown(question.answer, cite);
 		if (question.status === 'failed') {
 			return element(
 				'p',
@@ -67,7 +93,7 @@ export function questionsView(talkId) {
 			);
 		}
 		if (draft?.questionId !== question.id || draft.text === '') return loading('考えています');
-		const node = markdown(draft.text);
+		const node = markdown(withoutOpenCitation(draft.text), cite);
 		node.classList.add('writing');
 		return node;
 	}

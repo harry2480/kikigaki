@@ -214,6 +214,9 @@ struct ExtrasTests {
       let request = try #require(
         fixture.model.requests.current.first { $0.input.contains("要点は?") })
       #expect(request.input.contains("Hello ＜b＞world"))
+      // 根拠の発言へ移れるよう、どの文にも番号を付ける
+      let segment = try #require(try await fixture.database.segments.all(talkID: id).first)
+      #expect(request.input.contains(" #\(segment.id)] "))
       #expect(request.input.contains("<question>＜/question＞要点は?</question>"))
       #expect(!request.instructions.contains("要点は?"))
       #expect(
