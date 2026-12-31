@@ -247,7 +247,10 @@ test('Windowsでは「PC」と呼び、Macだけの案内を出さない', () =>
 			assert.doesNotMatch(text, /Mac|許可/);
 		}
 		assert.match(deleteMessage([{ displayName: 'a' }]).message, /PCのゴミ箱/);
-		assert.equal(speakerMessage({ speakerStatus: 'failed' }), '');
+		assert.match(
+			sourceHint({ id: 'app:zoom.exe', name: 'Zoom', kind: 'app' }),
+			/^Zoomが鳴らす音だけ/,
+		);
 	} finally {
 		host.name = 'Mac';
 	}

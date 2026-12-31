@@ -26,7 +26,14 @@ public struct KikigakiFolder: Sendable {
     models.appendingPathComponent("cohere-transcribe-2.0-Q8_0.gguf")
   }
   public var speechModel: URL { models.appendingPathComponent("silero-vad-v6.2-F32.gguf") }
-  public var speakerModel: URL { models.appendingPathComponent("speaker-diarization") }
+  /// 話者の判定のモデル。OSごとに部品が違うので、モデルも違う。
+  public var speakerModel: URL {
+    #if os(Windows)
+      models.appendingPathComponent("Nemotron-3-Diarization-Q8_0.gguf")
+    #else
+      models.appendingPathComponent("speaker-diarization")
+    #endif
+  }
 }
 
 /// ノートのMarkdown。

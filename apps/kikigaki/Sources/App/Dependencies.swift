@@ -16,7 +16,7 @@
       let sleepPreventer = WindowsSleepPreventer()
       let network = WindowsNetworkStatus()
       let device = WindowsStatus(folder: folder.root)
-      let diarizer = UnavailableSpeakerDiarizer()
+      let diarizer = NemotronSpeakerDiarizer(modelPath: folder.speakerModel.path)
     #else
       let (capture, monitorCapture) = (MacCapture(), MacCapture())
       let sleepPreventer = ActivitySleepPreventer()

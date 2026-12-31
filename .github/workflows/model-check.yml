@@ -17,6 +17,9 @@ on:
 permissions:
   contents: read
 
+env:
+  DIARIZATION_REVISION: dfb4385f5adcd8a108821404b787dbf3835b4590
+
 jobs:
   model:
     name: モデルの確認
@@ -32,7 +35,7 @@ jobs:
           path: |
             test-models/*.gguf
             test-models/speaker-diarization
-          key: models-nano-Q8_0-silero-v6.2-speaker-df2625a
+          key: models-nano-Q8_0-silero-v6.2-speaker-df2625a-dfb4385
 
       # 本番の2Bではなく、同じ系列の小さいモデルで接続だけを確かめる
       - name: モデルと音声の用意
@@ -45,6 +48,9 @@ jobs:
             "$base/cohere-transcribe-2.0-nano-gguf/resolve/main/cohere-transcribe-2.0-nano-Q8_0.gguf"
           [ -f vad.gguf ] || curl -fsSL --retry 3 -o vad.gguf \
             "$base/silero-vad-v6.2-gguf/resolve/main/silero-vad-v6.2-F32.gguf"
+          # Windows版の話者の判定。部品はMacでも動くので、両方で確かめる
+          [ -f diarization.gguf ] || curl -fsSL --retry 3 -o diarization.gguf \
+            "$base/Nemotron-3-Diarization-gguf/resolve/$DIARIZATION_REVISION/Nemotron-3-Diarization-Q8_0.gguf"
           say -v Samantha -o en.aiff "The weather is very nice today, so let us go for a walk."
           say -v Kyoko -o ja.aiff "今日はとても天気がいいので、散歩に行きましょう。"
           for name in en ja; do
@@ -81,7 +87,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: test-models/*.gguf
-          key: models-windows-nano-Q8_0-silero-v6.2
+          key: models-windows-nano-Q8_0-silero-v6.2-speaker-dfb4385
 
       - name: モデルと音声の用意
         shell: powershell
@@ -97,23 +103,31 @@ jobs:
           if (-not (Test-Path vad.gguf)) {
             curl.exe -fsSL --retry 3 -o vad.gguf "$base/silero-vad-v6.2-gguf/resolve/main/silero-vad-v6.2-F32.gguf"
           }
+          if (-not (Test-Path diarization.gguf)) {
+            curl.exe -fsSL --retry 3 -o diarization.gguf "$base/Nemotron-3-Diarization-gguf/resolve/$env:DIARIZATION_REVISION/Nemotron-3-Diarization-Q8_0.gguf"
+          }
           Add-Type -AssemblyName System.Speech
-          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
-          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono
-          $sound = New-Object System.IO.MemoryStream
-          $voice.SetOutputToAudioStream($sound, $format)
-          $voice.Speak("The weather is very nice today, so let us go for a walk.")
-          # アプリと同じ44バイトの先頭部分を付ける
-          $data = $sound.ToArray()
-          $writer = New-Object System.IO.BinaryWriter ([System.IO.File]::Create("$PWD\en.wav"))
-          $ascii = [System.Text.Encoding]::ASCII
-          $writer.Write($ascii.GetBytes("RIFF")); $writer.Write([int](36 + $data.Length))
-          $writer.Write($ascii.GetBytes("WAVEfmt ")); $writer.Write([int]16)
-          $writer.Write([int16]1); $writer.Write([int16]1)
-          $writer.Write([int]16000); $writer.Write([int]32000)
-          $writer.Write([int16]2); $writer.Write([int16]16)
-          $writer.Write($ascii.GetBytes("data")); $writer.Write([int]$data.Length)
-          $writer.Write($data); $writer.Close()
+          function Save-Voice([string]$name, [string]$file, [string]$text) {
+            $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+            $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo 16000, Sixteen, Mono
+            $sound = New-Object System.IO.MemoryStream
+            $voice.SelectVoice($name)
+            $voice.SetOutputToAudioStream($sound, $format)
+            $voice.Speak($text)
+            # アプリと同じ44バイトの先頭部分を付ける
+            $data = $sound.ToArray()
+            $writer = New-Object System.IO.BinaryWriter ([System.IO.File]::Create("$PWD\$file"))
+            $ascii = [System.Text.Encoding]::ASCII
+            $writer.Write($ascii.GetBytes("RIFF")); $writer.Write([int](36 + $data.Length))
+            $writer.Write($ascii.GetBytes("WAVEfmt ")); $writer.Write([int]16)
+            $writer.Write([int16]1); $writer.Write([int16]1)
+            $writer.Write([int]16000); $writer.Write([int]32000)
+            $writer.Write([int16]2); $writer.Write([int16]16)
+            $writer.Write($ascii.GetBytes("data")); $writer.Write([int]$data.Length)
+            $writer.Write($data); $writer.Close()
+          }
+          Save-Voice "Microsoft Zira Desktop" en.wav "The weather is very nice today, so let us go for a walk."
+          Save-Voice "Microsoft David Desktop" other.wav "I would rather stay at home and read a good book this afternoon."
           Get-ChildItem
 
       - name: 実物のモデルでのテスト

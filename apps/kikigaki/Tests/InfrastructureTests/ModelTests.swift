@@ -58,47 +58,65 @@
       #expect(try await count(Array(repeating: 0, count: 32_000)) == 0)
     }
 
-    #if os(macOS)
-      @Test("2人の声を分け、録音ファイルの途中からでも、その中の位置で返す")
-      func tellsSpeakersApart() async throws {
-        // 英語と日本語で別の人の声。4秒の無音の後に、代わる代わる話す
-        let english = try sound("en.wav")
-        let japanese = try sound("ja.wav")
-        let voices = [english, japanese, english, japanese, english, japanese]
-        let lead = Array(repeating: Int16(0), count: 64_000)
-        let samples = lead + voices.flatMap { $0 }
-        let range = try #require(
-          AudioRange(start: .init(frames: 64_000), end: .init(frames: Int64(samples.count))))
-        let diarizer = FluidSpeakerDiarizer(
-          model: directory.appendingPathComponent("speaker-diarization"))
-        let turns = try await diarizer.turns(in: range) {
-          Array(samples[Int($0.start.frames)..<Int($0.end.frames)])
-        }
-        var start = Int64(lead.count)
-        let segments = try voices.enumerated().map { index, voice in
-          defer { start += Int64(voice.count) }
-          return Segment(
-            id: Int64(index), talkID: 1,
-            range: try #require(
-              AudioRange(
-                start: .init(frames: start), end: .init(frames: start + Int64(voice.count)))),
-            startedAt: Date(), text: "a", status: .done, failureCount: 0)
-        }
-        #expect(
-          SpeakerRules.assign(segments, turns) == [0: 1, 1: 2, 2: 1, 3: 2, 4: 1, 5: 2])
-      }
+    /// OSで使える、話者の判定の部品。
+    private static let diarizers: [String] = {
+      #if os(macOS)
+        ["FluidAudio", "Nemotron"]
+      #else
+        ["Nemotron"]
+      #endif
+    }()
 
-      @Test("声が無ければ、話者はいない")
-      func silence() async throws {
-        let range = try #require(AudioRange(start: .zero, end: .init(seconds: 20)))
-        let diarizer = FluidSpeakerDiarizer(
-          model: directory.appendingPathComponent("speaker-diarization"))
-        let turns = try await diarizer.turns(in: range) {
-          Array(repeating: 0, count: Int($0.end.frames - $0.start.frames))
+    private func diarizer(_ name: String, in directory: URL) -> any SpeakerDiarizer {
+      #if os(macOS)
+        if name == "FluidAudio" {
+          return FluidSpeakerDiarizer(
+            model: directory.appendingPathComponent("speaker-diarization"))
         }
-        #expect(turns.isEmpty)
+      #endif
+      return NemotronSpeakerDiarizer(
+        modelPath: directory.appendingPathComponent("diarization.gguf").path)
+    }
+
+    @Test("2人の声を分け、録音ファイルの途中からでも、その中の位置で返す", arguments: diarizers)
+    func tellsSpeakersApart(name: String) async throws {
+      // 2つのファイルは別の人の声。4秒の無音の後に、代わる代わる話す
+      let first = try sound("en.wav")
+      #if os(macOS)
+        let second = try sound("ja.wav")
+      #else
+        let second = try sound("other.wav")
+      #endif
+      let voices = [first, second, first, second, first, second]
+      let lead = Array(repeating: Int16(0), count: 64_000)
+      let samples = lead + voices.flatMap { $0 }
+      let range = try #require(
+        AudioRange(start: .init(frames: 64_000), end: .init(frames: Int64(samples.count))))
+      let turns = try await diarizer(name, in: directory).turns(in: range) {
+        Array(samples[Int($0.start.frames)..<Int($0.end.frames)])
       }
-    #endif
+      var start = Int64(lead.count)
+      let segments = try voices.enumerated().map { index, voice in
+        defer { start += Int64(voice.count) }
+        return Segment(
+          id: Int64(index), talkID: 1,
+          range: try #require(
+            AudioRange(
+              start: .init(frames: start), end: .init(frames: start + Int64(voice.count)))),
+          startedAt: Date(), text: "a", status: .done, failureCount: 0)
+      }
+      #expect(
+        SpeakerRules.assign(segments, turns) == [0: 1, 1: 2, 2: 1, 3: 2, 4: 1, 5: 2])
+    }
+
+    @Test("声が無ければ、話者はいない", arguments: diarizers)
+    func silence(name: String) async throws {
+      let range = try #require(AudioRange(start: .zero, end: .init(seconds: 20)))
+      let turns = try await diarizer(name, in: directory).turns(in: range) {
+        Array(repeating: 0, count: Int($0.end.frames - $0.start.frames))
+      }
+      #expect(turns.isEmpty)
+    }
 
     @Test("モデルが無ければ、使えないことが分かる")
     func missing() async {
@@ -106,13 +124,13 @@
       await #expect(throws: TranscriberError.self) {
         try await transcriber.transcribe([0], language: .auto)
       }
-      #if os(macOS)
-        let empty = directory.appendingPathComponent("none/speaker-diarization")
-        let range = AudioRange(start: .zero, end: .init(seconds: 20))
+      let empty = directory.appendingPathComponent("none")
+      let range = AudioRange(start: .zero, end: .init(seconds: 20))
+      for name in Self.diarizers {
         await #expect(throws: SpeakerDiarizerError.self) {
-          _ = try await FluidSpeakerDiarizer(model: empty).turns(in: #require(range)) { _ in [] }
+          _ = try await diarizer(name, in: empty).turns(in: #require(range)) { _ in [] }
         }
-      #endif
+      }
     }
   }
 #endif
