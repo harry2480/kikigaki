@@ -28,6 +28,22 @@ struct ClaudeCLITests {
     .init(model: .haiku, instructions: "指示", input: input, schema: schema, timeout: timeout)
   }
 
+  @Test("頼んだ側がやめたら、プログラムを止め、サブスクで呼び直さない")
+  func cancels() async throws {
+    let cli = try cli("echo x >> \"$0.count\"; exec sleep 20")
+    let count = directory.url.appendingPathComponent("claude.count")
+    let claude = CreditFirstClaude(cli: cli, findKey: { "key" })
+    let request = request(timeout: 20)
+    let task = Task { try await claude.respond(to: request) }
+    #expect(await eventually { FileManager.default.fileExists(atPath: count.path) })
+    let startedAt = ContinuousClock.now
+    task.cancel()
+    await #expect(throws: CancellationError.self) { try await task.value }
+    #expect(ContinuousClock.now - startedAt < .seconds(10))
+    #expect(try String(contentsOf: count, encoding: .utf8) == "x\n")
+    #expect(await claude.creditStatus() == .ready)
+  }
+
   @Test("安全のための指定をすべて付け、文章は引数に入れない")
   func arguments() {
     let arguments = ClaudeCLI.arguments(for: request(schema: "{}"))

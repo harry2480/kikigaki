@@ -15,6 +15,7 @@ public actor SpeakerWorker {
 
   private var isSuspended = false
   private let loop = WorkLoop()
+  private let running = RunningWork()
 
   public init(
     speakers: any SpeakerRepository, segments: any SegmentRepository,
@@ -39,6 +40,9 @@ public actor SpeakerWorker {
     if !suspended { wake() }
   }
 
+  /// 消した講演の仕事を、途中でもやめる。
+  public nonisolated func discard(_ ids: Set<Talk.ID>) { running.discard(ids) }
+
   public func run() async {
     await loop.run { await processAll() }
   }
@@ -49,6 +53,10 @@ public actor SpeakerWorker {
 
   private func processNext() async -> Bool {
     guard let talk = try? await speakers.claimNext() else { return false }
+    return await running.run(talk.id) { await self.process(talk) }
+  }
+
+  private func process(_ talk: Talk) async -> Bool {
     onChange(talk.id)
     defer { onChange(talk.id) }
     let startedAt = now()
@@ -58,6 +66,8 @@ public actor SpeakerWorker {
       try await speakers.complete(talkID: talk.id, numbers: numbers)
       let seconds = Int(now().timeIntervalSince(startedAt))
       log.record("話者を判定: 講演\(talk.id)、\(Set(numbers.values).count)人、\(seconds)秒")
+      return true
+    } catch  where running.isDiscarded(talk.id) {
       return true
     } catch is CancellationError {
       // アプリの終了。次の起動でやり直す

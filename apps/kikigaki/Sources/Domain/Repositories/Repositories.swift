@@ -48,7 +48,8 @@ public protocol TalkRepository: Sendable {
   func split(_ id: Talk.ID, from segmentID: Segment.ID) async throws -> Talk
   /// 講演と、それに付くすべての記録を消す。すでに無い講演は無視する。
   ///
-  /// 録音中か、処理している途中か、作っているまとめに使っている講演が1つでもあれば `notAllowed` で失敗する。
+  /// 録音中か、作っているまとめに使っている講演が1つでもあれば `notAllowed` で失敗する。
+  /// 処理の途中でも消す。その後に届いた結果は、書く先が無いので捨てられる。
   /// 音声は、同じ録音の講演がほかに残っていれば消さない。
   /// `discard` にはファイルを片付ける処理を渡す。失敗すると、記録も消さない。
   func delete(

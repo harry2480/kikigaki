@@ -54,8 +54,13 @@ export function deleteMessage(talks) {
 		talks.length === 1
 			? `「${talks[0].displayName}」を削除しますか`
 			: `${talks.length}件の講演を削除しますか`;
+	const isWorking = talks.some((talk) =>
+		[talk.noteStatus, talk.speakerStatus, talk.doubtStatus].some(
+			(status) => status === 'pending' || status === 'processing',
+		),
+	);
 	return {
 		title,
-		message: `文字起こし、日本語訳、質問、話者の名前は元に戻せません。音声、ノート、写真のファイルは${host.name}のゴミ箱に入ります。同じ録音の講演がほかに残っている間、音声は消しません。`,
+		message: `${isWorking ? '終わっていないノート作成などの処理は、途中でやめます。' : ''}文字起こし、日本語訳、質問、話者の名前は元に戻せません。音声、ノート、写真のファイルは${host.name}のゴミ箱に入ります。同じ録音の講演がほかに残っている間、音声は消しません。`,
 	};
 }

@@ -26,6 +26,7 @@ public actor QuestionWorker {
   private var retries = RetryBook<Question.ID>()
   private var isSuspended = false
   private let loop = WorkLoop()
+  private let running = RunningWork()
 
   public init(
     questions: any QuestionRepository,
@@ -53,6 +54,9 @@ public actor QuestionWorker {
     if !suspended { wake() }
   }
 
+  /// 消した講演の仕事を、途中でもやめる。
+  public nonisolated func discard(_ ids: Set<Talk.ID>) { running.discard(ids) }
+
   public func run() async {
     await loop.run { await processAll() }
   }
@@ -64,6 +68,10 @@ public actor QuestionWorker {
   private func processNext() async -> Bool {
     guard let question = try? await questions.claimNext(excluding: retries.resting(at: now()))
     else { return false }
+    return await running.run(question.talkID) { await self.process(question) }
+  }
+
+  private func process(_ question: Question) async -> Bool {
     onChange(question.talkID)
     defer {
       onDraft(nil)
@@ -84,6 +92,9 @@ public actor QuestionWorker {
             onDraft(.init(questionID: question.id, talkID: question.talkID, text: text))
           }))
       try await questions.complete(question.id, answer: answer)
+      retries.clear(question.id)
+      return true
+    } catch  where running.isDiscarded(question.talkID) {
       retries.clear(question.id)
       return true
     } catch let error as LanguageModelError where error.isTemporary {

@@ -91,6 +91,11 @@ public actor TranscriptionWorker {
       setUnavailable(true)
       return false
     } catch {
+      if let found = try? await segments.find([segment.id]), found.isEmpty {
+        // 文字にしている間に講演が消された
+        waiting[segment.id] = nil
+        return true
+      }
       await transcriber.unload()
       let delay = RetryPolicy.delay(afterFailures: segment.failureCount + 1)
       waiting[segment.id] = delay.map { date.addingTimeInterval($0) }

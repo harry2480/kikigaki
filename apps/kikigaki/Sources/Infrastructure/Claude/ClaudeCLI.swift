@@ -64,6 +64,8 @@ public struct ClaudeCLI: LanguageModel {
     } catch {
       throw LanguageModelError.failed("Claude Codeを起動できません")
     }
+    // 頼んだ側がやめたときは、失敗と数えて呼び直さないようにする
+    try Task.checkCancellation()
     if result.isTimedOut { throw LanguageModelError.timedOut }
     return try Self.parse(
       partial == nil ? result.output : PartialText.result(in: result.output),

@@ -249,6 +249,7 @@ public final class FakeLanguageModel: LanguageModel {
       while isHeld.current { try await Task.sleep(for: .milliseconds(10)) }
       return "答えの途中と、終わり"
     }
+    while isHeld.current { try await Task.sleep(for: .milliseconds(10)) }
     guard !sections.isEmpty else { return "## 全体のまとめ\n\n- まとめの本文" }
     return sections.map { "@@@\($0)@@@\n- \($0)の中身" }.joined(separator: "\n")
   }

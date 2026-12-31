@@ -19,6 +19,7 @@ public actor NoteWorker {
   /// 作っていない間はnil。15分ぶんずつの本文と、最後の要約を1つずつ数える。
   private(set) var progress: WorkProgress?
   private let loop = WorkLoop()
+  private let running = RunningWork()
 
   public init(
     notes: any NoteRepository, talks: any TalkRepository, segments: any SegmentRepository,
@@ -65,6 +66,9 @@ public actor NoteWorker {
     wake()
   }
 
+  /// 消した講演の仕事を、途中でもやめる。
+  public nonisolated func discard(_ ids: Set<Talk.ID>) { running.discard(ids) }
+
   public func run() async {
     await loop.run { await processAll() }
   }
@@ -76,6 +80,10 @@ public actor NoteWorker {
   private func processNext() async -> Bool {
     let resting = retries.resting(at: now())
     guard let talk = try? await notes.claimNext(excluding: resting) else { return false }
+    return await running.run(talk.id) { await self.process(talk) }
+  }
+
+  private func process(_ talk: Talk) async -> Bool {
     onChange(talk.id)
     defer {
       progress = nil
@@ -88,6 +96,9 @@ public actor NoteWorker {
       retries.clear(talk.id)
       let seconds = Int(now().timeIntervalSince(startedAt))
       log.record("ノートを作成: 講演\(talk.id)、\(seconds)秒")
+      return true
+    } catch  where running.isDiscarded(talk.id) {
+      retries.clear(talk.id)
       return true
     } catch let error as LanguageModelError where error.isTemporary {
       // 利用上限や通信切れ。失敗に数えず、順番待ちのまま残す
@@ -143,7 +154,7 @@ public actor NoteWorker {
     }
 
     // 作っている間に名前が変わっていれば、新しい名前を使う
-    let latest = try await talks.find(talk.id) ?? talk
+    guard let latest = try await talks.find(talk.id) else { throw RepositoryError.notFound }
     let end = latest.end ?? spoken.last?.range.end ?? latest.start
     let markdown = NoteRules.markdown(
       talk: latest, length: end.seconds - latest.start.seconds, isJapanese: isJapanese,
