@@ -34,11 +34,12 @@ public protocol TalkRepository: Sendable {
     start: AudioPosition, startedAt: Date
   ) async throws -> Talk
   /// 音声がそろっている講演を、区間ごと一度に加え、文字起こし、話者の判定、怪しい所の確認、
-  /// ノートを順番待ちにする。
+  /// ノートを順番待ちにする。`hasManyTalks` なら、講演の区切り探しも順番待ちにする。
+  /// 後から印を付けると、その前にノートを作り始めることがあるため、一度に保存する。
   func add(
     sessionID: Session.ID, name: String, language: SpeechLanguage,
     start: AudioPosition, end: AudioPosition, startedAt: Date,
-    segments: [(range: AudioRange, startedAt: Date)]
+    segments: [(range: AudioRange, startedAt: Date)], hasManyTalks: Bool
   ) async throws -> Talk
   /// 講演を終え、話者の判定、怪しい所の確認、ノート作成を順番待ちにする。
   func end(_ id: Talk.ID, at position: AudioPosition) async throws
@@ -129,6 +130,26 @@ public protocol DoubtRepository: Sendable {
     _ change: TranscriptChange, talkID: Talk.ID,
     isTranslationNeeded: @escaping @Sendable (String) -> Bool
   ) async throws -> Set<Segment.ID>
+}
+
+public protocol DivisionRepository: Sendable {
+  /// 区切り探しが順番待ちで、文字起こしと話者の判定が終わった講演のうち、一番古いものを「処理中」にする。
+  func claimNext(excluding: Set<Talk.ID>) async throws -> Talk?
+  /// 「処理中」のものだけを変える。
+  func setStatus(_ status: DivisionStatus, talkID: Talk.ID) async throws
+  /// 候補を保存して「完了」にする。「処理中」でなければ失敗する。
+  func complete(talkID: Talk.ID, parts: [DivisionPart]) async throws
+  /// 終わった講演を順番待ちにする。探している途中か、すでに分けていれば `notAllowed` で失敗する。
+  func request(talkID: Talk.ID) async throws
+  /// 候補を捨て、分けない講演に戻す。すでに分けていれば `notAllowed` で失敗する。
+  func dismiss(talkID: Talk.ID) async throws
+  /// 候補。分けた後は、分けた範囲。
+  func parts(talkID: Talk.ID) async throws -> [DivisionPart]
+  /// この講演を分けてできた講演。音声の順。
+  func divided(from talkID: Talk.ID) async throws -> [Talk]
+  /// 範囲ごとに、文、訳、怪しい所、話者を写した講演を作り、ノートを順番待ちにする。
+  /// 元の講演は変えずに残す。分けた講演がすべて消えると、元の講演は分ける前に戻る。
+  func apply(talkID: Talk.ID, parts: [DivisionPart]) async throws -> [Talk]
 }
 
 public protocol PauseRepository: Sendable {

@@ -11,7 +11,7 @@ struct GRDBSpeakerRepository: SpeakerRepository {
         sql: """
           UPDATE talks SET speakerStatus = 'processing' WHERE id = (
             SELECT id FROM talks
-            WHERE speakerStatus = 'pending' AND NOT EXISTS (
+            WHERE speakerStatus = 'pending' AND divisionStatus IS NOT 'applied' AND NOT EXISTS (
               SELECT 1 FROM segments
               WHERE talkId = talks.id AND status IN ('pending', 'processing'))
             ORDER BY id LIMIT 1)

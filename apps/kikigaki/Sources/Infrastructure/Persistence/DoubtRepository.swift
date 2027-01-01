@@ -12,7 +12,7 @@ struct GRDBDoubtRepository: DoubtRepository {
         sql: """
           UPDATE talks SET doubtStatus = 'processing' WHERE id = (
             SELECT id FROM talks
-            WHERE doubtStatus = 'pending'
+            WHERE doubtStatus = 'pending' AND divisionStatus IS NULL
               AND id NOT IN (\(databaseQuestionMarks(count: excluding.count)))
               AND NOT EXISTS (
                 SELECT 1 FROM segments

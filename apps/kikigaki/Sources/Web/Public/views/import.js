@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import {
 	actionButton,
 	actionForm,
+	checkField,
 	closeButton,
 	element,
 	openSheet,
@@ -21,6 +22,8 @@ import { progressBar } from '../progress-view.js';
  *   name: HTMLInputElement, up: HTMLButtonElement, down: HTMLButtonElement,
  *   handle: HTMLElement, remove: HTMLButtonElement, status: HTMLElement}} Item
  */
+
+/** すべてのファイルに使う指定。 @typedef {{language: string, manyTalks: boolean}} Input */
 
 /** 開いているシートに、ファイルを足す。 @type {((files: File[]) => void) | null} */
 let addToOpen = null;
@@ -310,8 +313,8 @@ export function openImport(state, first = []) {
 		stop.disabled = isStopping;
 	}
 
-	/** 全部を1回で送る。1つでも読めなければ、何も加わらない。 @param {string} language */
-	async function sendJoined(language) {
+	/** 全部を1回で送る。1つでも読めなければ、何も加わらない。 @param {Input} input */
+	async function sendJoined(input) {
 		const group = items.filter(isMovable);
 		isSending = true;
 		isJoining = true;
@@ -321,7 +324,7 @@ export function openImport(state, first = []) {
 			await bar.during('sending', () =>
 				api.importAudio(
 					group.map(({ file }) => file),
-					{ name: joinedName.value.trim(), language },
+					{ name: joinedName.value.trim(), ...input },
 					bar.sent,
 				),
 			);
@@ -343,8 +346,8 @@ export function openImport(state, first = []) {
 		if (!location.hash.startsWith('#/talks')) location.hash = '#/talks';
 	}
 
-	/** @param {string} language */
-	async function send(language) {
+	/** @param {Input} input */
+	async function send(input) {
 		isSending = true;
 		isStopping = false;
 		for (const item of items) if (item.state === 'failed') item.state = 'waiting';
@@ -357,7 +360,7 @@ export function openImport(state, first = []) {
 				draw();
 				try {
 					await bar.during('sending', () =>
-						api.importAudio([item.file], { name: item.name.value.trim(), language }, bar.sent),
+						api.importAudio([item.file], { name: item.name.value.trim(), ...input }, bar.sent),
 					);
 					item.state = 'done';
 				} catch (error) {
@@ -392,9 +395,10 @@ export function openImport(state, first = []) {
 			'録音した講演と同じように、文字起こし、翻訳、ノート作成をします。開始時刻は、ファイルの更新日時から求めます。動画は、音だけを取り出して残します。',
 		),
 		actionForm(
-			async ({ language }) => {
+			async ({ language, manyTalks }) => {
+				const input = { language, manyTalks: manyTalks === 'true' };
 				try {
-					await (isJoined() ? sendJoined(language) : send(language));
+					await (isJoined() ? sendJoined(input) : send(input));
 				} finally {
 					// ボタンを戻す処理より後に、残りの数に合わせる
 					setTimeout(draw);
@@ -412,6 +416,11 @@ export function openImport(state, first = []) {
 			joinedField,
 			list,
 			selectField('言語（すべてに使う）', 'language', state.languages, 'auto'),
+			checkField(
+				'複数の講演が入っている',
+				'manyTalks',
+				'文字にした後で、講演の区切りを探します。分け方を確かめてから、講演ごとにノートを作ります。',
+			),
 			bar.node,
 			sheetActions(submit, close, stop),
 		),

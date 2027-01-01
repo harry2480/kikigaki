@@ -38,7 +38,7 @@ func realClaude() async throws {
   }
   let talk = try await database.talks.add(
     sessionID: session.id, name: "Faster deploys", language: .english, start: .zero,
-    end: .init(seconds: 80), startedAt: start, segments: segments)
+    end: .init(seconds: 80), startedAt: start, segments: segments, hasManyTalks: false)
   try await database.sessions.end(session.id, at: start.addingTimeInterval(80))
   for segment in try await database.segments.all(talkID: talk.id) {
     _ = try await database.segments.claimNext()
@@ -128,7 +128,7 @@ func realClaudeFindsDoubts() async throws {
   }
   let talk = try await database.talks.add(
     sessionID: session.id, name: "佐藤さんに聞くコンテナの運用", language: .japanese, start: .zero,
-    end: .init(seconds: 80), startedAt: start, segments: segments)
+    end: .init(seconds: 80), startedAt: start, segments: segments, hasManyTalks: false)
   try await database.sessions.end(session.id, at: start.addingTimeInterval(80))
   let saved = try await database.segments.all(talkID: talk.id)
   for (segment, text) in zip(saved, texts) {
@@ -149,4 +149,58 @@ func realClaudeFindsDoubts() async throws {
   #expect(
     doubts.contains { $0.phrase.contains("佐東") && $0.candidates.first?.contains("佐藤") == true })
   #expect(!doubts.contains { $0.segmentID == saved[3].id })
+}
+
+@Test(
+  "本物のClaudeで、1つの録音に入った複数の講演の区切りを見つけられる",
+  .enabled(if: ProcessInfo.processInfo.environment["KIKIGAKI_TEST_CLAUDE"] != nil))
+func realClaudeFindsDivision() async throws {
+  let directory = try TemporaryDirectory()
+  let database = try AppDatabase(path: directory.path("data.sqlite"))
+  let path = try #require(ProcessInfo.processInfo.environment["KIKIGAKI_TEST_CLAUDE"])
+  let gate = LanguageModelGate(
+    base: ClaudeCLI(findExecutable: { URL(fileURLWithPath: path) }), network: FakeNetwork())
+  let start = Date(timeIntervalSince1970: 1_700_000_000)
+  let texts = [
+    "本日はお越しいただきありがとうございます。まもなく始まります。お手洗いは会場を出て右側です。",
+    "それでは最初の発表です。架空商事の佐藤さんで、コンテナの運用についてです。お願いします。",
+    "架空商事の佐藤です。私たちはコンテナを三年運用してきました。今日はその失敗の話をします。",
+    "一番大きな失敗は、監視を後回しにしたことです。障害に気付くまで二時間かかりました。",
+    "まとめです。監視は初めに入れましょう。ご清聴ありがとうございました。",
+    "佐藤さん、ありがとうございました。ここで十分間の休憩に入ります。",
+    "再開します。次の発表は、見本工業の鈴木さんで、画面の試験を速くする話です。どうぞ。",
+    "見本工業の鈴木です。画面の試験に四十分かかっていたのを、五分にした話をします。",
+    "試験を並べて動かし、待ち時間を固定しないようにしたのが効きました。",
+    "以上です。ありがとうございました。",
+    "鈴木さん、ありがとうございました。本日の発表はすべて終わりです。お忘れ物にご注意ください。",
+  ]
+  let session = try await database.sessions.create(
+    startedAt: start, microphone: "m", audioFile: "a.wav")
+  let segments = try texts.indices.map { index in
+    let position = Double(index * 60)
+    let range = try #require(
+      AudioRange(start: .init(seconds: position), end: .init(seconds: position + 40)))
+    return (range: range, startedAt: start.addingTimeInterval(position))
+  }
+  let talk = try await database.talks.add(
+    sessionID: session.id, name: "", language: .japanese, start: .zero,
+    end: .init(seconds: Double(texts.count * 60)), startedAt: start, segments: segments,
+    hasManyTalks: false)
+  try await database.sessions.end(session.id, at: start.addingTimeInterval(660))
+  let saved = try await database.segments.all(talkID: talk.id)
+  for (segment, text) in zip(saved, texts) {
+    try await database.segments.complete(segment.id, text: text)
+  }
+  try await database.speakers.skipNext()
+
+  let worker = DivisionWorker(
+    divisions: database.divisions, segments: database.segments, gate: gate, log: FakeLog())
+  try await worker.request(talk.id)
+  await worker.processAll()
+  #expect(try await database.talks.find(talk.id)?.divisionStatus == .done)
+  let parts = try await database.divisions.parts(talkID: talk.id)
+  for part in parts { print("講演:", part.first, part.last, part.name, part.isSure) }
+  #expect(parts.map(\.first) == [saved[1].id, saved[6].id])
+  #expect(parts.map(\.last) == [saved[4].id, saved[9].id])
+  #expect(parts[0].name.contains("佐藤") && parts[1].name.contains("鈴木"))
 }

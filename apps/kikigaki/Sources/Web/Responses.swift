@@ -221,6 +221,10 @@ struct TalkResponse: Encodable {
   let speakerStatus: ProcessingStatus?
   /// 怪しい所を探す処理の状態。探していなければnil。
   let doubtStatus: ProcessingStatus?
+  /// 複数の講演に分ける作業の状態。分けない講演はnil。
+  let divisionStatus: DivisionStatus?
+  /// 分けてできた講演の、元の録音。
+  let originId: Int64?
   /// 一覧では空。
   let speakers: [SpeakerName]
   /// 音声ファイルの中の、講演の始まり(秒)。
@@ -246,6 +250,8 @@ struct TalkResponse: Encodable {
     isNoteOutdated = talk.noteStatus == .done && talk.isEditedSinceNote
     speakerStatus = talk.speakerStatus
     doubtStatus = talk.doubtStatus
+    divisionStatus = talk.divisionStatus
+    originId = talk.originID
     self.speakers = speakers.map {
       .init(number: $0.number, name: $0.name, displayName: $0.displayName)
     }
@@ -308,10 +314,23 @@ struct QuestionResponse: Encodable {
 }
 
 struct TalkDetailResponse: Encodable {
+  /// 1つの講演の、初めと終わりの文の番号。
+  struct Part: Encodable {
+    let first: Int64
+    let last: Int64
+    let name: String
+    let isRepeated: Bool
+    let isSure: Bool
+  }
+
   let talk: TalkResponse
   let segments: [SegmentResponse]
   /// ノートのMarkdown。
   let note: String?
+  /// 複数の講演に分ける候補。分けた後は、分けた範囲。
+  let divisionParts: [Part]
+  /// この録音を分けてできた講演。
+  let divided: [TalkResponse]
 
   init(_ detail: TalkDetail) {
     talk = TalkResponse(
@@ -320,6 +339,12 @@ struct TalkDetailResponse: Encodable {
       SegmentResponse($0, detail.translations[$0.id], detail.doubts[$0.id])
     }
     note = detail.note
+    divisionParts = detail.divisionParts.map {
+      .init(
+        first: $0.first, last: $0.last, name: $0.name, isRepeated: $0.isRepeated,
+        isSure: $0.isSure)
+    }
+    divided = detail.divided.map { TalkResponse($0) }
   }
 }
 

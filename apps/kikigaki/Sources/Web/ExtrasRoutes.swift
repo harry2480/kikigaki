@@ -142,6 +142,7 @@ struct ExtrasRoutes {
       return try json(
         TalkResponse(try await service.reprocess(try id(context), language: body.language)))
     }
+    addDivisionRoutes(router)
     router.post("/api/import") { [service] request, _ in try await importAudio(request, service) }
     router.post("/api/videos") { [service] request, context in
       struct Body: Decodable {
@@ -149,6 +150,8 @@ struct ExtrasRoutes {
         let name: String
         let language: SpeechLanguage
         let fromStart: Bool?
+        /// 終わった動画に、複数の講演が入っている。
+        let manyTalks: Bool?
       }
       struct Answer: Encodable { let started: VideoStart }
       let body = try await request.decode(as: Body.self, context: context)
@@ -157,7 +160,7 @@ struct ExtrasRoutes {
         Answer(
           started: try await service.openVideo(
             body.url, .init(name: body.name, language: body.language),
-            isFromStart: body.fromStart ?? false)))
+            isFromStart: body.fromStart ?? false, hasManyTalks: body.manyTalks ?? false)))
     }
     router.delete("/api/videos") { [service] _, _ in
       await service.cancelVideo()
@@ -194,6 +197,37 @@ struct ExtrasRoutes {
     }
   }
 
+  /// 1つの録音に入った、複数の講演を分ける。
+  private func addDivisionRoutes(_ router: Router<AppContext>) {
+    router.post("/api/talks/:id/division") { [service] _, context in
+      try await service.findDivision(try id(context))
+      return Response(status: .noContent)
+    }
+    router.delete("/api/talks/:id/division") { [service] _, context in
+      try await service.dismissDivision(try id(context))
+      return Response(status: .noContent)
+    }
+    router.put("/api/talks/:id/division") { [service] request, context in
+      struct Body: Decodable {
+        struct Part: Decodable {
+          let first: Int64
+          let last: Int64
+          let name: String
+        }
+        let parts: [Part]
+      }
+      let body = try await request.decode(as: Body.self, context: context)
+      let created = try await service.divide(
+        try id(context),
+        into: body.parts.map { .init(first: $0.first, last: $0.last, name: $0.name) })
+      return try json(created.map { TalkResponse($0) })
+    }
+    router.post("/api/talks/:id/division/undo") { [service] _, context in
+      try await service.undoDivision(try id(context))
+      return Response(status: .noContent)
+    }
+  }
+
   private func importAudio(_ request: Request, _ service: KikigakiService) async throws -> Response
   {
     let query = request.uri.queryParameters
@@ -226,7 +260,8 @@ struct ExtrasRoutes {
     return try json(
       TalkResponse(
         try await service.importAudio(
-          uploads, .init(name: name, language: language), firstEndedAt: endedAt)))
+          uploads, .init(name: name, language: language), firstEndedAt: endedAt,
+          hasManyTalks: query["manyTalks"] == "true")))
   }
 
   private static func sizes(_ text: Substring, total: Int64) throws -> [Int64] {

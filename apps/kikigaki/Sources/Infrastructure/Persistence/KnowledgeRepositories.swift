@@ -52,7 +52,8 @@ struct GRDBNoteRepository: NoteRepository {
         sql: """
           UPDATE talks SET noteStatus = 'processing' WHERE id = (
             SELECT id FROM talks
-            WHERE noteStatus = 'pending' AND id NOT IN (\(marks)) AND NOT EXISTS (
+            WHERE noteStatus = 'pending' AND divisionStatus IS NULL
+              AND id NOT IN (\(marks)) AND NOT EXISTS (
               SELECT 1 FROM segments
               WHERE talkId = talks.id AND status IN ('pending', 'processing'))
               AND COALESCE(speakerStatus, 'done') NOT IN ('pending', 'processing')
@@ -120,7 +121,11 @@ struct GRDBNoteRepository: NoteRepository {
   func countUnfinished() async throws -> Int {
     try await writer.read { db in
       try Int.fetchOne(
-        db, sql: "SELECT COUNT(*) FROM talks WHERE noteStatus IN ('pending', 'processing')") ?? 0
+        db,
+        sql: """
+          SELECT COUNT(*) FROM talks
+          WHERE noteStatus IN ('pending', 'processing') AND divisionStatus IS NULL
+          """) ?? 0
     }
   }
 }
@@ -157,6 +162,7 @@ struct GRDBTranslationRepository: TranslationRepository {
           JOIN talks ON talks.id = segments.talkId
           JOIN sessions ON sessions.id = talks.sessionId
           WHERE translations.status = 'pending' AND segments.id NOT IN (\(marks))
+            AND talks.divisionStatus IS NOT 'applied'
           ORDER BY sessions.endedAt IS NOT NULL, segments.id LIMIT ?
           """,
         arguments: StatementArguments(excluding) + [limit]
@@ -289,7 +295,9 @@ struct GRDBTranslationRepository: TranslationRepository {
           WHERE segments.talkId IN (
             SELECT segments.talkId FROM translations
             JOIN segments ON segments.id = translations.segmentId
-            WHERE translations.status IN ('pending', 'processing'))
+            JOIN talks ON talks.id = segments.talkId
+            WHERE translations.status IN ('pending', 'processing')
+              AND talks.divisionStatus IS NOT 'applied')
           GROUP BY segments.talkId ORDER BY segments.talkId
           """
       ).map {

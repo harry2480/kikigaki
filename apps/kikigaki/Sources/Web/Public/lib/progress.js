@@ -8,14 +8,19 @@ const KINDS = [
 	{ kind: 'transcription', label: '文字起こし' },
 	{ kind: 'translation', label: '翻訳' },
 	{ kind: 'speakers', label: '話者の見分け', status: (talk) => talk.speakerStatus },
+	{ kind: 'division', label: '講演の区切り探し', status: (talk) => talk.divisionStatus },
 	{ kind: 'doubts', label: '怪しい所の確認', status: (talk) => talk.doubtStatus },
 	{ kind: 'note', label: 'ノート作成', status: (talk) => talk.noteStatus },
 ];
 
 /** 終わった講演の、まだ終わっていない処理。処理する順に並べる。 @param {Talk} talk @param {Live} live @returns {Work[]} */
 export function talkWorks(talk, live) {
-	if (talk.seconds === undefined) return [];
+	// 分けた後の元の録音では、処理を進めない
+	if (talk.seconds === undefined || talk.divisionStatus === 'applied') return [];
 	return KINDS.flatMap(({ kind, label, status }) => {
+		// 分け方が決まるまで、順番が来ない
+		const isHeld = kind === 'doubts' || kind === 'note';
+		if (isHeld && talk.divisionStatus && status?.(talk) === 'pending') return [];
 		const count = live.works.find((work) => work.kind === kind && work.talkId === talk.id);
 		const current = status ? status(talk) : count && 'processing';
 		if (current === 'pending') return [{ label, isWaiting: true }];

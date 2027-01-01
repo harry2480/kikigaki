@@ -29,8 +29,10 @@
  * @typedef {{id: number, name: string, displayName: string, language: string,
  *   languageLabel: string, startedAt: string, seconds: number | undefined, noteStatus: Status | undefined,
  *   noteStatusLabel: string, hasNote: boolean, isNoteOutdated: boolean,
- *   speakerStatus: Status | undefined, doubtStatus: Status | undefined, speakers: Speaker[], start: number, pauses: Pause[], photos: Photo[]}} Talk
- * @typedef {{talk: Talk, segments: Segment[], note: string | undefined}} TalkDetail
+ *   speakerStatus: Status | undefined, doubtStatus: Status | undefined,
+ *   divisionStatus: Status | "applied" | undefined, originId: number | undefined, speakers: Speaker[], start: number, pauses: Pause[], photos: Photo[]}} Talk
+ * @typedef {{first: number, last: number, name: string, isRepeated: boolean, isSure: boolean}} DivisionPart 1つの講演の、初めと終わりの文の番号
+ * @typedef {{talk: Talk, segments: Segment[], note: string | undefined, divisionParts: DivisionPart[], divided: Talk[]}} TalkDetail
  * @typedef {{questionId: number, talkId: number, text: string}} Answer 作っている途中の答え
  * @typedef {{segments: Segment[], talks: Talk[], removedTalks: number[], hasDigests: boolean, questionTalks: number[]}} Updates
  * @typedef {{id: number, heard: string, written: string, note: string}} Term
@@ -120,7 +122,7 @@ export const api = {
 	stop: () => call('POST', '/api/record/stop'),
 	/** @param {boolean} suspended @returns {Promise<Live>} */
 	suspend: (suspended) => call('POST', '/api/suspend', { suspended }),
-	/** @param {{url: string, name: string, language: string, fromStart: boolean}} input @returns {Promise<{started: "recording" | "importing"}>} */
+	/** @param {{url: string, name: string, language: string, fromStart: boolean, manyTalks: boolean}} input @returns {Promise<{started: "recording" | "importing"}>} */
 	openVideo: (input) => call('POST', '/api/videos', input),
 	/** @returns {Promise<{version: string | undefined, isUpdating: boolean, problem: string | undefined}>} */
 	videoTool: () => call('GET', '/api/videos/tool'),
@@ -140,6 +142,14 @@ export const api = {
 	retry: (id, remake) => call('POST', `/api/talks/${id}/retry`, { remake }),
 	/** @param {number} id @param {number} segmentId @returns {Promise<Talk>} */
 	split: (id, segmentId) => call('POST', `/api/talks/${id}/split`, { segmentId }),
+	/** 録音に入っている、複数の講演の区切りを探す。 @param {number} id */
+	findDivision: (id) => call('POST', `/api/talks/${id}/division`),
+	/** 分けずに、1つの講演として使う。 @param {number} id */
+	dismissDivision: (id) => call('DELETE', `/api/talks/${id}/division`),
+	/** @param {number} id @param {{first: number, last: number, name: string}[]} parts @returns {Promise<Talk[]>} */
+	divide: (id, parts) => call('PUT', `/api/talks/${id}/division`, { parts }),
+	/** 分けた講演を消し、分ける前に戻す。 @param {number} id */
+	undoDivision: (id) => call('POST', `/api/talks/${id}/division/undo`),
 	/** 話者を付ける。 @param {number} id */
 	identifySpeakers: (id) => call('POST', `/api/talks/${id}/speakers`),
 	/** 空の名前なら、初めの名前に戻す。 @param {number} id @param {number} number @param {string} name */
@@ -164,7 +174,7 @@ export const api = {
 	reprocess: (id, language) => call('POST', `/api/talks/${id}/reprocess`, { language }),
 	/**
 	 * 並んだ順につなぎ、1つの講演にする。
-	 * @param {File[]} files @param {TalkInput} input @param {(percent: number) => void} onSent 送った割合
+	 * @param {File[]} files @param {TalkInput & {manyTalks: boolean}} input @param {(percent: number) => void} onSent 送った割合
 	 * @returns {Promise<Talk>}
 	 */
 	importAudio: (files, input, onSent) =>
@@ -172,7 +182,7 @@ export const api = {
 			// サーバーは「+」を空白に戻さない
 			`/api/import?${String(
 				new URLSearchParams([
-					...Object.entries(input),
+					...Object.entries(input).map(([name, value]) => [name, String(value)]),
 					...files.map((file) => ['file', file.name]),
 					['sizes', files.map((file) => file.size).join()],
 					['endedAt', String(files[0].lastModified)],

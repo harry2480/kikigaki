@@ -91,6 +91,16 @@ export function submitButton(label, className = 'text') {
 	return element('button', { type: 'submit', className }, label);
 }
 
+/** 印を付けるかを選ぶ欄。付けたときだけ、値が `true` になる。 @param {string} label @param {string} name @param {string} hint */
+export function checkField(label, name, hint) {
+	return element(
+		'label',
+		{ className: 'choice' },
+		element('input', { type: 'checkbox', name, value: 'true' }),
+		element('span', {}, label, element('span', { className: 'hint' }, hint)),
+	);
+}
+
 /** @param {string | Node} label @param {string} name @param {string} [value] */
 export function textField(label, name, value = '') {
 	return element(

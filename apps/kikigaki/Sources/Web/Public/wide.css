@@ -788,6 +788,14 @@
 		width: 600px;
 	}
 
+	.sheet.dividing {
+		width: 720px;
+	}
+
+	.division-edge q {
+		flex: 1;
+	}
+
 	.import .choices {
 		display: flex;
 		gap: 24px;

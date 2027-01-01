@@ -66,7 +66,7 @@ struct WebFixture {
         noteStore: MarkdownNoteStore(directory: folder.notes), log: FakeLog(),
         sessions: database.sessions, talks: database.talks, segments: database.segments,
         pauses: database.pauses, speakers: database.speakers,
-        doubts: database.doubts, terms: database.terms,
+        doubts: database.doubts, divisions: database.divisions, terms: database.terms,
         notes: database.notes,
         translations: database.translations, digests: database.digests,
         questions: database.questions, photos: database.photos,

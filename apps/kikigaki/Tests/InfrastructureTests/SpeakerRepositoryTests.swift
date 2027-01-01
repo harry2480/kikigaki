@@ -29,7 +29,8 @@ struct SpeakerRepositoryTests {
     }
     let talk = try await database.talks.add(
       sessionID: session.id, name: "講演", language: .english, start: .zero,
-      end: .init(seconds: Double(texts.count * 10)), startedAt: date, segments: ranges)
+      end: .init(seconds: Double(texts.count * 10)), startedAt: date, segments: ranges,
+      hasManyTalks: false)
     let segments = try await database.segments.all(talkID: talk.id)
     for (segment, text) in zip(segments, texts) {
       if let text { try await database.segments.complete(segment.id, text: text) }

@@ -27,9 +27,11 @@ extension KikigakiService {
   static let longestFromStart = 12.0 * 3_600
 
   /// 配信中なら録音し、終わったものなら裏で取り込む。
-  /// - Parameter isFromStart: 配信中のとき、今からではなく最初から録音する。
+  /// - Parameters:
+  ///   - isFromStart: 配信中のとき、今からではなく最初から録音する。
+  ///   - hasManyTalks: 取り込むとき、文字にした後で講演の区切りを探す。録音には使わない。
   public func openVideo(
-    _ url: String, _ info: TalkInfo, isFromStart: Bool = false
+    _ url: String, _ info: TalkInfo, isFromStart: Bool = false, hasManyTalks: Bool = false
   ) async throws -> VideoStart {
     guard let link = VideoLink(url) else {
       throw ServiceError.invalid("YouTubeの動画か配信のURLを入れてください")
@@ -69,7 +71,7 @@ extension KikigakiService {
       isPreparing = true
       board.preparation = .init(step: .downloading, fraction: nil)
       board.video = .init(title: info.name, state: .running)
-      videoTask = Task { await self.importVideo(link, video, info) }
+      videoTask = Task { await self.importVideo(link, video, info, hasManyTalks) }
       return .importing
     }
   }
@@ -77,7 +79,9 @@ extension KikigakiService {
   /// 受け取っている途中の動画をやめる。形を変え始めた後は、最後まで行う。
   public func cancelVideo() { videoTask?.cancel() }
 
-  private func importVideo(_ link: VideoLink, _ video: Video, _ info: TalkInfo) async {
+  private func importVideo(
+    _ link: VideoLink, _ video: Video, _ info: TalkInfo, _ hasManyTalks: Bool
+  ) async {
     defer { finishPreparing() }
     let (board, site) = (board, parts.videoSite)
     do {
@@ -87,7 +91,8 @@ extension KikigakiService {
       defer { site.discard(file) }
       try Task.checkCancellation()
       let endedAt = video.startedAt?.addingTimeInterval(video.seconds ?? 0) ?? parts.now()
-      let talk = try await addTalk([file], info, firstEndedAt: endedAt)
+      let talk = try await addTalk(
+        [file], info, firstEndedAt: endedAt, hasManyTalks: hasManyTalks)
       board.video?.state = .done(talk.id)
     } catch  where Task.isCancelled {
       board.video = nil
