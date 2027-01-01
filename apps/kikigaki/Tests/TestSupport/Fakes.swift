@@ -133,14 +133,17 @@ public enum Sound {
 }
 
 /// 条件が成り立つまで待つ。成り立たなければfalse。
+///
+/// 裏の処理は優先度が低く、混んだCIでは何秒も進まないことがある。成り立てばすぐ戻るので、長めに待つ。
 public func eventually(
   _ condition: @Sendable () async throws -> Bool
 ) async rethrows -> Bool {
-  for _ in 0..<500 {
+  let deadline = ContinuousClock.now + .seconds(60)
+  while true {
     if try await condition() { return true }
+    if ContinuousClock.now >= deadline { return false }
     try? await Task.sleep(for: .milliseconds(10))
   }
-  return false
 }
 
 public final class FakeTranscriber: Transcriber {

@@ -275,7 +275,8 @@ struct WebServerTests {
       var segments: [Segment.ID: Segment] = [:]
       var talkIDs: Set<Talk.ID> = []
       var isSettled = false
-      for _ in 0..<500 where !isSettled {
+      let deadline = ContinuousClock.now + .seconds(60)
+      while !isSettled, ContinuousClock.now < deadline {
         let updates = try #require(try await fixture.service.updates(after: cursor))
         cursor = updates.cursor
         for segment in updates.segments { segments[segment.id] = segment }

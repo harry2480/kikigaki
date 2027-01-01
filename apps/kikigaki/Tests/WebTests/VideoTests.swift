@@ -130,7 +130,9 @@ struct VideoTests {
       fixture.play(Sound.voice(6) + Sound.silence(1) + Sound.voice(3))
       #expect(try await eventually { try await live(client)["seconds"] as? Int == 10 })
       let behind = try #require(try await live(client)["behindSeconds"] as? Int)
-      #expect((3_575...3_600).contains(behind))
+      // 10秒分を受け取ったので、始まりからの時間より10秒だけ少ない。遅い機械では、その間にも時間が進む
+      let longest = Int(Date().timeIntervalSince(startedAt)) - 10
+      #expect((3_590...longest).contains(behind))
       #expect(try await client.send(.post, "/api/record/pause").status == .conflict)
       #expect(try await client.send(.post, "/api/record/mark").status == .conflict)
       #expect(try await client.send(.post, "/api/record/stop").status == .ok)
