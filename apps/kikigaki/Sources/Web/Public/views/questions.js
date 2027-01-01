@@ -62,7 +62,7 @@ export function questionsView(talkId, jump) {
 		element(
 			'p',
 			{ className: 'hint' },
-			`この講演の文章だけをもとに、前のやり取りも踏まえて答えます。${touch.matches ? '' : 'Shift+Enterで改行'}`,
+			'この講演の文章だけをもとに、前のやり取りも踏まえて答えます。',
 		),
 		clear,
 	);
