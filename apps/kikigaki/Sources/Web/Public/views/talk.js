@@ -66,20 +66,26 @@ export function talkView(state, id, onDeleted, onTab) {
 		onTab('question');
 	});
 	const player = element('audio', { controls: true, preload: 'none', hidden: true });
+	if (!state.isLocal) {
+		player.setAttribute('controlslist', 'nodownload');
+		// 狭い画面を空ける
+		player.addEventListener('ended', () => {
+			player.hidden = true;
+		});
+	}
 	const actions = element('div', { className: 'talk-actions' });
 	const transcript = element('div');
 	/** ノートの「聞き取りが怪しい所」。直すたびに中身を入れ替える。 */
 	const doubts = element('div');
 	const toast = new Toast();
-	// 音声はMacの外に出さないので、Macのブラウザでだけ再生できる
 	const review = new Review(id, toast, {
-		play: state.isLocal ? play : undefined,
+		play: listen,
 		showOriginal: () => go('original'),
 		replace,
 		changed: showDoubts,
 	});
 	const selection = new SelectionBar((range) => view?.locate(range) ?? null, {
-		play: state.isLocal ? play : undefined,
+		play: listen,
 		replace: (phrase) => replace(phrase),
 		question: (range) => {
 			const at = view?.locate(range)?.segment.at;
@@ -256,7 +262,9 @@ export function talkView(state, id, onDeleted, onTab) {
 			released: () => {
 				if (isStale) showLines();
 			},
+			// 続けて再生できるのは、音声のあるMacのブラウザだけ
 			play: state.isLocal && talk.seconds !== undefined ? play : undefined,
+			listen: talk.seconds !== undefined ? listen : undefined,
 			replace,
 			deletePhoto,
 			speakers: talk.speakers,
@@ -290,7 +298,7 @@ export function talkView(state, id, onDeleted, onTab) {
 				},
 				reload: load,
 				toast,
-				play: state.isLocal && detail?.talk.seconds !== undefined ? play : undefined,
+				play: detail?.talk.seconds !== undefined ? listen : undefined,
 				player,
 			},
 		);
@@ -302,6 +310,24 @@ export function talkView(state, id, onDeleted, onTab) {
 		if (!player.src) player.src = audioURL;
 		player.hidden = false;
 		player.currentTime = Math.max(0, position - detail.talk.start);
+		startPlayer();
+	}
+
+	/**
+	 * 1つの文の音を聞く。Macの外の端末には、その文の短い音だけを送る。
+	 * @param {number} position 録音の中の位置(秒)
+	 */
+	function listen(position) {
+		if (state.isLocal) {
+			play(position);
+			return;
+		}
+		player.src = `/api/talks/${id}/clip?at=${position}`;
+		player.hidden = false;
+		startPlayer();
+	}
+
+	function startPlayer() {
 		player.play().catch((error) => {
 			// 続けて別の時刻を押したときの中断は、失敗ではない
 			if (!isClosed && error.name !== 'AbortError') showError('音声を再生できません');
@@ -479,7 +505,7 @@ export function talkView(state, id, onDeleted, onTab) {
 		findAgain.hidden = !isEnded || isUndecided || talk.doubtStatus !== 'done';
 		speakerState.textContent = speakerMessage(talk);
 		speakerState.hidden = speakerState.textContent === '';
-		// 音声はMacの外に出さないので、Macのブラウザでだけ保存できる
+		// 講演全体の音声はMacの外に出さないので、Macのブラウザでだけ保存できる
 		saveAudio.hidden = !isEnded || !state.isLocal;
 		split.hidden = !isEnded || isUndecided || segments.length < 2;
 		divide.hidden = split.hidden;

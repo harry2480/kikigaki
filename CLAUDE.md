@@ -37,7 +37,7 @@ Loopを使う場合は [docs/loop-engineering.md](docs/loop-engineering.md) の�
 
 ### Kikigaki の開発
 
-- 作業の前に [AGENTS.md](AGENTS.md) の必須ルールを読む。録音を止めない、音声をMacの外に出さない、の2つを必ず守る
+- 作業の前に [AGENTS.md](AGENTS.md) の必須ルールを読む。録音を止めない、音声をMacの外に出さない（例外はAGENTS.mdのとおり）、の2つを必ず守る
 - 要件は docs/要件定義.md、今の段階と残作業は docs/実装計画.md で確認する
 - Kikigakiの機能は `apps/kikigaki/` にSwiftで作る
 - LinuxのコンテナではmacOS用のコード（SwiftUI、AVAudioEngineなど）をビルドも実行もできない。Swiftがあれば、ほかの層のテストは動く。確認できなかったことは、そのまま報告する

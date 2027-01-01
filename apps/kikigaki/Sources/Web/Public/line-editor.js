@@ -80,7 +80,7 @@ export class LineEditor {
 		cancel.classList.add('narrow');
 		const deletion = plainButton('この文を削除', () => this.#delete());
 		deletion.classList.add('bad');
-		const { play, replace } = this.view.options;
+		const { listen, replace } = this.view.options;
 		return [
 			input,
 			element(
@@ -94,9 +94,9 @@ export class LineEditor {
 				element('span', { className: 'narrow' }, 'Markdownで書けます。ほかの所を押すと保存します'),
 				cancel,
 				// カーソルのある所か、選んだ所から
-				play
+				listen
 					? plainButton('音を聞く', () =>
-							play(soundAt(segment, input.selectionStart, input.value.length)),
+							listen(soundAt(segment, input.selectionStart, input.value.length)),
 						)
 					: null,
 				replace

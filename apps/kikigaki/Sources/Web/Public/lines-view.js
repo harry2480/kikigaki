@@ -15,12 +15,14 @@ export class LinesView {
 	 *   toast?: import("./toast.js").Toast, review?: import("./views/review.js").Review,
 	 *   released?: () => void,
 	 *   play?: (position: number) => void,
+	 *   listen?: (position: number) => void,
 	 *   replace?: (phrase: string) => void,
 	 *   speakers?: import("./api.js").Speaker[],
 	 *   nameSpeaker?: (speaker: import("./api.js").Speaker) => void,
 	 *   deletePhoto?: (photo: import("./api.js").Photo) => void}} [options]
 	 *   `extra` は各行に足すもの。`toast` があれば、文を押すとその場で直せる。`review` があれば、
 	 *   怪しい所に印を付ける。`released` は、直し終えて行を作り直せるようになったときに呼ぶ。`play` があれば、時刻を押すとその位置を渡す。
+	 *   `listen` があれば、直している間に、その文の音を聞ける。
 	 *   `replace` があれば、直している間に選んだ語句を渡す。`speakers` があれば、話者が変わる所に
 	 *   名前を出し、押すと `nameSpeaker` に渡す
 	 */
