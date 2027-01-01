@@ -33,12 +33,31 @@ export function withoutCitationIds(text) {
 /** 発言へのリンク。 @param {number} talkId @param {number} segmentId */
 export const segmentHash = (talkId, segmentId) => `#/talks/${talkId}/segments/${segmentId}`;
 
-/** URLの講演と発言。講演の画面でなければnull。 @param {string} path 「#/」を除いたもの */
+/** 講演のタブと、URLでの名前。 */
+const TAB_NAMES = {
+	note: 'note',
+	translation: 'translation',
+	original: 'transcript',
+	question: 'questions',
+};
+
+/** @typedef {keyof typeof TAB_NAMES} Tab */
+
+/** タブへのリンク。 @param {number} talkId @param {Tab} tab */
+export const tabHash = (talkId, tab) => `#/talks/${talkId}/${TAB_NAMES[tab]}`;
+
+/** URLで選んでいる講演と、その中の発言かタブ。 @typedef {{talkId?: number, segmentId?: number, tab?: Tab}} TalkPath */
+
+/** 講演の画面でなければnull。 @param {string} path 「#/」を除いたもの @returns {TalkPath | null} */
 export function talkPath(path) {
-	const match = /^talks(?:\/(\d+)(?:\/segments\/(\d+))?)?$/.exec(path);
+	const match = /^talks(?:\/(\d+)(?:\/segments\/(\d+)|\/([a-z]+))?)?$/.exec(path);
 	if (!match) return null;
-	const [talkId, segmentId] = match
-		.slice(1)
-		.map((id) => (id === undefined ? undefined : Number(id)));
-	return { talkId, segmentId };
+	const [, talkId, segmentId, name] = match;
+	const tab = /** @type {Tab[]} */ (Object.keys(TAB_NAMES)).find((id) => TAB_NAMES[id] === name);
+	if (name !== undefined && !tab) return null;
+	return {
+		talkId: talkId === undefined ? undefined : Number(talkId),
+		segmentId: segmentId === undefined ? undefined : Number(segmentId),
+		tab,
+	};
 }

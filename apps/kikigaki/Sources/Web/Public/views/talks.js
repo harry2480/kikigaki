@@ -10,6 +10,7 @@ import {
 	submitButton,
 	wide,
 } from '../dom.js';
+import { tabHash } from '../lib/cite.js';
 import { dateTime, duration, time } from '../lib/format.js';
 import { preparationProgress, running, talkWorks, workText } from '../lib/progress.js';
 import { byDay, noteStatus } from '../lib/talks.js';
@@ -25,11 +26,12 @@ import { openVideo } from './video.js';
 
 /**
  * 講演の一覧と、まとめと、選んだ講演。広い画面では並べ、狭い画面ではどちらかだけを出す。
- * @param {import("../api.js").State} state @param {number} [picked] URLで選んでいる講演
- * @param {number} [segmentId] URLで選んでいる発言
+ * @param {import("../api.js").State} state @param {import("../lib/cite.js").TalkPath} path
  * @returns {import("../main.js").View}
  */
-export function talksView(state, picked, segmentId) {
+export function talksView(state, path) {
+	/** URLで選んでいる講演。 */
+	let picked = path.talkId;
 	const list = element('div', {}, loading('講演の一覧を読み込んでいます'));
 	const preparation = progressBar('音声の準備の進み具合');
 	/** 行ごとの、状態を今に合わせる関数。 @type {(() => void)[]} */
@@ -177,8 +179,30 @@ export function talksView(state, picked, segmentId) {
 		}
 		if (target === detail?.id) return;
 		detail?.view.close?.();
-		detail = target === undefined ? null : { id: target, view: talkView(state, target, forget) };
+		detail =
+			target === undefined
+				? null
+				: {
+						id: target,
+						view: talkView(state, target, forget, (tab, isReplacing) =>
+							showTabURL(target, tab, isReplacing),
+						),
+					};
 		side.replaceChildren(...(detail ? [detail.view.node] : []));
+	}
+
+	/**
+	 * 講演のタブを替えたとき、画面を作り直さずにURLを合わせる。
+	 * @param {number} id @param {import("../lib/cite.js").Tab} tab @param {boolean} [isReplacing] 戻るボタンで、前のURLに戻らせない
+	 */
+	function showTabURL(id, tab, isReplacing) {
+		const hash = tabHash(id, tab);
+		if (location.hash === hash) return;
+		if (isReplacing) history.replaceState(null, '', hash);
+		else history.pushState(null, '', hash);
+		picked = id;
+		selected = id;
+		node.dataset.open = 'talk';
 	}
 
 	/** まとめる講演を選ぶ。 */
@@ -354,7 +378,7 @@ export function talksView(state, picked, segmentId) {
 	};
 	wide.addEventListener('change', onWidth);
 	showDetail();
-	if (segmentId !== undefined) detail?.view.select?.(segmentId);
+	detail?.view.select?.(path);
 	loadList();
 	showPreparation();
 	showVideo();
@@ -367,10 +391,10 @@ export function talksView(state, picked, segmentId) {
 			showPreparation();
 			showVideo();
 		},
-		select: (id, spoken) => {
-			picked = id;
+		select: (next) => {
+			picked = next.talkId;
 			showDetail();
-			detail?.view.select?.(spoken);
+			detail?.view.select?.(next);
 			loadList();
 		},
 		answer: (answer) => detail?.view.answer?.(answer),

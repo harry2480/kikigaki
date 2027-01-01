@@ -10,6 +10,7 @@ import {
 import {
 	citations,
 	segmentHash,
+	tabHash,
 	talkPath,
 	withoutCitationIds,
 	withoutOpenCitation,
@@ -398,10 +399,17 @@ test('答えから根拠の印を読む', () => {
 	assert.equal(withoutOpenCitation('配列[a'), '配列[a');
 });
 
-test('発言へのURL', () => {
-	assert.deepEqual(talkPath(segmentHash(3, 12).slice(2)), { talkId: 3, segmentId: 12 });
-	assert.deepEqual(talkPath('talks/3'), { talkId: 3, segmentId: undefined });
-	assert.deepEqual(talkPath('talks'), { talkId: undefined, segmentId: undefined });
+test('発言とタブへのURL', () => {
+	const none = { talkId: undefined, segmentId: undefined, tab: undefined };
+	assert.deepEqual(talkPath(segmentHash(3, 12).slice(2)), { ...none, talkId: 3, segmentId: 12 });
+	assert.deepEqual(talkPath('talks/3'), { ...none, talkId: 3 });
+	assert.deepEqual(talkPath('talks'), none);
+	for (const tab of /** @type {const} */ (['note', 'translation', 'original', 'question'])) {
+		assert.deepEqual(talkPath(tabHash(3, tab).slice(2)), { ...none, talkId: 3, tab });
+	}
+	assert.equal(tabHash(3, 'original'), '#/talks/3/transcript');
+	assert.equal(talkPath('talks/3/other'), null);
+	assert.equal(talkPath('talks/note'), null);
 	assert.equal(talkPath('talks/3/segments/'), null);
 	assert.equal(talkPath('terms'), null);
 });
