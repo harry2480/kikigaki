@@ -386,7 +386,7 @@ export function talkView(state, id, onDeleted, onTab) {
 		if (isSplitting) go('original');
 		showLines();
 	});
-	const divide = actionButton('複数の講演に分ける', async () => {
+	const divide = actionButton('講演の区切りを探す', async () => {
 		await api.findDivision(id);
 		await load();
 	});

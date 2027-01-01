@@ -1901,7 +1901,7 @@ button.add {
 	border-bottom: 1px solid var(--color-line);
 }
 
-.division-parts .unsure .hint:first-of-type {
+.division-parts .unsure p.hint {
 	color: var(--color-warning);
 }
 
@@ -1910,6 +1910,14 @@ button.add {
 	gap: 0 16px;
 	align-items: center;
 	padding: 4px 0;
+}
+
+/* 講演が多くても、分けるボタンを探させない */
+.dividing .sheet-actions {
+	position: sticky;
+	bottom: -20px;
+	padding: 12px 0;
+	background: var(--color-card);
 }
 
 .division-name {

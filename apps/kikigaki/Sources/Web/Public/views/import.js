@@ -417,7 +417,7 @@ export function openImport(state, first = []) {
 			list,
 			selectField('言語（すべてに使う）', 'language', state.languages, 'auto'),
 			checkField(
-				'1つの録音に、複数の講演が入っている',
+				'複数の講演が入っている',
 				'manyTalks',
 				'文字にした後で、講演の区切りを探します。分け方を確かめてから、講演ごとにノートを作ります。',
 			),
