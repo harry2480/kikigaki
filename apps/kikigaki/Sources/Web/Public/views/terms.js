@@ -3,6 +3,7 @@ import {
 	actionButton,
 	actionForm,
 	closeButton,
+	confirmSheet,
 	element,
 	openSheet,
 	sheetActions,
@@ -98,6 +99,16 @@ export function termsView() {
 
 	/** @param {import("../api.js").Term} term */
 	async function remove(term) {
+		confirmSheet(
+			`「${term.written}」を削除しますか`,
+			'用語の一覧から消します。作成済みの訳とノートは変わりません。',
+			{ yes: '削除する', no: '残す', className: 'bad' },
+			() => removeNow(term),
+		);
+	}
+
+	/** @param {import("../api.js").Term} term */
+	async function removeNow(term) {
 		await api.deleteTerm(term.id);
 		if (editing === term.id) showRow();
 		undo.replaceChildren(
