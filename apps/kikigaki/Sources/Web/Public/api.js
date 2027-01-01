@@ -124,6 +124,8 @@ export const api = {
 	suspend: (suspended) => call('POST', '/api/suspend', { suspended }),
 	/** @param {{url: string, name: string, language: string, fromStart: boolean, manyTalks: boolean}} input @returns {Promise<{started: "recording" | "importing"}>} */
 	openVideo: (input) => call('POST', '/api/videos', input),
+	/** 始める前に、題名や長さを調べる。数秒かかる。 @param {string} url @returns {Promise<import("./lib/video.js").VideoInfo>} */
+	videoInfo: (url) => call('POST', '/api/videos/info', { url }),
 	/** @returns {Promise<{version: string | undefined, isUpdating: boolean, problem: string | undefined}>} */
 	videoTool: () => call('GET', '/api/videos/tool'),
 	/** 裏で始めるだけで、終わるのを待たない。 @returns {Promise<void>} */

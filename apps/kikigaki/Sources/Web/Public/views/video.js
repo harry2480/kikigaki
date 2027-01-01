@@ -9,10 +9,9 @@ import {
 	selectField,
 	sheetActions,
 	submitButton,
-	textField,
 } from '../dom.js';
 import { host } from '../lib/host.js';
-import { toolText } from '../lib/video.js';
+import { infoText, toolText } from '../lib/video.js';
 
 const FROM = [
 	{ id: 'start', label: '配信の最初から' },
@@ -29,6 +28,9 @@ export function openVideo(state) {
 		autocomplete: 'off',
 		placeholder: 'https://www.youtube.com/watch?v=…',
 	});
+	const name = element('input', { name: 'name', maxLength: 200, autocomplete: 'off' });
+	const info = element('p', { className: 'hint', role: 'status', hidden: true });
+	fillTitle(url, name, info);
 	const dialog = openSheet(
 		'YouTubeから文字起こしする',
 		{ isKept: () => url.value !== '' },
@@ -51,7 +53,8 @@ export function openVideo(state) {
 				location.hash = started === 'recording' ? '#/' : '#/talks';
 			},
 			element('label', {}, 'YouTubeのURL', url),
-			textField('講演名（空欄なら動画の題名）', 'name'),
+			info,
+			element('label', {}, '講演名（空欄なら動画の題名）', name),
 			selectField('言語', 'language', state.languages, 'auto'),
 			selectField('配信中のとき', 'from', FROM, 'start'),
 			checkField(
@@ -69,6 +72,45 @@ export function openVideo(state) {
 		toolUpdate(),
 	);
 	url.focus();
+}
+
+/**
+ * URLを入れると題名を調べ、講演名に入れる。本人が書いた講演名は変えない。
+ * @param {HTMLInputElement} url @param {HTMLInputElement} name @param {HTMLElement} info
+ */
+function fillTitle(url, name, info) {
+	let filled = '';
+	let asked = '';
+	let timer = 0;
+	url.addEventListener('input', () => {
+		const text = url.value.trim();
+		if (text === asked) return;
+		asked = text;
+		clearTimeout(timer);
+		// 前のURLの題名を残さない
+		if (name.value === filled) name.value = '';
+		filled = '';
+		info.hidden = true;
+		// 打っている途中では調べない
+		if (text !== '' && url.validity.valid) timer = setTimeout(() => look(text), 500);
+	});
+
+	/** @param {string} text */
+	async function look(text) {
+		info.hidden = false;
+		info.textContent = '題名を調べています';
+		try {
+			const found = await api.videoInfo(text);
+			// 待つ間にURLが変わっていれば、捨てる
+			if (text !== asked) return;
+			info.textContent = infoText(found);
+			if (name.value !== '') return;
+			filled = found.title;
+			name.value = filled;
+		} catch (error) {
+			if (text === asked) info.textContent = error instanceof Error ? error.message : String(error);
+		}
+	}
 }
 
 /** yt-dlpの版と、更新するボタン。YouTubeが変わると、更新するまで動かなくなることがある。 */

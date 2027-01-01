@@ -407,6 +407,24 @@ struct DigestResponse: Encodable {
   }
 }
 
+/// 始める前に見せる、動画か配信の中身。
+struct VideoInfoResponse: Encodable {
+  let title: String
+  let state: String
+  let seconds: Double?
+
+  init(_ video: Video) {
+    title = String(video.title.prefix(200))
+    state =
+      switch video.state {
+      case .upcoming: "upcoming"
+      case .live: "live"
+      case .finished: "finished"
+      }
+    seconds = video.seconds
+  }
+}
+
 /// YouTubeから受け取るプログラムの様子。
 struct VideoToolResponse: Encodable {
   let version: String?

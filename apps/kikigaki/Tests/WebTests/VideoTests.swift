@@ -190,6 +190,29 @@ struct VideoTests {
     }
   }
 
+  @Test("始める前に題名と長さを返し、何も取り込まない")
+  func findsTitle() async throws {
+    let fixture = try WebFixture()
+    try await fixture.run { client async throws -> Void in
+      @Sendable func info(_ url: String) async throws -> (Int, [String: Any]?) {
+        let response = try await client.send(.post, "/api/videos/info", #"{"url":"\#(url)"}"#)
+        return (response.status.code, response.json as? [String: Any])
+      }
+      let (code, found) = try await info(link)
+      #expect(code == 200)
+      #expect(found?["title"] as? String == "公開の講演")
+      #expect(found?["state"] as? String == "finished")
+      #expect(found?["seconds"] as? Int == 10)
+      #expect(try await live(client)["preparation"] == nil)
+      #expect(try await fixture.database.talks.all().isEmpty)
+
+      #expect(try await info("https://example.com/x").0 == 400)
+      #expect(fixture.videoSite.links.current.count == 1)
+      fixture.videoSite.findError.withLock { $0 = .unavailable }
+      #expect(try await info(link).0 == 503)
+    }
+  }
+
   @Test("URLの誤り、これからの配信、足りないプログラムを知らせる")
   func rejects() async throws {
     let fixture = try WebFixture()

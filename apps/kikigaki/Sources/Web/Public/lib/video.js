@@ -1,3 +1,5 @@
+import { duration } from './format.js';
+
 /** 配信に追いつくまでの様子を伝える文。 @param {number | undefined} behind 残りの音の秒数 */
 export function behindText(behind) {
 	if (behind === undefined) return '';
@@ -18,4 +20,13 @@ export function toolText({ version, problem }, before) {
 	return before === version
 		? `yt-dlpは、すでに最新です（${version}）`
 		: `yt-dlpを${version}に更新しました`;
+}
+
+/** @typedef {{title: string, state: "upcoming" | "live" | "finished", seconds: number | undefined}} VideoInfo */
+
+/** URLの欄の下に出す、動画の中身。 @param {VideoInfo} info */
+export function infoText({ title, state, seconds }) {
+	if (state === 'upcoming') return `${title}（まだ始まっていない配信です）`;
+	if (state === 'live') return `${title}（配信中）`;
+	return seconds === undefined ? title : `${title}（${duration(seconds)}）`;
 }

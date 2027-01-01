@@ -171,6 +171,11 @@ struct ExtrasRoutes {
             body.url, .init(name: body.name, language: body.language),
             isFromStart: body.fromStart ?? false, hasManyTalks: body.manyTalks ?? false)))
     }
+    router.post("/api/videos/info") { [service] request, context in
+      struct Body: Decodable { let url: String }
+      let body = try await request.decode(as: Body.self, context: context)
+      return try json(VideoInfoResponse(try await service.findVideo(body.url)))
+    }
     router.delete("/api/videos") { [service] _, _ in
       await service.cancelVideo()
       return Response(status: .noContent)
