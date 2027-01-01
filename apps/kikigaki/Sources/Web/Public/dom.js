@@ -190,6 +190,7 @@ export function sheetActions(...buttons) {
  * @param {string} title @param {string} message
  * @param {{yes: string, no: string, className?: string}} labels
  * @param {() => Promise<void>} action
+ * @returns {HTMLDialogElement}
  */
 export function confirmSheet(title, message, { yes, no, className = '' }, action) {
 	const cancel = closeButton(no);
@@ -210,4 +211,5 @@ export function confirmSheet(title, message, { yes, no, className = '' }, action
 		),
 	);
 	cancel.focus();
+	return dialog;
 }

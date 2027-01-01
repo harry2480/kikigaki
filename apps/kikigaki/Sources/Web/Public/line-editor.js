@@ -1,8 +1,8 @@
 import { ApiError, api } from './api.js';
-import { element } from './dom.js';
+import { confirmSheet, element } from './dom.js';
 import { setIcon, withText } from './icons.js';
 import { isSend } from './lib/chat.js';
-import { normalize } from './lib/doubts.js';
+import { normalize, singleLine } from './lib/doubts.js';
 import { time } from './lib/format.js';
 import { isJapanese } from './lib/japanese.js';
 import { soundAt } from './lib/listen.js';
@@ -57,6 +57,8 @@ export class LineEditor {
 		this.toast = toast;
 		/** @type {{id: number, input: HTMLTextAreaElement, preview: HTMLElement, base: string, isSent: boolean} | null} */
 		this.current = null;
+		/** 削除の確認を出している。 */
+		this.isAsking = false;
 	}
 
 	/** @param {number} id @param {number} [caret] カーソルを置く位置。無ければ最後 */
@@ -125,7 +127,7 @@ export class LineEditor {
 		save.classList.add('save');
 		const cancel = plainButton('やめる', () => this.#finish(false));
 		const deletion = setIcon(
-			plainButton('', () => this.#delete()),
+			plainButton('', () => this.#askDelete()),
 			'trash',
 			'この文を削除',
 		);
@@ -255,6 +257,8 @@ export class LineEditor {
 	#blur(input) {
 		// ほかのアプリに移っただけなら、戻ってきて続けられるようにする
 		if (this.current?.input !== input || document.activeElement === input) return;
+		// 削除の確認を出しただけなら、書きかけを保存しない
+		if (this.isAsking) return;
 		this.#send();
 		// すぐに行の高さを変えると、押した所がずれて、押したことにならない
 		setTimeout(() => {
@@ -281,6 +285,24 @@ export class LineEditor {
 		drafts.delete(current.id);
 		const text = normalize(current.input.value);
 		if (text !== '' && text !== normalize(current.base)) this.#save(current.id, text, current.base);
+	}
+
+	/** 残すときは、書きかけのまま続けられる。 */
+	#askDelete() {
+		const text = this.current && this.view.segment(this.current.id)?.text;
+		if (!text) return;
+		this.isAsking = true;
+		const letters = [...singleLine(text)];
+		const head = letters.length > 40 ? `${letters.slice(0, 40).join('')}…` : letters.join('');
+		confirmSheet(
+			'この文を削除しますか',
+			`「${head}」と、その訳を消します。機械が文字にした文と音声は残ります。`,
+			{ yes: '削除する', no: '残す', className: 'bad' },
+			() => this.#delete(),
+		).addEventListener('close', () => {
+			this.isAsking = false;
+			this.current?.input.focus();
+		});
 	}
 
 	/** 書きかけは捨て、保存されている文を消す。 */
