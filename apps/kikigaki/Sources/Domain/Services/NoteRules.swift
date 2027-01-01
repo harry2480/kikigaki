@@ -24,16 +24,19 @@ public struct NoteSummary: Equatable, Sendable {
   public let digest: String
   public let keywords: String
   public let names: String
+  /// 質問の画面に例として出す、答えが講演の中にある質問。
+  public let questions: String
 
   public init(
     overview: String = "", points: String = "", digest: String = "", keywords: String = "",
-    names: String = ""
+    names: String = "", questions: String = ""
   ) {
     self.overview = overview
     self.points = points
     self.digest = digest
     self.keywords = keywords
     self.names = names
+    self.questions = questions
   }
 }
 
@@ -97,6 +100,7 @@ public enum NoteRules {
       ("まとめ", join([withLowerHeadings(summary.digest)])),
       ("キーワード", join([summary.keywords])),
       ("製品と技術の名前", join([summary.names])),
+      ("よくある質問", join([summary.questions])),
       ("日本語訳", isJapanese ? originals : join(bodies.map { withLowerHeadings($0.translation) })),
       ("原文", isJapanese ? "日本語の講演のため、上の本文と同じです。" : originals),
       ("聞き取りが怪しい所", join(bodies.map(\.doubts))),

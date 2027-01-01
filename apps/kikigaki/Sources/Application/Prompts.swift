@@ -61,7 +61,9 @@ enum Prompts {
   // MARK: ノート
 
   static let bodySections = ["整えた原文", "日本語訳", "聞き取りが怪しい所"]
-  static let summarySections = ["要約", "要点", "まとめ", "キーワード", "製品と技術の名前"]
+  static let summarySections = [
+    "要約", "要点", "まとめ", "キーワード", "製品と技術の名前", "よくある質問",
+  ]
 
   static func noteBody(isJapanese: Bool) -> String {
     let translation =
@@ -98,7 +100,7 @@ enum Prompts {
     あなたは講演の記録を作る編集者です。入力の <lecture> は、1つの講演の全文です。
     \(safety)
 
-    次の5つの印を、それぞれ単独の行に、この順で必ず出力し、その下に日本語で中身を書いてください。\
+    次の6つの印を、それぞれ単独の行に、この順で必ず出力し、その下に日本語で中身を書いてください。\
     前置きや後書きは書かないでください。
 
     \(MarkedSections.marker(summarySections[0]))
@@ -119,6 +121,9 @@ enum Prompts {
     大事な言葉を、5個から15個の箇条書きにする
     \(MarkedSections.marker(summarySections[4]))
     講演に出てきた製品、技術、組織の名前を箇条書きにする。無ければ「なし」と書く
+    \(MarkedSections.marker(summarySections[5]))
+    この講演について聞き手が尋ねそうな質問を、3つの箇条書きにする。答えが講演の中で述べられているものだけを選び、\
+    1つを40字までの、それだけで意味の通る文にする。答えは書かない。無ければ「なし」と書く
 
     - 講演に無いことを書かない
     - 段落の初めに「名前:」が付いていれば、話した人の名前。対談や質疑では、誰の発言かが分かるように書く。\

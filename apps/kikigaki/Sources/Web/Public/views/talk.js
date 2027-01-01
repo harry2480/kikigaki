@@ -1,10 +1,10 @@
 import { api } from '../api.js';
-import { actionButton, confirmSheet, copyText, element, run, showError } from '../dom.js';
+import { actionButton, confirmSheet, copyText, element, showError } from '../dom.js';
+import { setIcon } from '../icons.js';
 import { questionAbout } from '../lib/chat.js';
-import { takenAt } from '../lib/exif.js';
 import { audioFileName, dateTime, duration, time } from '../lib/format.js';
 import { isMostlyForeign } from '../lib/japanese.js';
-import { isNone, items, leftDoubts, sections } from '../lib/note.js';
+import { isNone, items, leftDoubts, sections, starterQuestions } from '../lib/note.js';
 import { talkWorks, workText } from '../lib/progress.js';
 import { speakerMessage } from '../lib/speakers.js';
 import { noteMessage } from '../lib/talks.js';
@@ -348,29 +348,6 @@ export function talkView(state, id, onDeleted, onTab) {
 	}
 
 	const replaceAll = actionButton('語句を置き換える', async () => replace(''));
-	const photoInput = element('input', {
-		type: 'file',
-		accept: 'image/jpeg,image/png,image/webp',
-		multiple: true,
-		hidden: true,
-	});
-	photoInput.addEventListener('change', () => {
-		const files = [...(photoInput.files ?? [])];
-		photoInput.value = '';
-		run(photo, async () => {
-			try {
-				for (const [index, file] of files.entries()) {
-					photo.textContent = `${files.length}枚中${index + 1}枚目を追加中`;
-					const date = takenAt(await file.slice(0, 262_144).arrayBuffer());
-					await api.addPhoto(id, file, date ?? new Date(file.lastModified));
-				}
-			} finally {
-				photo.textContent = 'スライド写真を追加';
-				await load();
-			}
-		});
-	});
-	const photo = actionButton('スライド写真を追加', async () => photoInput.click());
 
 	/** 今読んでいる文章。 */
 	function shownText() {
@@ -390,21 +367,16 @@ export function talkView(state, id, onDeleted, onTab) {
 		await api.retry(id, true);
 		flash(remake, '順番待ちに入れました', 'ノートを作り直す');
 	});
-	const retry = actionButton(
-		'失敗した分をやり直す',
-		async () => {
-			await api.retry(id, false);
-			flash(retry, '順番待ちに入れました', '失敗した分をやり直す');
-		},
-		'text retry',
-	);
-	// 狭い画面では、一覧から変える
-	const rename = actionButton(
-		'名前と言語を変更',
-		async () => {
+	const retry = actionButton('失敗した分をやり直す', async () => {
+		await api.retry(id, false);
+		flash(retry, '順番待ちに入れました', '失敗した分をやり直す');
+	});
+	const rename = setIcon(
+		actionButton('', async () => {
 			if (detail) openRename(detail.talk, state, load);
-		},
-		'text wide-only',
+		}),
+		'edit',
+		'名前と言語を変更',
 	);
 	const split = actionButton('講演を分ける', async () => {
 		isSplitting = !isSplitting;
@@ -451,22 +423,32 @@ export function talkView(state, id, onDeleted, onTab) {
 		},
 		'text bad',
 	);
-	actions.append(
-		copy,
-		remake,
-		retry,
-		rename,
-		replaceAll,
-		photo,
-		split,
-		divide,
-		identify,
-		findAgain,
-		reprocess,
-		saveAudio,
-		remove,
-		photoInput,
+	// よく使う操作だけを並べ、残りは「その他の操作」にまとめる
+	const menu = element('div', {
+		id: 'talk-menu',
+		className: 'talk-menu',
+		'aria-label': 'その他の操作',
+	});
+	menu.setAttribute('popover', '');
+	/** @param {string} label @param {...HTMLButtonElement} buttons */
+	const group = (label, ...buttons) =>
+		element('section', { className: 'menu-group' }, element('h2', {}, label), ...buttons);
+	menu.append(
+		group('文章を直す', replaceAll, findAgain, identify),
+		group('講演を分ける', split, divide),
+		group('音声', saveAudio),
+		group('作り直し', reprocess),
+		group('削除', remove),
 	);
+	menu.addEventListener('click', (event) => {
+		if (event.target instanceof Element && event.target.closest('button')) menu.hidePopover();
+	});
+	const more = element('button', { type: 'button', className: 'action more' }, 'その他の操作');
+	more.popoverTargetElement = menu;
+	copy.className = 'action main';
+	remake.className = 'action';
+	retry.className = 'action retry';
+	actions.append(copy, remake, retry, more, menu);
 
 	/** @type {Map<HTMLButtonElement, number>} */
 	const timers = new Map();
@@ -541,6 +523,7 @@ export function talkView(state, id, onDeleted, onTab) {
 	function showNote() {
 		if (!detail) return;
 		showProgress();
+		questions.setStarters(starterQuestions(detail.note ?? ''));
 		const isDone = detail.talk.noteStatus === 'done';
 		note.replaceChildren(
 			...(detail.talk.isNoteOutdated
@@ -645,7 +628,13 @@ export function talkView(state, id, onDeleted, onTab) {
 			element(
 				'header',
 				{ className: 'talk-head' },
-				element('div', {}, element('a', { href: '#/talks' }, '講演の一覧へ戻る'), title, facts),
+				element(
+					'div',
+					{},
+					element('a', { href: '#/talks' }, '講演の一覧へ戻る'),
+					element('div', { className: 'talk-title' }, title, rename),
+					facts,
+				),
 				actions,
 			),
 			waiting,

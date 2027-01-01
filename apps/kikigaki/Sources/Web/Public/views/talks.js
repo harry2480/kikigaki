@@ -10,6 +10,7 @@ import {
 	submitButton,
 	wide,
 } from '../dom.js';
+import { setIcon } from '../icons.js';
 import { tabHash } from '../lib/cite.js';
 import { dateTime, duration, time } from '../lib/format.js';
 import { preparationProgress, running, talkWorks, workText } from '../lib/progress.js';
@@ -48,6 +49,7 @@ export function talksView(state, path) {
 	let isListLoaded = false;
 	/** @type {Set<number>} */
 	const opened = new Set();
+	let isPastOpen = false;
 	let isClosed = false;
 
 	/** ノートの状態。動いている処理があれば、代わりにその進み具合を出す。 @param {Talk} talk */
@@ -145,7 +147,7 @@ export function talksView(state, path) {
 					'span',
 					{},
 					talk.noteStatus === 'failed' ? actionButton('やり直す', retry(talk)) : null,
-					actionButton('名前と言語を変更', rename(talk)),
+					setIcon(actionButton('', rename(talk)), 'edit', '名前と言語を変更'),
 				),
 			),
 		);
@@ -226,11 +228,13 @@ export function talksView(state, path) {
 			element('p', {}, 'ノートができている講演を2つ以上選びます。共通する話題と違いをまとめます。'),
 			actionForm(
 				async () => {
-					await api.createDigest(
+					const created = await api.createDigest(
 						boxes.filter((box) => box.checked).map((box) => Number(box.value)),
 					);
+					opened.add(created.id);
 					dialog.close();
 					await load();
+					digests.scrollIntoView({ block: 'nearest' });
 				},
 				element(
 					'div',
@@ -256,42 +260,51 @@ export function talksView(state, path) {
 
 	/** @param {import("../api.js").Digest[]} made */
 	function showDigests(made) {
-		const canCreate = talks.filter((talk) => talk.noteStatus === 'done').length >= 2;
-		digests.hidden = !canCreate && made.length === 0;
+		summarize.hidden = talks.filter((talk) => talk.noteStatus === 'done').length < 2;
+		digests.hidden = made.length === 0;
 		const names = new Map(talks.map((talk) => [talk.id, talk.displayName]));
-		digests.replaceChildren(
-			element(
-				'div',
-				{ className: 'digests-head' },
-				element('h2', {}, 'まとめ'),
-				canCreate ? actionButton('講演をまとめる', openDigest) : null,
-			),
-			...made.map((digest) => {
-				const details = element(
-					'details',
-					{ open: opened.has(digest.id) },
+		/** @param {import("../api.js").Digest} digest */
+		const row = (digest) => {
+			const details = element(
+				'details',
+				{ open: opened.has(digest.id) },
+				element(
+					'summary',
+					{},
+					digest.talkIds.map((id) => names.get(id) ?? '削除した講演').join('、'),
 					element(
-						'summary',
-						{},
-						digest.talkIds.map((id) => names.get(id) ?? '削除した講演').join('、'),
-						element(
-							'span',
-							{ className: 'hint' },
-							`${dateTime(digest.createdAt)} ・ ${digest.statusLabel}`,
-						),
+						'span',
+						{ className: 'hint' },
+						`${dateTime(digest.createdAt)} ・ ${digest.statusLabel}`,
 					),
-					digest.body === undefined
-						? digest.status === 'failed'
-							? element('p', { className: 'muted' }, 'まとめを作れませんでした')
-							: loading('まとめを作っています。できるとここに出ます')
-						: markdown(digest.body),
-				);
-				details.addEventListener('toggle', () => {
-					if (details.open) opened.add(digest.id);
-					else opened.delete(digest.id);
-				});
-				return details;
-			}),
+				),
+				digest.body === undefined
+					? digest.status === 'failed'
+						? element('p', { className: 'muted' }, 'まとめを作れませんでした')
+						: loading('まとめを作っています。できるとここに出ます')
+					: markdown(digest.body),
+			);
+			details.addEventListener('toggle', () => {
+				if (details.open) opened.add(digest.id);
+				else opened.delete(digest.id);
+			});
+			return details;
+		};
+		// 一番新しいものだけを出し、前のものは畳む
+		const [latest, ...older] = made.toSorted((a, b) => b.id - a.id);
+		const past = element(
+			'details',
+			{ className: 'past-digests', open: isPastOpen },
+			element('summary', {}, `前のまとめ（${older.length}件）`),
+			...older.map(row),
+		);
+		past.addEventListener('toggle', () => {
+			isPastOpen = past.open;
+		});
+		digests.replaceChildren(
+			element('h2', {}, 'まとめ'),
+			...(latest ? [row(latest)] : []),
+			...(older.length > 0 ? [past] : []),
 		);
 	}
 
@@ -343,6 +356,8 @@ export function talksView(state, path) {
 	function loadList() {
 		if (!isListLoaded && (wide.matches || picked === undefined)) reload();
 	}
+	const summarize = actionButton('講演をまとめる', openDigest);
+	summarize.hidden = true;
 	const remove = actionButton(
 		'講演を選んで削除',
 		async () => openDelete(talks, forget),
@@ -364,11 +379,12 @@ export function talksView(state, path) {
 					{ className: 'list-tools' },
 					actionButton('音声や動画を取り込む', async () => openImport(state)),
 					actionButton('YouTubeから文字起こし', async () => openVideo(state)),
+					summarize,
 					remove,
 				),
 				element('div', { className: 'list-status' }, preparation.node, cancel, video),
-				list,
 				digests,
+				list,
 			),
 		),
 		side,

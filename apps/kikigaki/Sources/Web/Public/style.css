@@ -12,7 +12,8 @@
 	--color-on-solid: #ffffff;
 	--color-scrim: rgb(0 0 0 / 0.5);
 	--safe-top: env(safe-area-inset-top);
-	--safe-bottom: env(safe-area-inset-bottom);
+	/* 下端の線をよける余白。全部足すと白い帯に見えるので、その分を削る */
+	--safe-bottom: max(0px, calc(env(safe-area-inset-bottom) - 20px));
 }
 
 @media (prefers-color-scheme: dark) {
@@ -375,7 +376,7 @@ nav {
 	order: 1;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: 8px;
-	padding: 10px 16px max(12px, var(--safe-bottom));
+	padding: 0 16px var(--safe-bottom);
 	background: var(--color-card);
 	border-top: 1px solid var(--color-line);
 }
@@ -716,14 +717,6 @@ nav a[aria-current="page"] {
 	outline-offset: -3px;
 }
 
-.rec-lines[data-size="large"] {
-	font-size: 18px;
-}
-
-.rec-lines[data-size="huge"] {
-	font-size: 21px;
-}
-
 .rec-lines > .loading {
 	padding: 16px 0;
 }
@@ -793,9 +786,14 @@ button.latest {
 	grid-template-columns: repeat(3, minmax(0, 1fr));
 	gap: 10px;
 	justify-items: center;
-	padding: 12px 16px max(12px, var(--safe-bottom));
+	padding: 8px 16px max(8px, var(--safe-bottom));
 	background: var(--color-card);
 	border-top: 1px solid var(--color-line);
+}
+
+.rec-buttons button.round {
+	width: 64px;
+	height: 64px;
 }
 
 /* 原文と訳の並び */
@@ -949,6 +947,159 @@ textarea.inline-edit {
 
 .plain.bad {
 	color: var(--color-recording);
+}
+
+/* 直している文。上から装飾、欄、仕上がり、操作の順 */
+.editor {
+	display: grid;
+	gap: 8px;
+	min-width: 0;
+}
+
+.editor textarea.inline-edit {
+	width: 100%;
+	margin: 0;
+}
+
+/* 枠が二重にならないよう、入力中は枠の色だけを変える */
+.editor textarea.inline-edit:focus-visible {
+	border-color: var(--color-link);
+	outline: none;
+}
+
+.marks {
+	display: flex;
+	gap: 4px;
+}
+
+/* 9つを1行に並べる。狭い画面では幅を分け合う */
+.marks .plain {
+	display: grid;
+	flex: 1 1 0;
+	place-items: center;
+	max-width: 44px;
+	min-height: 44px;
+	padding: 0;
+	color: var(--color-text);
+	border: 1px solid var(--color-line);
+	border-radius: 999px;
+}
+
+.marks svg {
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentcolor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.preview {
+	padding: 8px 12px;
+	background: color-mix(in srgb, var(--color-line) 30%, transparent);
+	border-radius: 8px;
+}
+
+.editor .keys {
+	margin: 0;
+}
+
+/* たまに使う操作は、保存より控えめにする */
+.editor .keys.more .plain {
+	padding: 0 4px;
+	border: 0;
+	text-decoration: underline;
+}
+
+/* 絵のボタンは、下線と左右の余白を付けない */
+.editor .keys.more .line-icon {
+	padding: 0;
+	text-decoration: none;
+}
+
+.editor .keys.more .line-icon.with-text {
+	display: flex;
+	gap: 6px;
+	justify-content: center;
+	width: auto;
+	padding: 0 10px;
+	border-radius: 999px;
+}
+
+/* 直している文の欄は広く、操作は押しやすく */
+textarea.inline-edit {
+	min-height: 96px;
+	padding: 10px 12px;
+	line-height: 1.8;
+	border: 2px solid var(--color-text);
+	border-radius: 8px;
+}
+
+.keys {
+	gap: 8px;
+}
+
+.keys .wide-only {
+	flex-basis: 100%;
+}
+
+.keys .plain {
+	padding: 0 16px;
+	color: var(--color-text);
+	border: 1px solid var(--color-line);
+	border-radius: 999px;
+	text-decoration: none;
+}
+
+.keys .plain.save {
+	color: var(--color-on-solid);
+	background: var(--color-text);
+	border-color: var(--color-text);
+	font-weight: 700;
+}
+
+.keys .plain.bad {
+	margin-inline-start: auto;
+	color: var(--color-recording);
+	border-color: transparent;
+}
+
+@media (max-width: 899.98px) {
+	textarea.inline-edit {
+		width: 100%;
+		min-height: 128px;
+		margin: 8px 0;
+	}
+
+	.keys .plain.save {
+		flex: 1;
+	}
+
+	/* 直す間は、下の切り替えを隠し、録音の操作を低くして、その高さを本文に回す */
+	/* 上に貼り付く「怪しい所」の帯も、装飾のボタンに重なるので隠す */
+	body:has(textarea.inline-edit) .review-bar {
+		display: none;
+	}
+
+	body:has(textarea.inline-edit) nav {
+		display: none;
+	}
+
+	body:has(textarea.inline-edit) .rec-buttons {
+		gap: 8px;
+		padding: 6px 16px max(6px, var(--safe-bottom));
+	}
+
+	body:has(textarea.inline-edit) .rec-buttons button.round {
+		width: 100%;
+		height: 44px;
+		border-radius: 22px;
+	}
+
+	body:has(textarea.inline-edit) :is(.rec-title, .rec-meta) {
+		display: none;
+	}
 }
 
 /* 聞き取りが怪しい所 */
@@ -1127,6 +1278,26 @@ button.mark.now {
 	align-items: center;
 }
 
+/* 一覧の上の操作は、同じ幅の丸い形で2つずつ並べる。余った1つは横いっぱいにする */
+.list-tools {
+	margin-bottom: 12px;
+}
+
+.list-tools button.text {
+	flex: 1 1 calc(50% - 4px);
+	min-height: 44px;
+	padding: 0 10px;
+	color: var(--color-text);
+	border: 1px solid var(--color-line);
+	border-radius: 999px;
+	font-size: 13px;
+	text-decoration: none;
+}
+
+.list-tools button.text.bad {
+	color: var(--color-recording);
+}
+
 .list-status {
 	display: grid;
 	gap: 8px;
@@ -1148,13 +1319,6 @@ button.mark.now {
 	border-top: 1px solid var(--color-line);
 }
 
-.digests-head {
-	display: flex;
-	gap: 10px;
-	align-items: center;
-	justify-content: space-between;
-}
-
 .row-actions > span:last-child {
 	display: flex;
 	gap: 8px;
@@ -1170,10 +1334,10 @@ button.mark.now {
 }
 
 .digests {
-	margin-top: 24px;
+	margin-block: 12px;
 }
 
-.digests-head h2 {
+.digests h2 {
 	color: var(--color-text);
 	font-size: 17px;
 }
@@ -1344,11 +1508,86 @@ body.dropping::after {
 	font-size: 20px;
 }
 
+/* 鉛筆は、講演名のすぐ右に置く */
+.talk-title {
+	display: flex;
+	gap: 4px;
+	align-items: center;
+}
+
+.talk-title .line-icon {
+	flex: none;
+}
+
 .talk-actions {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0 8px;
+	gap: 8px;
 	margin: 14px 0;
+}
+
+.talk-actions .action {
+	flex: 1 1 auto;
+	min-height: 44px;
+	padding: 0 14px;
+	border: 1px solid var(--color-muted);
+	border-radius: 999px;
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.talk-actions .action.main {
+	color: var(--color-background);
+	background: var(--color-text);
+	border-color: var(--color-text);
+}
+
+.talk-menu {
+	position: fixed;
+	inset: auto 0 0;
+	width: 100%;
+	max-width: 100%;
+	max-height: 80dvh;
+	margin: 0;
+	padding: 8px 20px calc(16px + var(--safe-bottom));
+	overflow: auto;
+	color: var(--color-text);
+	background: var(--color-card);
+	border: 0;
+	border-top: 1px solid var(--color-line);
+	border-radius: 20px 20px 0 0;
+}
+
+.talk-menu::backdrop {
+	background: var(--color-scrim);
+}
+
+.talk-menu h2 {
+	margin: 12px 0 2px;
+	color: var(--color-muted);
+	font-size: 12px;
+}
+
+.talk-menu button {
+	display: block;
+	width: 100%;
+	min-height: 44px;
+	padding: 0;
+	color: var(--color-text);
+	text-align: left;
+	text-decoration: none;
+	border: 0;
+	border-bottom: 1px solid var(--color-line);
+	border-radius: 0;
+	font-size: 15px;
+}
+
+.talk-menu button.bad {
+	color: var(--color-recording);
+}
+
+.menu-group:not(:has(button:not([hidden]))) {
+	display: none;
 }
 
 .tabs {
@@ -1531,6 +1770,10 @@ body.dropping::after {
 	color: var(--color-text);
 }
 
+.line-icon.bad {
+	color: var(--color-recording);
+}
+
 .line-icon svg {
 	width: 20px;
 	height: 20px;
@@ -1669,7 +1912,7 @@ body.dropping::after {
 	position: sticky;
 	bottom: 0;
 	z-index: 1;
-	padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+	padding: 8px 0 calc(8px + var(--safe-bottom));
 	background: var(--color-background);
 }
 

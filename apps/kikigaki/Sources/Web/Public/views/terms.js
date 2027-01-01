@@ -11,6 +11,7 @@ import {
 	textField,
 	wide,
 } from '../dom.js';
+import { setIcon } from '../icons.js';
 import { loadFailed, loading } from '../progress-view.js';
 
 const ABOUT = '翻訳とノートの表記をそろえます。文字起こしの原文には反映されません。';
@@ -129,8 +130,16 @@ export function termsView() {
 					element(
 						'span',
 						{ className: 'term-actions' },
-						actionButton('変更', async () => edit(term)),
-						actionButton('削除', () => remove(term), 'text bad'),
+						setIcon(
+							actionButton('', async () => edit(term)),
+							'edit',
+							`「${term.written}」を変更`,
+						),
+						setIcon(
+							actionButton('', () => remove(term), 'text bad'),
+							'trash',
+							`「${term.written}」を削除`,
+						),
 					),
 				),
 			),
