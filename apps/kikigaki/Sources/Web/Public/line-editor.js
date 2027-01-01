@@ -1,5 +1,6 @@
 import { ApiError, api } from './api.js';
 import { element } from './dom.js';
+import { isSend } from './lib/chat.js';
 import { normalize } from './lib/doubts.js';
 import { time } from './lib/format.js';
 import { isJapanese } from './lib/japanese.js';
@@ -13,6 +14,8 @@ import { soundAt } from './lib/listen.js';
  * @type {Map<number, {text: string, base: string, problem: string}>}
  */
 const drafts = new Map();
+
+const touch = matchMedia('(pointer: coarse)');
 
 /** 直した後の区間。訳はサーバーから届くまで空にする。 @param {Segment} segment @param {string} text @returns {Segment} */
 export function edited(segment, text) {
@@ -48,6 +51,7 @@ export class LineEditor {
 		const input = element('textarea', {
 			className: 'inline-edit',
 			rows: 1,
+			enterKeyHint: touch.matches ? 'enter' : 'done',
 			maxLength: 5000,
 			value: draft?.text ?? segment.text,
 			'aria-label': `${time(segment.at)}の文`,
@@ -85,9 +89,9 @@ export class LineEditor {
 				element(
 					'span',
 					{ className: 'wide-only' },
-					'Enterで保存 ・ Escでやめる ・ 文の端で↑↓を押すと前後の文へ',
+					'Markdownで書けます ・ Enterで保存 ・ Shift+Enterで改行 ・ Escでやめる ・ 文の端で↑↓を押すと前後の文へ',
 				),
-				element('span', { className: 'narrow' }, 'ほかの所を押すと保存します'),
+				element('span', { className: 'narrow' }, 'Markdownで書けます。ほかの所を押すと保存します'),
 				cancel,
 				// カーソルのある所か、選んだ所から
 				play
@@ -151,9 +155,10 @@ export class LineEditor {
 		// 変換を決めるEnterでは保存しない。Safariでは isComposing が先にfalseになる
 		if (!current || event.isComposing || event.keyCode === 229) return;
 		const { id, input } = current;
-		if (event.key === 'Enter' || event.key === 'Escape') {
+		const isSaving = isSend(event, touch.matches);
+		if (isSaving || event.key === 'Escape') {
 			event.preventDefault();
-			this.#finish(event.key === 'Enter');
+			this.#finish(isSaving);
 			this.view.focus(id);
 			return;
 		}

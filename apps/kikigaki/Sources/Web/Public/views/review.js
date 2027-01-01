@@ -8,6 +8,7 @@ import {
 	placeFrom,
 	places,
 	replacePhrase,
+	singleLine,
 } from '../lib/doubts.js';
 import { edited, textBefore } from '../line-editor.js';
 import { loading } from '../progress-view.js';
@@ -208,7 +209,7 @@ export class Review {
 				all.checked ? place.doubt.phrase === doubt.phrase : place.doubt.id === doubt.id,
 			);
 		const choose = (/** @type {string} */ value) =>
-			this.#fix(segmentId, doubt.phrase, normalize(value), targets(), term.checked);
+			this.#fix(segmentId, doubt.phrase, singleLine(value), targets(), term.checked);
 
 		const own = element('button', { type: 'button' }, '自分で書く');
 		own.addEventListener('click', () => {

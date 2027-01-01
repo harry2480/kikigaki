@@ -47,13 +47,13 @@ public enum DoubtRules {
       let phrase = item.phrase.trimmingCharacters(in: .whitespacesAndNewlines)
       guard !phrase.isEmpty, phrase.count <= maximumPhraseLength else { return [] }
       var candidates: [String] = []
-      for candidate in item.candidates.compactMap(TranscriptEdit.normalize)
+      for candidate in item.candidates.compactMap(TranscriptEdit.singleLine)
       where candidate != phrase && candidate.count <= maximumPhraseLength
         && !candidates.contains(candidate)
       {
         candidates.append(candidate)
       }
-      let reason = (TranscriptEdit.normalize(item.reason) ?? "").prefix(maximumReasonLength)
+      let reason = (TranscriptEdit.singleLine(item.reason) ?? "").prefix(maximumReasonLength)
       return item.segmentIDs.compactMap { id in
         guard texts[id]?.contains(phrase) == true, seen.insert("\(id) \(phrase)").inserted
         else { return nil }

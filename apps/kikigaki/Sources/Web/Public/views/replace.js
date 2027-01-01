@@ -1,6 +1,6 @@
 import { ApiError, api } from '../api.js';
 import { closeButton, element, openSheet, run, sheetActions } from '../dom.js';
-import { normalize } from '../lib/doubts.js';
+import { normalize, singleLine } from '../lib/doubts.js';
 import { time } from '../lib/format.js';
 import { isJapanese } from '../lib/japanese.js';
 import { soundAt } from '../lib/listen.js';
@@ -162,7 +162,7 @@ export function openReplace(
 
 	function show() {
 		const { length } = chosen();
-		const value = normalize(to.value);
+		const value = singleLine(to.value);
 		for (const [index, preview] of previews.entries()) {
 			// 直さない所には、直した後の語句を出さない
 			preview.textContent = value === '' || excluded.has(found[index].key) ? '' : value;
@@ -239,7 +239,7 @@ export function openReplace(
 
 	async function save() {
 		const targets = chosen();
-		const value = normalize(to.value);
+		const value = singleLine(to.value);
 		if (targets.length === 0 || value === '') return;
 		const changes = replaced(targets, from.value.trim(), value).map(({ before, text }) => {
 			// 直した結果が機械の文と同じなら、直していない文に戻す
