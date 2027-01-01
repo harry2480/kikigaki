@@ -394,7 +394,7 @@ struct GRDBSegmentRepository: SegmentRepository {
         .map(Segment.init(row:))
     }
     guard let segment = try fetch() else { throw RepositoryError.notFound }
-    guard let original = segment.text, let current = segment.currentText else {
+    guard let original = segment.spelledText, let current = segment.currentText else {
       throw RepositoryError.notAllowed
     }
     let latest = text ?? original
@@ -404,7 +404,9 @@ struct GRDBSegmentRepository: SegmentRepository {
     try db.execute(
       sql: "UPDATE segments SET editedText = ? WHERE id = ?",
       arguments: [latest == original ? nil : latest, id])
-    let status: ProcessingStatus = isTranslationNeeded(latest) ? .pending : .done
+    // 名前を英字にしただけの文を、外国語とみなさない
+    let spoken = latest == original ? segment.text ?? latest : latest
+    let status: ProcessingStatus = isTranslationNeeded(spoken) ? .pending : .done
     try db.execute(
       sql: """
         UPDATE translations SET text = NULL, model = NULL, status = ?, failureCount = 0

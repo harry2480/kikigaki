@@ -83,6 +83,8 @@ actor DraftWorker {
     // 文字にしている間に講演が変わったら、どちらの文か分からないので捨てる
     guard !text.isEmpty, talkID == currentTalkID() else { return }
     onDraft(
-      .init(talkID: talkID, start: speech.range.start, startedAt: speech.startedAt, text: text))
+      .init(
+        talkID: talkID, start: speech.range.start, startedAt: speech.startedAt,
+        text: ProductNames.spell(text)))
   }
 }

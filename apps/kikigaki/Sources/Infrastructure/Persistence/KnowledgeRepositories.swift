@@ -179,13 +179,17 @@ struct GRDBTranslationRepository: TranslationRepository {
   func begin(_ sources: [TranslationSource]) async throws -> [TranslationSource] {
     try await writer.write { db in
       try sources.filter { source in
+        // 渡す文を選んだ後に直されていたら、古い文は訳さない
+        let segment = try Row.fetchOne(
+          db, sql: "SELECT * FROM segments WHERE id = ?", arguments: [source.segmentID]
+        ).map(Segment.init(row:))
+        guard segment?.currentText == source.text else { return false }
         try db.execute(
           sql: """
             UPDATE translations SET status = 'processing'
-            WHERE segmentId = ?1 AND status = 'pending'
-              AND ?2 = (SELECT COALESCE(editedText, text) FROM segments WHERE id = ?1)
+            WHERE segmentId = ? AND status = 'pending'
             """,
-          arguments: [source.segmentID, source.text])
+          arguments: [source.segmentID])
         return db.changesCount > 0
       }
     }
@@ -261,7 +265,7 @@ struct GRDBTranslationRepository: TranslationRepository {
       try Row.fetchAll(
         db,
         sql: """
-          SELECT COALESCE(segments.editedText, segments.text) AS original, translations.text
+          SELECT segments.*, translations.text AS translation
           FROM translations
           JOIN segments ON segments.id = translations.segmentId
           WHERE segments.id < ?1 AND translations.text IS NOT NULL
@@ -269,7 +273,9 @@ struct GRDBTranslationRepository: TranslationRepository {
           ORDER BY segments.id DESC LIMIT ?2
           """,
         arguments: [segmentID, limit]
-      ).reversed().map { .init(original: $0["original"] ?? "", translation: $0["text"]) }
+      ).reversed().map {
+        .init(original: try Segment(row: $0).currentText ?? "", translation: $0["translation"])
+      }
     }
   }
 

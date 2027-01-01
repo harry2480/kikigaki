@@ -204,3 +204,51 @@ func realClaudeFindsDivision() async throws {
   #expect(parts.map(\.last) == [saved[4].id, saved[9].id])
   #expect(parts[0].name.contains("佐藤") && parts[1].name.contains("鈴木"))
 }
+
+@Test(
+  "本物のClaudeで、対応表に無い名前も、ノートでは正式なつづりになる",
+  .enabled(if: ProcessInfo.processInfo.environment["KIKIGAKI_TEST_CLAUDE"] != nil))
+func realClaudeSpellsNames() async throws {
+  let directory = try TemporaryDirectory()
+  let database = try AppDatabase(path: directory.path("data.sqlite"))
+  let store = MarkdownNoteStore(directory: directory.url)
+  let path = try #require(ProcessInfo.processInfo.environment["KIKIGAKI_TEST_CLAUDE"])
+  let gate = LanguageModelGate(
+    base: ClaudeCLI(findExecutable: { URL(fileURLWithPath: path) }), network: FakeNetwork())
+  let start = Date(timeIntervalSince1970: 1_700_000_000)
+  let texts = [
+    "架空商事の佐藤です。うちのサーバーはタイプスクリプトで書いていて、データベースはモンゴディービーです。",
+    "監視にはプロメテウスを使い、エージェントがリポジトリの設定を読みます。",
+    "ビルドはウェブパックからヴィートに変えて、三倍速くなりました。モンゴディービーはそのままです。",
+  ]
+  #expect(texts.dropFirst().allSatisfy { ProductNames.spell($0) == $0 })
+  let session = try await database.sessions.create(
+    startedAt: start, microphone: "m", audioFile: "a.wav")
+  let segments = try texts.indices.map { index in
+    let position = Double(index * 20)
+    let range = try #require(
+      AudioRange(start: .init(seconds: position), end: .init(seconds: position + 20)))
+    return (range: range, startedAt: start.addingTimeInterval(position))
+  }
+  let talk = try await database.talks.add(
+    sessionID: session.id, name: "開発環境の話", language: .japanese, start: .zero,
+    end: .init(seconds: 60), startedAt: start, segments: segments, hasManyTalks: false)
+  try await database.sessions.end(session.id, at: start.addingTimeInterval(60))
+  for (segment, text) in zip(try await database.segments.all(talkID: talk.id), texts) {
+    try await database.segments.complete(segment.id, text: text)
+  }
+
+  try await database.speakers.skipNext()
+  await NoteWorker(
+    notes: database.notes, talks: database.talks, segments: database.segments,
+    speakers: database.speakers, terms: database.terms, store: store, gate: gate, log: FakeLog()
+  ).processAll()
+  let file = try #require(try await database.talks.find(talk.id)?.noteFile)
+  let note = try store.read(file)
+  print("ノート:\n\(note)")
+  for name in ["TypeScript", "MongoDB", "Prometheus", "webpack", "Vite"] {
+    #expect(note.localizedCaseInsensitiveContains(name))
+  }
+  for word in ["サーバー", "エージェント", "リポジトリ", "佐藤"] { #expect(note.contains(word)) }
+  #expect(!note.contains("タイプスクリプト"))
+}

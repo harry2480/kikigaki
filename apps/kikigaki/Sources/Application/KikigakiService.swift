@@ -619,8 +619,8 @@ public actor KikigakiService {
       updates.segments = try await parts.segments.find(segmentIDs)
       updates.translations = Self.bySegment(
         try await parts.translations.find(segmentIDs: segmentIDs))
-      updates.doubts = Dictionary(
-        grouping: try await parts.doubts.find(segmentIDs: segmentIDs), by: \.content.segmentID)
+      updates.doubts = Self.bySegment(
+        try await parts.doubts.find(segmentIDs: segmentIDs), in: updates.segments)
     }
     for case .talk(let id) in unique {
       guard let talk = try await parts.talks.find(id) else {
@@ -642,13 +642,13 @@ public actor KikigakiService {
 
   public func talk(_ id: Talk.ID) async throws -> TalkDetail {
     guard let talk = try await parts.talks.find(id) else { throw RepositoryError.notFound }
+    let segments = try await parts.segments.all(talkID: id)
     return TalkDetail(
-      talk: talk, segments: try await parts.segments.all(talkID: id),
+      talk: talk, segments: segments,
       translations: Self.bySegment(try await parts.translations.all(talkID: id)),
       pauses: try await parts.pauses.all(sessionID: talk.sessionID),
       speakers: try await parts.speakers.all(talkID: id),
-      doubts: Dictionary(
-        grouping: try await parts.doubts.all(talkID: id), by: \.content.segmentID),
+      doubts: Self.bySegment(try await parts.doubts.all(talkID: id), in: segments),
       photos: try await parts.photos.all(sessionID: talk.sessionID),
       note: talk.noteFile.flatMap { try? parts.noteStore.read($0) },
       divisionParts: talk.divisionStatus == nil ? [] : try await parts.divisions.parts(talkID: id),
@@ -772,6 +772,15 @@ public actor KikigakiService {
 
   private static func bySegment(_ translations: [Translation]) -> [Segment.ID: Translation] {
     Dictionary(translations.map { ($0.segmentID, $0) }, uniquingKeysWith: { $1 })
+  }
+
+  private static func bySegment(
+    _ doubts: [Doubt], in segments: [Segment]
+  ) -> [Segment.ID: [Doubt]] {
+    let texts = Dictionary(
+      segments.map { ($0.id, $0.currentText ?? "") }, uniquingKeysWith: { $1 })
+    return Dictionary(
+      grouping: DoubtRules.current(doubts, texts: texts), by: \.content.segmentID)
   }
 
   // MARK: まとめと用語
