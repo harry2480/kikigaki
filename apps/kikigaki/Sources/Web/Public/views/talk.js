@@ -21,6 +21,7 @@ import { openReplace } from './replace.js';
 import { Review } from './review.js';
 import { openSpeaker } from './speaker.js';
 
+/** @type {{id: import("../lib/cite.js").Tab, label: string}[]} */
 const TABS = [
 	{ id: 'note', label: 'ノート' },
 	{ id: 'translation', label: '日本語訳' },
@@ -31,9 +32,11 @@ const TABS = [
 /**
  * 1つの講演。
  * @param {import("../api.js").State} state @param {number} id
- * @param {(ids: number[]) => void} onDeleted @returns {import("../main.js").View}
+ * @param {(ids: number[]) => void} onDeleted
+ * @param {(tab: import("../lib/cite.js").Tab, isReplacing?: boolean) => void} onTab タブを替えたときに呼ぶ
+ * @returns {import("../main.js").View}
  */
-export function talkView(state, id, onDeleted) {
+export function talkView(state, id, onDeleted, onTab) {
 	const audioURL = `/api/talks/${id}/audio`;
 	const title = element('h1');
 	const facts = element('p', { className: 'hint' });
@@ -48,7 +51,7 @@ export function talkView(state, id, onDeleted) {
 	/** 処理の名前ごとの棒。 @type {Map<string, ReturnType<typeof progressBar>>} */
 	const bars = new Map();
 	const questions = questionsView(id, jump);
-	/** 根拠の発言へ移る前に見ていた所。 @type {{tab: string, top: number} | null} */
+	/** 根拠の発言へ移る前に見ていた所。 @type {{tab: import("../lib/cite.js").Tab, top: number} | null} */
 	let origin = null;
 	/** 文を読み込んだ後に移る発言。 @type {import("../lib/cite.js").Citation | null} */
 	let waitingJump = null;
@@ -57,7 +60,10 @@ export function talkView(state, id, onDeleted) {
 		{ type: 'button', className: 'pill go-back', hidden: true },
 		'質問に戻る',
 	);
-	goBack.addEventListener('click', () => leaveEvidence());
+	goBack.addEventListener('click', () => {
+		leaveEvidence();
+		onTab('question');
+	});
 	const player = element('audio', { controls: true, preload: 'none', hidden: true });
 	const actions = element('div', { className: 'talk-actions' });
 	const transcript = element('div');
@@ -67,7 +73,7 @@ export function talkView(state, id, onDeleted) {
 	// 音声はMacの外に出さないので、Macのブラウザでだけ再生できる
 	const review = new Review(id, toast, {
 		play: state.isLocal ? play : undefined,
-		showOriginal: () => pick('original'),
+		showOriginal: () => go('original'),
 		replace,
 		changed: showDoubts,
 	});
@@ -79,7 +85,7 @@ export function talkView(state, id, onDeleted) {
 			return questionAbout(readText(range), at && time(at));
 		},
 		ask: (text) => {
-			pick('question');
+			go('question');
 			questions.ask(text).catch((error) => {
 				if (!isClosed) showError(error.message);
 			});
@@ -99,11 +105,19 @@ export function talkView(state, id, onDeleted) {
 	// 1つだけを出す
 	const tabs = TABS.map((tab) => {
 		const button = element('button', { type: 'button' }, tab.label);
-		button.addEventListener('click', () => pick(tab.id));
+		button.addEventListener('click', () => go(tab.id));
 		return button;
 	});
 	const node = element('div', { className: 'talk unread' });
-	/** @param {string} tab */
+	/** タブを替え、URLも合わせる。 @param {import("../lib/cite.js").Tab} tab */
+	function go(tab) {
+		// 返事を待つ間に別の画面へ移っていたら、URLを変えない
+		if (isClosed) return;
+		pick(tab);
+		onTab(tab);
+	}
+
+	/** @param {import("../lib/cite.js").Tab} tab */
 	function pick(tab) {
 		node.dataset.tab = tab;
 		if (tab === 'question') origin = null;
@@ -154,6 +168,8 @@ export function talkView(state, id, onDeleted) {
 		}
 		if (node.dataset.tab === 'question') origin = { tab: 'question', top: scroller().scrollTop };
 		pick('original');
+		// 番号のある発言は、発言のURLのままにする
+		if (citation.id === undefined) onTab('original');
 		view.cite(target.id);
 	}
 
@@ -174,7 +190,10 @@ export function talkView(state, id, onDeleted) {
 			if (tab === 'translation') tabs[index].hidden = !isForeign;
 			if (tab === 'original') tabs[index].textContent = isForeign ? label : '文字起こし';
 		});
-		if (!isForeign && node.dataset.tab === 'translation') pick('original');
+		if (detail && !isForeign && node.dataset.tab === 'translation') {
+			pick('original');
+			onTab('original', true);
+		}
 	}
 
 	/** @param {import("../api.js").Segment} segment */
@@ -336,13 +355,13 @@ export function talkView(state, id, onDeleted) {
 	const split = actionButton('講演を分ける', async () => {
 		isSplitting = !isSplitting;
 		split.textContent = isSplitting ? '分けるのをやめる' : '講演を分ける';
-		if (isSplitting) pick('original');
+		if (isSplitting) go('original');
 		showLines();
 	});
 	const identify = actionButton('話者を付ける', async () => {
 		await api.identifySpeakers(id);
 		// 様子と結果は、文の一覧に出る
-		if (node.dataset.tab !== 'translation') pick('original');
+		if (node.dataset.tab !== 'translation') go('original');
 		await load();
 	});
 	const findAgain = actionButton('怪しい所を探し直す', async () =>
@@ -353,7 +372,7 @@ export function talkView(state, id, onDeleted) {
 			async () => {
 				await api.findDoubts(id);
 				// 様子と結果は、原文の上の帯に出る
-				pick('original');
+				go('original');
 				await load();
 			},
 		),
@@ -521,12 +540,15 @@ export function talkView(state, id, onDeleted) {
 	async function load() {
 		const latest = await api.talk(id);
 		if (isClosed) return;
+		const isFirst = detail === null;
 		detail = latest;
 		waiting.remove();
 		node.classList.remove('unread');
 		showTalk();
 		showNote();
 		showLines();
+		// 質問のURLで開いたときは、中身が出てから一番下を見せる
+		if (isFirst && node.dataset.tab === 'question') questions.opened();
 		if (waitingJump) {
 			const citation = waitingJump;
 			waitingJump = null;
@@ -590,10 +612,17 @@ export function talkView(state, id, onDeleted) {
 	return {
 		node,
 		live: showProgress,
-		select: (segmentId) => {
-			// 戻るボタンで、発言のURLから講演のURLに戻ったとき
-			if (segmentId === undefined) leaveEvidence();
-			else jump({ time: '', id: segmentId });
+		select: ({ segmentId, tab = 'note' }) => {
+			waitingJump = null;
+			if (segmentId !== undefined) {
+				jump({ time: '', id: segmentId });
+			} else if (origin?.tab === tab) {
+				// 戻るボタンで、根拠の発言から質問に戻ったとき
+				leaveEvidence();
+			} else if (node.dataset.tab !== tab) {
+				pick(tab);
+				showTabs();
+			}
 		},
 		answer: (answer) => {
 			if (answer.talkId === id) questions.answer(answer);

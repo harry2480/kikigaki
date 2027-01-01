@@ -12,8 +12,8 @@ import { termsView } from './views/terms.js';
 
 /**
  * 1つの画面。変化を受け取る関数は、要る画面だけが持つ。`notices` は警告を置く場所で、無ければ一番上に出す。
- * `tools` は、広い画面の一番上の右に置く操作。`select` があれば、講演や発言を選び直しても画面を作り直さない。
- * @typedef {{node: Node, notices?: HTMLElement, tools?: Node, select?: (id?: number, segmentId?: number) => void,
+ * `tools` は、広い画面の一番上の右に置く操作。`select` があれば、講演、発言、タブを選び直しても画面を作り直さない。
+ * @typedef {{node: Node, notices?: HTMLElement, tools?: Node, select?: (path: import("./lib/cite.js").TalkPath) => void,
  *   live?: (live: import("./api.js").Live) => void,
  *   updates?: (updates: import("./api.js").Updates) => void,
  *   answer?: (answer: import("./api.js").Answer) => void, opened?: () => void,
@@ -47,8 +47,8 @@ function open() {
 	shown = name;
 	showError('');
 	const talk = talkPath(name);
-	if (talk && view?.select) view.select(talk.talkId, talk.segmentId);
-	else show(name, talk ? talksView(state, talk.talkId, talk.segmentId) : undefined);
+	if (talk && view?.select) view.select(talk);
+	else show(name, talk ? talksView(state, talk) : undefined);
 	document.body.dataset.view = name;
 	showStrip();
 	const section = talk ? 'talks' : name;
