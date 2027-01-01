@@ -60,17 +60,21 @@ struct GRDBTalkRepository: TalkRepository {
   func add(
     sessionID: Session.ID, name: String, language: SpeechLanguage,
     start: AudioPosition, end: AudioPosition, startedAt: Date,
-    segments: [(range: AudioRange, startedAt: Date)]
+    segments: [(range: AudioRange, startedAt: Date)], hasManyTalks: Bool
   ) async throws -> Talk {
-    try await writer.write { db in
+    let divisionStatus: DivisionStatus? = hasManyTalks ? .pending : nil
+    return try await writer.write { db in
       try db.execute(
         sql: """
           INSERT INTO talks (
             sessionId, name, language, startFrame, endFrame, startedAt, noteStatus, speakerStatus,
-            doubtStatus)
-          VALUES (?, ?, ?, ?, ?, ?, 'pending', 'pending', 'pending')
+            doubtStatus, divisionStatus)
+          VALUES (?, ?, ?, ?, ?, ?, 'pending', 'pending', 'pending', ?)
           """,
-        arguments: [sessionID, name, language.rawValue, start.frames, end.frames, startedAt])
+        arguments: [
+          sessionID, name, language.rawValue, start.frames, end.frames, startedAt,
+          divisionStatus?.rawValue,
+        ])
       let id = db.lastInsertedRowID
       for segment in segments {
         try db.execute(
@@ -85,7 +89,7 @@ struct GRDBTalkRepository: TalkRepository {
       return Talk(
         id: id, sessionID: sessionID, name: name, language: language, start: start, end: end,
         startedAt: startedAt, noteStatus: .pending, noteFile: nil,
-        speakerStatus: .pending, doubtStatus: .pending)
+        speakerStatus: .pending, doubtStatus: .pending, divisionStatus: divisionStatus)
     }
   }
 

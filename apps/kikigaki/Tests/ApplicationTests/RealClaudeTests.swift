@@ -38,7 +38,7 @@ func realClaude() async throws {
   }
   let talk = try await database.talks.add(
     sessionID: session.id, name: "Faster deploys", language: .english, start: .zero,
-    end: .init(seconds: 80), startedAt: start, segments: segments)
+    end: .init(seconds: 80), startedAt: start, segments: segments, hasManyTalks: false)
   try await database.sessions.end(session.id, at: start.addingTimeInterval(80))
   for segment in try await database.segments.all(talkID: talk.id) {
     _ = try await database.segments.claimNext()
@@ -128,7 +128,7 @@ func realClaudeFindsDoubts() async throws {
   }
   let talk = try await database.talks.add(
     sessionID: session.id, name: "佐藤さんに聞くコンテナの運用", language: .japanese, start: .zero,
-    end: .init(seconds: 80), startedAt: start, segments: segments)
+    end: .init(seconds: 80), startedAt: start, segments: segments, hasManyTalks: false)
   try await database.sessions.end(session.id, at: start.addingTimeInterval(80))
   let saved = try await database.segments.all(talkID: talk.id)
   for (segment, text) in zip(saved, texts) {
@@ -184,7 +184,8 @@ func realClaudeFindsDivision() async throws {
   }
   let talk = try await database.talks.add(
     sessionID: session.id, name: "", language: .japanese, start: .zero,
-    end: .init(seconds: Double(texts.count * 60)), startedAt: start, segments: segments)
+    end: .init(seconds: Double(texts.count * 60)), startedAt: start, segments: segments,
+    hasManyTalks: false)
   try await database.sessions.end(session.id, at: start.addingTimeInterval(660))
   let saved = try await database.segments.all(talkID: talk.id)
   for (segment, text) in zip(saved, texts) {

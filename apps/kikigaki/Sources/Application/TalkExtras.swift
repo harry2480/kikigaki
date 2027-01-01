@@ -151,12 +151,11 @@ extension KikigakiService {
       let talk = try await parts.talks.add(
         sessionID: session.id, name: info.name, language: info.language,
         start: .zero, end: file.length, startedAt: startedAt,
-        segments: ranges.map { ($0, startedAt.addingTimeInterval($0.start.seconds)) })
+        segments: ranges.map { ($0, startedAt.addingTimeInterval($0.start.seconds)) },
+        hasManyTalks: hasManyTalks)
       try await parts.sessions.end(session.id, at: file.modifiedAt)
       return talk
     }.value
-    // 印を付けられなくても、取り込みは終わっている。後から画面で探せる
-    if hasManyTalks { try? await division.request(talk.id) }
     announce(talk)
     parts.log.record("音声を取り込み: 講演\(talk.id)")
     return talk
@@ -182,7 +181,8 @@ extension KikigakiService {
       return try await parts.talks.add(
         sessionID: session.id, name: "\(talk.displayName) (再処理)", language: language,
         start: talk.start, end: end, startedAt: talk.startedAt,
-        segments: ranges.map { ($0, timeline.date(at: $0.start) ?? talk.startedAt) })
+        segments: ranges.map { ($0, timeline.date(at: $0.start) ?? talk.startedAt) },
+        hasManyTalks: false)
     }.value
     announce(created)
     parts.log.record("文字起こしし直し: 講演\(id)から講演\(created.id)")

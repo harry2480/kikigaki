@@ -30,7 +30,7 @@ struct DoubtRepositoryTests {
     let talk = try await database.talks.add(
       sessionID: session.id, name: "講演", language: .english, start: .zero,
       end: .init(seconds: Double(count * 10)), startedAt: date,
-      segments: planned)
+      segments: planned, hasManyTalks: false)
     try await database.sessions.end(session.id, at: date)
     #expect(try await database.doubts.claimNext(excluding: []) == nil)
     let segments = try await database.segments.all(talkID: talk.id)

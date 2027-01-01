@@ -34,11 +34,12 @@ public protocol TalkRepository: Sendable {
     start: AudioPosition, startedAt: Date
   ) async throws -> Talk
   /// 音声がそろっている講演を、区間ごと一度に加え、文字起こし、話者の判定、怪しい所の確認、
-  /// ノートを順番待ちにする。
+  /// ノートを順番待ちにする。`hasManyTalks` なら、講演の区切り探しも順番待ちにする。
+  /// 後から印を付けると、その前にノートを作り始めることがあるため、一度に保存する。
   func add(
     sessionID: Session.ID, name: String, language: SpeechLanguage,
     start: AudioPosition, end: AudioPosition, startedAt: Date,
-    segments: [(range: AudioRange, startedAt: Date)]
+    segments: [(range: AudioRange, startedAt: Date)], hasManyTalks: Bool
   ) async throws -> Talk
   /// 講演を終え、話者の判定、怪しい所の確認、ノート作成を順番待ちにする。
   func end(_ id: Talk.ID, at position: AudioPosition) async throws

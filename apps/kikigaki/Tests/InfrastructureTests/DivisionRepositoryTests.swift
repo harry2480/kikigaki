@@ -29,9 +29,12 @@ struct DivisionRepositoryTests {
     }
     let talk = try await database.talks.add(
       sessionID: session.id, name: "催し", language: .english, start: .zero,
-      end: .init(seconds: Double(count * 10)), startedAt: date, segments: planned)
+      end: .init(seconds: Double(count * 10)), startedAt: date, segments: planned,
+      hasManyTalks: true)
     try await database.sessions.end(session.id, at: date)
-    try await database.divisions.request(talkID: talk.id)
+    // 加えた時から印が付いていて、先にノートを作り始めない
+    #expect(talk.divisionStatus == .pending)
+    #expect(try await database.talks.find(talk.id) == talk)
     #expect(try await database.divisions.claimNext(excluding: []) == nil)
     for segment in try await database.segments.all(talkID: talk.id) {
       try await database.segments.complete(segment.id, text: "text \(segment.id)")
