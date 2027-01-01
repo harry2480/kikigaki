@@ -70,6 +70,7 @@ func realClaude() async throws {
   for text in [
     "デプロイは何分から何分に縮みましたか", "使ったデータベースの名前は何ですか",
     "1つ目の質問の答えで、短い方の時間は何分でしたか",
+    "「土台のイメージを毎回作り直すのをやめた」について教えてください",
   ] {
     _ = try await database.questions.create(talkID: talk.id, text: text, at: start)
   }
@@ -90,6 +91,8 @@ func realClaude() async throws {
   #expect(drafts.current.allSatisfy { !$0.text.contains("@@@") })
   // 前のやり取りを引き継ぐ
   #expect(answers[2].contains("6") && !answers[2].contains("触れられていません"))
+  // 訳の言い回しで聞いても、原文の発言を探せる
+  #expect(answers[3].contains("9") && answers[3].contains("#"))
   // 根拠の印から、時間を短くした話の文へ移れる
   let ids = try await database.segments.all(talkID: talk.id).map(\.id)
   let cited = answers[0].matches(of: /\[\d\d:\d\d #(\d+)\]/).compactMap { Int64($0.1) }

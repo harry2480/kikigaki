@@ -10,10 +10,15 @@ import { soundAt } from './lib/listen.js';
 export class SelectionBar {
 	/**
 	 * @param {(range: Range) => Picked | null} locate 選んだ所が文の中でなければnullを返す
-	 * @param {{play?: (position: number) => void, replace: (phrase: string) => void}} options
+	 * @param {{play?: (position: number) => void, replace: (phrase: string) => void,
+	 *   question: (range: Range) => string, ask: (question: string) => void}} options
+	 *   `question` は、選んだ所についての質問を返す。質問できない所なら空を返す
 	 */
-	constructor(locate, { play, replace }) {
+	constructor(locate, { play, replace, question, ask }) {
 		this.locate = locate;
+		this.canPlay = play !== undefined;
+		this.question = question;
+		this.asking = '';
 		/** @type {Picked | null} */
 		this.picked = null;
 		this.isPressing = false;
@@ -23,15 +28,21 @@ export class SelectionBar {
 			const { segment, offset, length } = this.picked;
 			play?.(soundAt(segment, offset, length));
 		});
-		this.listen.hidden = !play;
 		this.replace = button('置き換える', () => {
 			const { phrase } = this.picked ?? {};
 			getSelection()?.removeAllRanges();
 			if (phrase) replace(phrase);
 		});
+		this.ask = button('AIに質問', () => {
+			const text = this.asking;
+			getSelection()?.removeAllRanges();
+			this.node.hidden = true;
+			if (text) ask(text);
+		});
 		this.node = element(
 			'div',
 			{ className: 'selection-bar', role: 'group', 'aria-label': '選んだ所の操作', hidden: true },
+			this.ask,
 			this.listen,
 			this.replace,
 		);
@@ -80,7 +91,10 @@ export class SelectionBar {
 		this.picked = range && this.locate(range);
 		const phrase = this.picked?.phrase ?? '';
 		this.replace.hidden = phrase === '' || phrase.length > 200;
-		this.node.hidden = !this.picked || (this.listen.hidden && this.replace.hidden);
+		this.listen.hidden = !this.canPlay || !this.picked;
+		this.asking = range ? this.question(range) : '';
+		this.ask.hidden = this.asking === '';
+		this.node.hidden = [this.ask, this.listen, this.replace].every(({ hidden }) => hidden);
 		this.#place();
 	}
 
