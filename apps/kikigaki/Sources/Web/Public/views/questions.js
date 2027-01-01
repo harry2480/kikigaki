@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { actionButton, confirmSheet, copyText, element, run, showError } from '../dom.js';
+import { setIcon } from '../icons.js';
 import { isSend, isUnfinished, smartReplies, stoppable } from '../lib/chat.js';
 import { segmentHash, withoutCitationIds, withoutOpenCitation } from '../lib/cite.js';
 import { isAtBottom } from '../lib/lines.js';
@@ -130,26 +131,21 @@ export function questionsView(talkId, jump) {
 		const isFailed = status === 'failed';
 		const text = isStopped ? withoutOpenCitation(answer ?? '') : (answer ?? '');
 		const state = isFailed ? '答えを作れませんでした' : isStopped ? '途中で止めました' : '';
-		const copy = actionButton('コピー', async () => {
+		const copy = actionButton('', async () => {
 			await copyText(withoutCitationIds(text));
-			copy.textContent = 'コピーしました';
-			setTimeout(() => {
-				copy.textContent = 'コピー';
-			}, 3000);
+			setIcon(copy, 'done', 'コピーしました');
+			setTimeout(() => setIcon(copy, 'copy', 'コピー'), 3000);
 		});
+		setIcon(copy, 'copy', 'コピー');
+		const redo = actionButton('もう一度試す', async () => replace(await api.redoQuestion(id)));
+		// 失敗したときは、次にすることが分かるよう文字のままにする
+		if (!isFailed) setIcon(redo, 'redo', '答え直す');
 		return element(
 			'div',
 			{},
 			text === '' ? null : markdown(text, cite),
 			state === '' ? null : element('p', { className: isFailed ? 'status bad' : 'status' }, state),
-			element(
-				'div',
-				{ className: 'answer-actions' },
-				text === '' ? null : copy,
-				actionButton(isFailed ? 'もう一度試す' : '答え直す', async () => {
-					replace(await api.redoQuestion(id));
-				}),
-			),
+			element('div', { className: 'answer-actions' }, text === '' ? null : copy, redo),
 		);
 	}
 
@@ -157,7 +153,7 @@ export function questionsView(talkId, jump) {
 	function askedNode(question, canEdit) {
 		const bubble = element('p', { className: 'asked', 'aria-label': '質問' }, question.text);
 		if (!canEdit) return element('div', {}, bubble);
-		const edit = element('button', { type: 'button', className: 'text' }, '編集');
+		const edit = setIcon(element('button', { type: 'button' }), 'edit', '編集');
 		const node = element('div', {}, bubble, element('div', { className: 'asked-actions' }, edit));
 		edit.addEventListener('click', () => {
 			const form = editForm(question, () => {
