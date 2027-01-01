@@ -1460,12 +1460,46 @@ body.dropping::after {
 .answer-actions {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0 16px;
+	gap: 0;
 }
 
 .asked-actions {
+	gap: 0 16px;
 	justify-content: flex-end;
 	margin-top: -12px;
+}
+
+.line-icon {
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	color: var(--color-muted);
+	border-radius: 50%;
+}
+
+.line-icon:hover {
+	color: var(--color-text);
+}
+
+.line-icon svg {
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentcolor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* 押せる広さを保ったまま、絵の端を文章の端にそろえる */
+.answer-actions > .line-icon:first-child {
+	margin-inline-start: -12px;
+}
+
+.asked-actions > .line-icon {
+	margin-inline-end: -12px;
 }
 
 /* 答えの文章より目立たせない */
