@@ -19,6 +19,19 @@ export function sections(source) {
 	return result;
 }
 
+/** 質問の画面に例として出す項目。ノートには出さない。 */
+export const FAQ = 'よくある質問';
+
+/** まだ質問していない講演で、初めに出す質問の例。3つまで。 @param {string} source */
+export function starterQuestions(source) {
+	const section = sections(source).find(({ title }) => title === FAQ);
+	if (!section || isNone(section.blocks)) return [];
+	return items(section.blocks)
+		.map((item) => item.trim())
+		.filter((item) => item !== '' && item.length <= 60)
+		.slice(0, 3);
+}
+
 /** 箇条書きの項目と段落を、1つずつの文にする。 @param {Block[]} blocks */
 export function items(blocks) {
 	return blocks.flatMap((block) => (block.type === 'list' ? block.items : [block.text]));

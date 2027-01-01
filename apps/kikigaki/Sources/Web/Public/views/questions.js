@@ -86,6 +86,9 @@ export function questionsView(talkId, jump) {
 	/** 作っている途中の答え。 @type {import("../api.js").Answer | null} */
 	let draft = null;
 	let isClosed = false;
+	/** まだ質問が無いときに出す例。 @type {string[]} */
+	let starters = [];
+	let isLoaded = false;
 	/** 一番下を読んでいる間は、答えが伸びても下を見せ続ける。 */
 	let isFollowing = true;
 
@@ -270,7 +273,9 @@ export function questionsView(talkId, jump) {
 	}
 
 	function showReplies() {
-		const texts = smartReplies(questions);
+		// 読み込む前は、質問があるかまだ分からない
+		const first = isLoaded ? starters : [];
+		const texts = questions.length === 0 ? first : smartReplies(questions);
 		const shown = JSON.stringify(texts);
 		if (shown === shownReplies) return;
 		shownReplies = shown;
@@ -285,6 +290,7 @@ export function questionsView(talkId, jump) {
 		const latest = await api.questions(talkId);
 		if (isClosed) return;
 		questions = latest;
+		isLoaded = true;
 		show();
 		view.hasFailed = questions.some((question) => question.status === 'failed');
 	}
@@ -364,6 +370,11 @@ export function questionsView(talkId, jump) {
 		hasFailed: false,
 		node: element('section', { className: 'questions', 'aria-label': '質問' }, list, replies, form),
 		reload,
+		/** まだ質問が無いときに出す例。 @param {string[]} texts */
+		setStarters: (texts) => {
+			starters = texts;
+			showReplies();
+		},
 		/** 欄に入れずに、そのまま送る。 */
 		ask: add,
 		/** このタブを開いた。 */

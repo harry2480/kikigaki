@@ -20,6 +20,19 @@
 		text-decoration: none;
 	}
 
+	/* 絵だけのボタンには、文字のボタンの枠と左右の余白を付けない。付けると絵がずれる */
+	button.text.line-icon {
+		min-height: 44px;
+		padding: 0;
+		color: var(--color-muted);
+		background: none;
+		border: 0;
+	}
+
+	button.text.line-icon.bad {
+		color: var(--color-recording);
+	}
+
 	button.text.muted {
 		color: var(--color-text);
 	}
@@ -81,9 +94,32 @@
 	}
 
 	.brand {
-		display: block;
-		font-size: 16px;
+		display: flex;
+		gap: 9px;
+		align-items: center;
+		font-size: 18px;
 		font-weight: 700;
+		letter-spacing: -0.01em;
+	}
+
+	/* 色は地と文字の色にそろえ、暗い画面でも読めるようにする */
+	.brand svg {
+		width: 26px;
+		height: 26px;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.brand .bubble {
+		fill: var(--color-text);
+		stroke: var(--color-text);
+		stroke-width: 1.6;
+	}
+
+	.brand .wave {
+		fill: none;
+		stroke: var(--color-background);
+		stroke-width: 1.7;
 	}
 
 	nav {
@@ -341,14 +377,6 @@
 		font-size: 17px;
 	}
 
-	.rec-lines[data-size="large"] {
-		font-size: 19px;
-	}
-
-	.rec-lines[data-size="huge"] {
-		font-size: 22px;
-	}
-
 	.rec-float {
 		flex: none;
 	}
@@ -519,17 +547,15 @@
 	}
 
 	.lines .original,
-	.lines .inline-edit,
+	.lines .editor,
 	.lines .photo > div {
 		grid-area: 1 / 2;
 	}
 
 	textarea.inline-edit {
-		margin: 0 -7px;
 		line-height: 1.8;
 	}
 
-	.lines .keys,
 	.lines .unsaved,
 	.lines .review {
 		grid-column: 2;
@@ -569,7 +595,7 @@
 	}
 
 	.lines .has-speaker .original,
-	.lines .has-speaker .inline-edit {
+	.lines .has-speaker .editor {
 		grid-area: 2 / 2;
 	}
 
@@ -610,6 +636,17 @@
 		margin-inline: 20px;
 	}
 
+	/* 左の列は狭いので、1つずつ同じ幅で積む */
+	.list-tools {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	.list-tools button.text {
+		flex: none;
+		border-color: var(--color-muted);
+	}
+
 	.day > h2 {
 		padding: 14px 20px 6px;
 	}
@@ -648,11 +685,6 @@
 		display: none;
 	}
 
-	.digests-head {
-		flex-wrap: wrap;
-		margin-bottom: 8px;
-	}
-
 	.talk > .page-head,
 	.talk-head a {
 		display: none;
@@ -669,6 +701,28 @@
 
 	.talk-actions {
 		gap: 8px;
+	}
+
+	.talk-actions .action {
+		flex: 0 0 auto;
+	}
+
+	.talk-menu {
+		inset: 0;
+		width: 360px;
+		height: fit-content;
+		margin: auto;
+		border: 1px solid var(--color-line);
+		border-radius: 20px;
+	}
+
+	/* 一覧の中は、ほかのボタンと違って丸で囲まない */
+	.talk .talk-menu button {
+		min-height: 40px;
+		padding: 0;
+		border: 0;
+		border-bottom: 1px solid var(--color-line);
+		border-radius: 0;
 	}
 
 	.tabs {
@@ -755,7 +809,7 @@
 		margin: 0;
 	}
 
-	.term-actions button.text,
+	.term-actions button.text:not(.line-icon),
 	.undo button.text {
 		min-height: 34px;
 		padding: 0 14px;

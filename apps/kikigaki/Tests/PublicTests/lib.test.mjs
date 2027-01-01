@@ -38,7 +38,6 @@ import {
 	replacePhrase,
 	singleLine,
 } from '../../Sources/Web/Public/lib/doubts.js';
-import { takenAt } from '../../Sources/Web/Public/lib/exif.js';
 import {
 	audioFileName,
 	clock,
@@ -54,7 +53,14 @@ import { isJapanese, isMostlyForeign } from '../../Sources/Web/Public/lib/japane
 import { draftLabel, isAtBottom, isDraftShown, Lines } from '../../Sources/Web/Public/lib/lines.js';
 import { soundAt } from '../../Sources/Web/Public/lib/listen.js';
 import { bolds, parse } from '../../Sources/Web/Public/lib/markdown.js';
-import { isNone, items, leftDoubts, sections } from '../../Sources/Web/Public/lib/note.js';
+import { continued, decorate } from '../../Sources/Web/Public/lib/marks.js';
+import {
+	isNone,
+	items,
+	leftDoubts,
+	sections,
+	starterQuestions,
+} from '../../Sources/Web/Public/lib/note.js';
 import {
 	preparationProgress,
 	running,
@@ -227,54 +233,42 @@ test('かなを含む文だけを日本語とみなす', () => {
 	assert.equal(isJapanese('Hello'), false);
 });
 
-/** 撮影時刻と時差だけを持つ、小さなJPEG。 */
-function jpeg(date, zone, isLittle) {
-	const tiff = new DataView(new ArrayBuffer(100));
-	const text = (offset, value) => {
-		for (const [index, letter] of [...value].entries()) {
-			tiff.setUint8(offset + index, letter.charCodeAt(0));
-		}
+test('選んだ所に記号を付け、もう一度押すと外す', () => {
+	const apply = (value, start, end, mark) => {
+		const change = decorate(value, start, end, mark);
+		const text = value.slice(0, change.from) + change.text + value.slice(change.to);
+		return [text, text.slice(change.start, change.end)];
 	};
-	const entry = (offset, tag, count, value) => {
-		tiff.setUint16(offset, tag, isLittle);
-		tiff.setUint16(offset + 2, 2, isLittle);
-		tiff.setUint32(offset + 4, count, isLittle);
-		tiff.setUint32(offset + 8, value, isLittle);
-	};
-	text(0, isLittle ? 'II' : 'MM');
-	tiff.setUint16(2, 42, isLittle);
-	tiff.setUint32(4, 8, isLittle);
-	tiff.setUint16(8, 1, isLittle);
-	entry(10, 0x8769, 1, 26);
-	tiff.setUint16(26, zone ? 2 : 1, isLittle);
-	entry(28, 0x9003, 20, 60);
-	if (zone) entry(40, 0x9011, 7, 80);
-	text(60, date);
-	text(80, zone);
-	const head = [0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xe1, 0, 108];
-	return new Uint8Array([
-		...head,
-		...[...'Exif\0\0'].map((letter) => letter.charCodeAt(0)),
-		...new Uint8Array(tiff.buffer),
-		...[0xff, 0xda],
-	]).buffer;
-}
+	assert.deepEqual(apply('前の語 後', 0, 4, 'bold'), ['**前の語** 後', '前の語']);
+	assert.deepEqual(apply('**前の語** 後', 2, 5, 'bold'), ['前の語 後', '前の語']);
+	assert.deepEqual(apply('**語**', 2, 3, 'italic'), ['***語***', '語']);
+	assert.deepEqual(apply('***語***', 3, 4, 'italic'), ['**語**', '語']);
+	assert.deepEqual(apply('語', 1, 1, 'code'), ['語``', '']);
+	assert.deepEqual(apply('公式を見る', 0, 2, 'link'), ['[公式](https://)を見る', 'https://']);
+	assert.deepEqual(apply('一\n二\n三', 0, 3, 'numbers'), ['1. 一\n2. 二\n三', '1. 一\n2. 二']);
+	assert.deepEqual(apply('- 一\n- 二', 0, 7, 'bullets'), ['一\n二', '一\n二']);
+	assert.deepEqual(apply('- 一', 3, 3, 'heading'), ['## 一', '']);
+	assert.deepEqual(apply('\n一', 0, 0, 'quote'), ['> \n一', '']);
+});
 
-test('写真の撮影時刻を読み、読めなければnullにする', () => {
-	for (const isLittle of [true, false]) {
-		assert.deepEqual(
-			takenAt(jpeg('2027:01:15 10:20:30', '+09:00', isLittle)),
-			new Date('2027-01-15T10:20:30+09:00'),
-		);
-	}
-	assert.deepEqual(
-		takenAt(jpeg('2027:01:15 10:20:30', '', true)),
-		new Date(2027, 0, 15, 10, 20, 30),
-	);
-	assert.equal(takenAt(jpeg('0000:00:00 00:00:00', '', true)), null);
-	assert.equal(takenAt(jpeg('2027:01:15 10:20:30', '', true).slice(0, 40)), null);
-	assert.equal(takenAt(new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer), null);
-	assert.equal(takenAt(new ArrayBuffer(0)), null);
+test('箇条書きの中で改行すると、次の行に記号を続ける', () => {
+	const after = (value) => {
+		const change = continued(value, value.length);
+		return change && value.slice(0, change.from) + change.text + value.slice(change.to);
+	};
+	assert.equal(after('- 一\n'), '- 一\n- ');
+	assert.equal(after('前\n  9. 一\n'), '前\n  9. 一\n  10. ');
+	assert.equal(after('- 一\n- \n'), '- 一\n');
+	assert.equal(after('ただの文\n'), null);
+	assert.equal(after('\n'), null);
+});
+
+test('質問の例は、ノートの「よくある質問」から3つまで出す', () => {
+	const note = (list) => `# 題\n\n## 要約\n\n話\n\n## よくある質問\n\n${list}\n\n## 原文\n\n文\n`;
+	assert.deepEqual(starterQuestions(note('- 一\n- 二\n- 三\n- 四')), ['一', '二', '三']);
+	assert.deepEqual(starterQuestions(note(`- ${'長'.repeat(61)}\n- 二`)), ['二']);
+	assert.deepEqual(starterQuestions(note('なし')), []);
+	assert.deepEqual(starterQuestions('# 題\n\n## 要約\n\n話\n'), []);
 });
 
 test('話者は、変わる所にだけ出す', () => {

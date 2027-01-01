@@ -20,13 +20,6 @@ import { LinesView } from '../lines-view.js';
 import { loading } from '../progress-view.js';
 import { Toast } from '../toast.js';
 
-const SIZES = [
-	{ id: 'medium', label: '中' },
-	{ id: 'large', label: '大' },
-	{ id: 'huge', label: '特大' },
-];
-const SIZE_KEY = 'kikigaki.textSize';
-
 /** 録音中の画面。 @param {import("../api.js").State} state @returns {import("../main.js").View} */
 export function recordingView(state) {
 	const status = element('span');
@@ -112,27 +105,6 @@ export function recordingView(state) {
 			}, 3000);
 		}
 	}
-
-	// 文字の大きさ。表示の好みなので、この端末にだけ残す
-	let size = Math.max(
-		0,
-		SIZES.findIndex((item) => item.id === readSize()),
-	);
-	const sizeButtons = ['文字 ', '文字の大きさ：'].map((prefix) => {
-		const button = element('button', { type: 'button', className: 'text' });
-		button.addEventListener('click', () => {
-			size = (size + 1) % SIZES.length;
-			saveSize(SIZES[size].id);
-			showSize();
-			follow();
-		});
-		return { button, prefix };
-	});
-	function showSize() {
-		lines.dataset.size = SIZES[size].id;
-		for (const { button, prefix } of sizeButtons) button.textContent = prefix + SIZES[size].label;
-	}
-	showSize();
 
 	const pause = actionButton('一時停止', async () => live(await api.pause()), 'round outline');
 	const resume = actionButton('再開', async () => live(await api.resume()), 'round solid resume');
@@ -264,12 +236,7 @@ export function recordingView(state) {
 				'div',
 				{ className: 'rec-status' },
 				element('p', { className: 'dot' }, status),
-				element(
-					'div',
-					{ className: 'rec-tools' },
-					sizeButtons[0].button,
-					element('a', { href: '#/talks' }, '講演の一覧'),
-				),
+				element('div', { className: 'rec-tools' }, element('a', { href: '#/talks' }, '講演の一覧')),
 			),
 			element('div', { className: 'rec-clock' }, timer, bars.node),
 			element('div', { className: 'rec-title' }, title),
@@ -291,7 +258,6 @@ export function recordingView(state) {
 	return {
 		node,
 		notices,
-		tools: sizeButtons[1].button,
 		live,
 		opened: follow,
 		updates: (updates) => {
@@ -307,21 +273,4 @@ export function recordingView(state) {
 			resizing.disconnect();
 		},
 	};
-}
-
-function readSize() {
-	try {
-		return localStorage.getItem(SIZE_KEY);
-	} catch {
-		return null;
-	}
-}
-
-/** @param {string} id */
-function saveSize(id) {
-	try {
-		localStorage.setItem(SIZE_KEY, id);
-	} catch {
-		// 残せなくても、この画面では変えられる
-	}
 }

@@ -203,9 +203,6 @@ export const api = {
 	redoQuestion: (questionId) => call('POST', `/api/questions/${questionId}/redo`),
 	/** 最後の質問を書き直す。 @param {number} questionId @param {string} text @returns {Promise<Question>} */
 	rewriteQuestion: (questionId, text) => call('PATCH', `/api/questions/${questionId}`, { text }),
-	/** @param {number} id @param {File} file @param {Date} takenAt @returns {Promise<Photo>} */
-	addPhoto: (id, file, takenAt) =>
-		call('POST', `/api/talks/${id}/photos?takenAt=${takenAt.getTime()}`, file),
 	/** @param {number} id */
 	deletePhoto: (id) => call('DELETE', `/api/photos/${id}`),
 	/** @returns {Promise<Digest[]>} */

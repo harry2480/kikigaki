@@ -1,10 +1,14 @@
 import { ApiError, api } from './api.js';
 import { element } from './dom.js';
+import { setIcon, withText } from './icons.js';
 import { isSend } from './lib/chat.js';
 import { normalize } from './lib/doubts.js';
 import { time } from './lib/format.js';
 import { isJapanese } from './lib/japanese.js';
 import { soundAt } from './lib/listen.js';
+import { continued, decorate } from './lib/marks.js';
+import { markIcon } from './mark-icons.js';
+import { richNodes } from './rich-view.js';
 
 /** @typedef {import("./api.js").Segment} Segment */
 
@@ -16,6 +20,19 @@ import { soundAt } from './lib/listen.js';
 const drafts = new Map();
 
 const touch = matchMedia('(pointer: coarse)');
+
+/** 装飾のボタン。 @type {[import("./lib/marks.js").Mark, string][]} */
+const MARKS = [
+	['bold', '太字'],
+	['italic', '斜体'],
+	['strike', '打ち消し'],
+	['heading', '見出し'],
+	['bullets', '箇条書き'],
+	['numbers', '番号'],
+	['quote', '引用'],
+	['code', 'コード'],
+	['link', 'リンク'],
+];
 
 /** 直した後の区間。訳はサーバーから届くまで空にする。 @param {Segment} segment @param {string} text @returns {Segment} */
 export function edited(segment, text) {
@@ -38,7 +55,7 @@ export class LineEditor {
 	constructor(view, toast) {
 		this.view = view;
 		this.toast = toast;
-		/** @type {{id: number, input: HTMLTextAreaElement, base: string, isSent: boolean} | null} */
+		/** @type {{id: number, input: HTMLTextAreaElement, preview: HTMLElement, base: string, isSent: boolean} | null} */
 		this.current = null;
 	}
 
@@ -56,13 +73,30 @@ export class LineEditor {
 			value: draft?.text ?? segment.text,
 			'aria-label': `${time(segment.at)}の文`,
 		});
-		this.current = { id, input, base: draft?.base ?? segment.text, isSent: false };
-		input.addEventListener('input', fit);
+		const preview = element('div', { className: 'preview rich' });
+		this.current = { id, input, preview, base: draft?.base ?? segment.text, isSent: false };
+		// 記号を使ったときだけ、仕上がりを下に出す
+		const show = () => {
+			const nodes = richNodes(input.value);
+			preview.replaceChildren(...nodes);
+			preview.hidden = nodes.length === 0;
+		};
+		show();
+		input.addEventListener('input', (event) => {
+			if (/** @type {InputEvent} */ (event).inputType === 'insertLineBreak') {
+				const change = continued(input.value, input.selectionStart);
+				if (change) replaceRange(input, change);
+			}
+			fit();
+			show();
+		});
 		input.addEventListener('keydown', (event) => this.#key(event));
 		input.addEventListener('blur', () => this.#blur(input));
 		this.view.refresh(id);
 		fit();
 		input.focus();
+		// 画面のキーボードに隠れないようにする
+		if (touch.matches) input.scrollIntoView({ block: 'center' });
 		const at = draft ? input.value.length : (caret ?? input.value.length);
 		input.setSelectionRange(at, at);
 
@@ -75,36 +109,61 @@ export class LineEditor {
 	/** 直している間の中身。直していなければnull。 @param {Segment} segment */
 	body(segment) {
 		if (this.current?.id !== segment.id) return null;
-		const { input } = this.current;
+		const { input, preview } = this.current;
+		const marks = element(
+			'div',
+			{ className: 'marks', role: 'toolbar', 'aria-label': '装飾' },
+			...MARKS.map(([mark, label]) => {
+				const button = plainButton('', () => applyMark(input, mark));
+				button.append(markIcon(mark));
+				button.setAttribute('aria-label', label);
+				button.title = label;
+				return button;
+			}),
+		);
+		const save = plainButton('保存', () => this.#finish(true));
+		save.classList.add('save');
 		const cancel = plainButton('やめる', () => this.#finish(false));
-		cancel.classList.add('narrow');
-		const deletion = plainButton('この文を削除', () => this.#delete());
+		const deletion = setIcon(
+			plainButton('', () => this.#delete()),
+			'trash',
+			'この文を削除',
+		);
 		deletion.classList.add('bad');
 		const { listen, replace } = this.view.options;
-		return [
+		const editor = element(
+			'div',
+			{ className: 'editor' },
+			marks,
 			input,
+			element('p', { className: 'keys' }, save, cancel),
+			preview,
 			element(
 				'p',
-				{ className: 'keys' },
-				element(
-					'span',
-					{ className: 'wide-only' },
-					'Markdownで書けます ・ Enterで保存 ・ Shift+Enterで改行 ・ Escでやめる ・ 文の端で↑↓を押すと前後の文へ',
-				),
-				element('span', { className: 'narrow' }, 'Markdownで書けます。ほかの所を押すと保存します'),
-				cancel,
+				{ className: 'keys more' },
 				// カーソルのある所か、選んだ所から
 				listen
-					? plainButton('音を聞く', () =>
-							listen(soundAt(segment, input.selectionStart, input.value.length)),
+					? setIcon(
+							plainButton('', () =>
+								listen(soundAt(segment, input.selectionStart, input.value.length)),
+							),
+							'listen',
+							'音を聞く',
 						)
 					: null,
 				replace
-					? plainButton('語句を置き換える', () => {
-							const phrase = input.value.slice(input.selectionStart, input.selectionEnd);
-							this.#finish(true);
-							replace(phrase.trim());
-						})
+					? withText(
+							setIcon(
+								plainButton('', () => {
+									const phrase = input.value.slice(input.selectionStart, input.selectionEnd);
+									this.#finish(true);
+									replace(phrase.trim());
+								}),
+								'swap',
+								'語句を置き換える',
+							),
+							'置き換え',
+						)
 					: null,
 				segment.original === undefined
 					? null
@@ -114,7 +173,17 @@ export class LineEditor {
 						}),
 				deletion,
 			),
-		];
+			element(
+				'p',
+				{ className: 'hint wide-only' },
+				'Enterで保存 ・ Shift+Enterで改行 ・ Escでやめる ・ ⌘Bで太字 ・ ⌘Iで斜体 ・ 文の端で↑↓を押すと前後の文へ',
+			),
+		);
+		// ボタンの間や仕上がりを押しても、欄からカーソルを外さない
+		editor.addEventListener('mousedown', (event) => {
+			if (event.target !== input) event.preventDefault();
+		});
+		return [editor];
 	}
 
 	/** 保存できていない書きかけの知らせ。無ければnull。 @param {Segment} segment */
@@ -155,6 +224,13 @@ export class LineEditor {
 		// 変換を決めるEnterでは保存しない。Safariでは isComposing が先にfalseになる
 		if (!current || event.isComposing || event.keyCode === 229) return;
 		const { id, input } = current;
+		const isCommand = (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey;
+		const key = event.key.toLowerCase();
+		if (isCommand && (key === 'b' || key === 'i')) {
+			event.preventDefault();
+			applyMark(input, key === 'b' ? 'bold' : 'italic');
+			return;
+		}
 		const isSaving = isSend(event, touch.matches);
 		if (isSaving || event.key === 'Escape') {
 			event.preventDefault();
@@ -264,6 +340,25 @@ export class LineEditor {
 			view.put({ ...before, translation: undefined, translationStatus: after.translationStatus });
 		});
 	}
+}
+
+/** @param {HTMLTextAreaElement} input @param {import("./lib/marks.js").Mark} mark */
+function applyMark(input, mark) {
+	input.focus();
+	replaceRange(input, decorate(input.value, input.selectionStart, input.selectionEnd, mark));
+}
+
+/** 欄の一部を替える。 @param {HTMLTextAreaElement} input @param {import("./lib/marks.js").Change} change */
+function replaceRange(input, { from, to, text, start, end }) {
+	const next = input.value.slice(0, from) + text + input.value.slice(to);
+	input.setSelectionRange(from, to);
+	// 打ったのと同じ扱いにして、⌘Zで戻せるようにする。使えないブラウザでは、直接入れ替える
+	const isTyped = document.execCommand(text === '' ? 'delete' : 'insertText', false, text);
+	if (!isTyped || input.value !== next) {
+		input.value = next;
+		input.dispatchEvent(new Event('input'));
+	}
+	input.setSelectionRange(start, end);
 }
 
 /** 押しても入力欄からカーソルが外れないボタン。 @param {string} label @param {() => void} action */

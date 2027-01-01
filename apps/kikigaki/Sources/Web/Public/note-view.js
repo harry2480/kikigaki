@@ -1,5 +1,5 @@
 import { element } from './dom.js';
-import { isNone, items, sections } from './lib/note.js';
+import { FAQ, isNone, items, sections } from './lib/note.js';
 import { blocks } from './markdown-view.js';
 
 export const DOUBTS = '聞き取りが怪しい所';
@@ -10,7 +10,9 @@ export const DOUBTS = '聞き取りが怪しい所';
  */
 export function noteView(source, doubts) {
 	// 短い項目を先に、畳んだ長い本文を最後に出す
-	const all = sections(source).sort((a, b) => Number(isLong(a.title)) - Number(isLong(b.title)));
+	const all = sections(source)
+		.filter(({ title }) => title !== FAQ)
+		.sort((a, b) => Number(isLong(a.title)) - Number(isLong(b.title)));
 	return element(
 		'div',
 		{ className: 'note' },

@@ -150,7 +150,7 @@ public actor NoteWorker {
         input: Prompts.noteSummaryInput(whole, terms: terms), sections: Prompts.summarySections)
       summary = .init(
         overview: result[0], points: result[1], digest: result[2], keywords: result[3],
-        names: result[4])
+        names: result[4], questions: result[5])
     }
 
     // 作っている間に名前が変わっていれば、新しい名前を使う
