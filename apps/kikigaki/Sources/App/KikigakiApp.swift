@@ -15,10 +15,13 @@
         Button("Kikigakiを終了") { NSApplication.shared.terminate(nil) }
           .keyboardShortcut("q")
       } label: {
-        Label(
-          "Kikigaki \(delegate.model.problem ?? delegate.model.recording.label)",
-          systemImage: delegate.model.problem == nil
-            ? delegate.model.recording.symbolName : "exclamationmark.triangle")
+        Label {
+          Text("Kikigaki \(delegate.model.problem ?? delegate.model.recording.label)")
+        } icon: {
+          Image(
+            nsImage: MenuBarIcon.image(
+              delegate.model.problem == nil ? delegate.model.recording.badge : .warning))
+        }
       }
     }
   }
@@ -55,11 +58,11 @@
   }
 
   extension RecordingState {
-    fileprivate var symbolName: String {
+    fileprivate var badge: MenuBarIcon.Badge? {
       switch self {
-      case .stopped: "mic.slash"
-      case .recording: "record.circle.fill"
-      case .paused: "pause.circle"
+      case .stopped: nil
+      case .recording: .recording
+      case .paused: .paused
       }
     }
   }
