@@ -47,8 +47,9 @@ enum Prompts {
     let before = previous.map {
       "<original>\(escape($0.original))</original>\n<translation>\(escape($0.translation))</translation>"
     }
+    let texts = sources.map(\.text) + previous.flatMap { [$0.original, $0.translation] }
     return """
-      \(termList(terms))
+      \(termList(TermRules.relevant(terms, in: texts)))
       <previous>
       \(before.joined(separator: "\n"))
       </previous>
@@ -141,8 +142,9 @@ enum Prompts {
       let text = escape(segment.currentText ?? "(文字にできなかった区間)")
       return "[\(time)] \(speaker(of: segment, speakers))\(text)"
     }
+    let relevant = TermRules.relevant(terms, in: segments.compactMap(\.currentText))
     return """
-      \(termList(terms))
+      \(termList(relevant))
       <transcript>
       \(lines.joined(separator: "\n"))
       </transcript>
@@ -151,7 +153,7 @@ enum Prompts {
 
   static func noteSummaryInput(_ texts: [String], terms: [Term]) -> String {
     """
-    \(termList(terms))
+    \(termList(TermRules.relevant(terms, in: texts)))
     <lecture>
     \(texts.map(escape).joined(separator: "\n\n"))
     </lecture>
@@ -176,7 +178,8 @@ enum Prompts {
     - <title> は利用者が付けた講演名で、書き方は正しい。講演名にある名前と同じ語句は挙げない。\
     同じ人や会社を指すのに書き方が違う名前は、講演名の書き方を候補にして挙げる
     - どの書き方が正しいか分からない名前は、文の中で最も多い書き方を正しいとみなす
-    - <terms> は正しい書き方の一覧。それと違う書き方の語句は、指定された書き方を候補にして挙げる
+    - <terms> は正しい書き方の一覧。「→」のある行は、左が聞こえ方、右が正しい書き方。\
+    それと違う書き方の語句は、正しい書き方を候補にして挙げる
     - <found> は、この講演の前の部分で見つけた誤りと候補。同じ誤りがあれば、同じ候補で必ず挙げる。\
     候補になっている書き方は正しいとみなし、挙げない
     """
@@ -199,9 +202,12 @@ enum Prompts {
     let lines = segments.map {
       #"<segment id="\#($0.id)">\#(escape($0.currentText ?? ""))</segment>"#
     }
+    let relevant = TermRules.relevant(terms, in: segments.compactMap(\.currentText))
+    // 登録した聞こえ方と違う誤りも見つけられるように、正しい書き方はすべて渡す
+    let others = TermRules.spellings(terms.filter { !relevant.contains($0) })
     return """
       <title>\(escape(title))</title>
-      \(termList(terms))
+      \(termList(relevant, others: others))
       <found>
       \(known.joined(separator: "\n"))
       </found>
@@ -282,7 +288,8 @@ enum Prompts {
     let bodies = notes.map { note in
       "<note>\n<name>\(escape(note.name))</name>\n\(escape(note.text))\n</note>"
     }
-    return "\(termList(terms))\n\(bodies.joined(separator: "\n"))"
+    let relevant = TermRules.relevant(terms, in: notes.map(\.text))
+    return "\(termList(relevant))\n\(bodies.joined(separator: "\n"))"
   }
 
   // MARK: 質問
@@ -337,8 +344,9 @@ enum Prompts {
       let text = escape(segment.currentText ?? "")
       return "[\(time) #\(segment.id)] \(speaker(of: segment, speakers))\(text)"
     }
+    let relevant = TermRules.relevant(terms, in: segments.compactMap(\.currentText))
     return """
-      \(termList(terms))
+      \(termList(relevant))
       <transcript>
       \(lines.joined(separator: "\n"))
       </transcript>
@@ -358,12 +366,13 @@ enum Prompts {
     segment.speaker.flatMap { names[$0] }.map { "\(escape($0)): " } ?? ""
   }
 
-  private static func termList(_ terms: [Term]) -> String {
+  private static func termList(_ terms: [Term], others: [String] = []) -> String {
     let lines = terms.map { term in
       let note = term.content.note.isEmpty ? "" : "(\(term.content.note))"
       return escape("- \(term.content.heard) → \(term.content.written)\(note)")
     }
-    return "<terms>\n\(lines.joined(separator: "\n"))\n</terms>"
+    let spellings = others.map { escape("- \($0)") }
+    return "<terms>\n\((lines + spellings).joined(separator: "\n"))\n</terms>"
   }
 
   /// 文章の中の記号で、入力の区切りを閉じられないようにする。

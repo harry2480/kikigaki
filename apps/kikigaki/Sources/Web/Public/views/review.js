@@ -200,10 +200,8 @@ export class Review {
 	/** @param {number} segmentId @param {import("../api.js").Doubt} doubt */
 	#makePanel(segmentId, doubt) {
 		const all = element('input', { type: 'checkbox', checked: true });
-		const term = element('input', {
-			type: 'checkbox',
-			checked: /[A-Za-z]/.test(doubt.candidates[0] ?? ''),
-		});
+		// 1つの講演にしか出ない語で用語が増えないように、足すかは本人が選ぶ
+		const term = element('input', { type: 'checkbox' });
 		const targets = () =>
 			this.#places().filter((place) =>
 				all.checked ? place.doubt.phrase === doubt.phrase : place.doubt.id === doubt.id,

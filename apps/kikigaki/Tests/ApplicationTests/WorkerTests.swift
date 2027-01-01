@@ -97,12 +97,12 @@ private final class ProgressProbe: LanguageModel {
 
 @Suite("ノート作成")
 struct NoteWorkerTests {
-  @Test("15分ぶんずつと全体の1回で作り、用語を添え、原文を変えない")
+  @Test("15分ぶんずつと全体の1回で作り、出てくる用語だけを添え、原文を変えない")
   func makesNote() async throws {
     let fixture = try WorkerFixture()
     let content = try #require(Term.Content(heard: "クロード", written: "Claude", note: ""))
     _ = try await fixture.database.terms.create(content)
-    let talk = try await fixture.makeTalk(["one", "two", "three"], spacing: 600)
+    let talk = try await fixture.makeTalk(["one", "two", "クロード コード"], spacing: 600)
     let before = try await fixture.database.segments.all(talkID: talk.id)
     await fixture.noteWorker().processAll()
 
@@ -116,7 +116,7 @@ struct NoteWorkerTests {
     let requests = fixture.model.requests.current
     #expect(requests.count == 3)
     #expect(requests.allSatisfy { $0.model == .sonnet && $0.timeout == 600 })
-    #expect(requests.allSatisfy { $0.input.contains("クロード → Claude") })
+    #expect(requests.map { $0.input.contains("クロード → Claude") } == [false, true, false])
     #expect(!requests[0].instructions.contains("one"))
     #expect(try await fixture.database.segments.all(talkID: talk.id) == before)
   }
@@ -334,6 +334,20 @@ private final class SecondCallFails: LanguageModel {
 
 @Suite("怪しい所の確認")
 struct DoubtWorkerTests {
+  @Test("出てくる用語は聞こえ方も、ほかは正しい書き方だけを渡す")
+  func terms() async throws {
+    let fixture = try WorkerFixture()
+    for (heard, written) in [("クロード", "Claude"), ("高端", "高橋"), ("高箸", "高橋")] {
+      let content = try #require(Term.Content(heard: heard, written: written, note: ""))
+      _ = try await fixture.database.terms.create(content)
+    }
+    let talk = try await fixture.makeTalk(["クロードの話"])
+    let input = Prompts.doubtsInput(
+      try await fixture.database.segments.all(talkID: talk.id), title: "題",
+      terms: try await fixture.database.terms.all(), found: [])
+    #expect(input.contains("<terms>\n- クロード → Claude\n- 高橋\n</terms>"))
+  }
+
   @Test("失敗したらやり直し、済んだ15分ぶんはもう一度送らない")
   func retriesOnlyFailedPart() async throws {
     let fixture = try WorkerFixture()
