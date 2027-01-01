@@ -97,8 +97,11 @@ public struct Segment: Identifiable, Equatable, Sendable {
     self.failureCount = failureCount
   }
 
-  /// 画面、訳、ノート、質問に使う文。直した文があれば、それを使う。
-  public var currentText: String? { editedText ?? text }
+  /// 機械の文の、製品や技術の名前を正式なつづりにしたもの。原文の `text` は変えない。
+  public var spelledText: String? { text.map(ProductNames.spell) }
+
+  /// 画面、訳、ノート、質問に使う文。直した文があれば、それをそのまま使う。
+  public var currentText: String? { editedText ?? spelledText }
 }
 
 /// 一時停止の印。その間の音は保存されていない。

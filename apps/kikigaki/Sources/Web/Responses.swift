@@ -180,7 +180,7 @@ struct SegmentResponse: Encodable {
     seconds = segment.range.seconds
     at = segment.startedAt
     text = segment.currentText
-    original = segment.editedText == nil ? nil : segment.text
+    original = segment.editedText == nil ? nil : segment.spelledText
     speaker = segment.speaker
     status = segment.status
     self.translation = translation?.text

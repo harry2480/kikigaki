@@ -21,6 +21,25 @@ public enum DoubtRules {
     }
   }
 
+  /// 名前のつづりを直す前に見つけた語句を、今の文に合わせる。つづりを直すだけで済んだものは返さない。
+  public static func current(_ doubts: [Doubt], texts: [Segment.ID: String]) -> [Doubt] {
+    doubts.compactMap { doubt in
+      let content = doubt.content
+      let phrase = ProductNames.spell(content.phrase)
+      guard let text = texts[content.segmentID], !text.contains(content.phrase),
+        phrase != content.phrase, text.contains(phrase)
+      else { return doubt }
+      let candidates = content.candidates.filter { $0 != phrase }
+      if candidates.isEmpty, !content.candidates.isEmpty { return nil }
+      return .init(
+        id: doubt.id,
+        content: .init(
+          segmentID: content.segmentID, phrase: phrase, candidates: candidates,
+          reason: content.reason),
+        isChecked: doubt.isChecked)
+    }
+  }
+
   /// 渡した文に本当に出てくる語句だけを、文ごとに分けて返す。同じ文の同じ語句は、初めのものを使う。
   public static func match(_ found: [Found], texts: [Segment.ID: String]) -> [Doubt.Content] {
     var seen: Set<String> = []

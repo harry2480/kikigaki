@@ -211,4 +211,29 @@ struct TranscriptEditTests {
       1, text: "new", base: "old", isTranslationNeeded: { _ in true })
     #expect(edited.currentText == "new")
   }
+
+  @Test("英字にした名前の文も、訳し、直し、機械の文に戻せる。原文は変わらない")
+  func spelledNames() async throws {
+    let segments = try await makeTalk(["Use ドッカー here", "ドッカー"])
+    let id = segments[0].id
+    #expect(segments[0].currentText == "Use Docker here")
+    let sources = try await database.translations.pending(excluding: [], limit: 9)
+    #expect(try await database.translations.begin(sources).count == sources.count)
+
+    func edit(_ id: Segment.ID, _ text: String?, base: String) async throws -> Segment {
+      try await database.segments.edit(
+        id, text: text, base: base, isTranslationNeeded: TranslationRules.isNeeded)
+    }
+    // 本人がカタカナに戻したときは、それを使う
+    let katakana = try await edit(id, "Use ドッカー here", base: "Use Docker here")
+    #expect(katakana.currentText == "Use ドッカー here")
+    let machine = try await edit(id, nil, base: "Use ドッカー here")
+    #expect(machine.editedText == nil && machine.currentText == "Use Docker here")
+    #expect(machine.text == "Use ドッカー here")
+
+    _ = try await edit(segments[1].id, "容器", base: "Docker")
+    _ = try await edit(segments[1].id, nil, base: "容器")
+    let statuses = try await database.translations.find(segmentIDs: [segments[1].id])
+    #expect(statuses.map(\.status) == [.done])
+  }
 }
