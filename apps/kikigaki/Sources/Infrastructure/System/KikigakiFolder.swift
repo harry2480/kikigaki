@@ -141,11 +141,25 @@ public struct FileOwnerStore: OwnerStore {
   }
 
   public func save(_ login: String) throws {
-    try Data(login.utf8).write(to: url, options: .atomic)
+    try write(Data(login.utf8))
     // Windowsでは、利用者のフォルダの中はほかの利用者から読めない
     #if !os(Windows)
       try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     #endif
+  }
+
+  private func write(_ data: Data) throws {
+    #if os(Windows)
+      // ウイルス対策のソフトなどが、書いたばかりのファイルを少しの間つかむことがある
+      for _ in 0..<10 {
+        do {
+          return try data.write(to: url, options: .atomic)
+        } catch CocoaError.fileWriteNoPermission {
+          Thread.sleep(forTimeInterval: 0.05)
+        }
+      }
+    #endif
+    try data.write(to: url, options: .atomic)
   }
 }
 
