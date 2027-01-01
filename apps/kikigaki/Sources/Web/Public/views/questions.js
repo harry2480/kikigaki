@@ -368,6 +368,8 @@ export function questionsView(talkId, jump) {
 		hasFailed: false,
 		node: element('section', { className: 'questions', 'aria-label': '質問' }, list, replies, form),
 		reload,
+		/** 欄に入れずに、そのまま送る。 */
+		ask: add,
 		/** このタブを開いた。 */
 		opened: () => {
 			const box = scroller();

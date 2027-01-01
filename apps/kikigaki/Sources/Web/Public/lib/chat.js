@@ -34,3 +34,20 @@ export function smartReplies(questions) {
  */
 export const stoppable = (questions) =>
 	questions.find(({ status }) => status === 'processing') ?? questions.find(isUnfinished);
+
+/** 質問に入れる、選んだ文字の長さ。 */
+const quoteLimit = 500;
+
+/**
+ * 選んだ文字についての質問。何も選んでいなければ空。
+ * @param {string} text @param {string} [time] 選んだ発言の時刻。同じ言い回しがほかにあっても、所が分かるようにする
+ */
+export function questionAbout(text, time) {
+	const characters = [...text.replace(/\s+/g, ' ').trim()];
+	if (characters.length === 0) return '';
+	const quote =
+		characters.length > quoteLimit
+			? `${characters.slice(0, quoteLimit).join('')}…`
+			: characters.join('');
+	return `「${quote}」${time ? `（${time}の発言）` : ''}について教えてください`;
+}

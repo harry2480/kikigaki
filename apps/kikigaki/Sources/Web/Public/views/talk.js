@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import { actionButton, confirmSheet, copyText, element, run, showError } from '../dom.js';
+import { questionAbout } from '../lib/chat.js';
 import { takenAt } from '../lib/exif.js';
 import { audioFileName, dateTime, duration, time } from '../lib/format.js';
 import { isMostlyForeign } from '../lib/japanese.js';
@@ -73,6 +74,16 @@ export function talkView(state, id, onDeleted) {
 	const selection = new SelectionBar((range) => view?.locate(range) ?? null, {
 		play: state.isLocal ? play : undefined,
 		replace: (phrase) => replace(phrase),
+		question: (range) => {
+			const at = view?.locate(range)?.segment.at;
+			return questionAbout(readText(range), at && time(at));
+		},
+		ask: (text) => {
+			pick('question');
+			questions.ask(text).catch((error) => {
+				if (!isClosed) showError(error.message);
+			});
+		},
 	});
 	const speakerState = element('p', { className: 'hint', role: 'status', hidden: true });
 
@@ -101,6 +112,27 @@ export function talkView(state, id, onDeleted) {
 			button.setAttribute('aria-pressed', String(TABS[index].id === tab));
 		});
 		if (tab === 'question') questions.opened();
+	}
+
+	/** 選んだ所のうち、ノート、原文、訳の文章だけ。時刻、話者の名前、案内の文は除く。 @param {Range} range */
+	function readText(range) {
+		const texts = [];
+		for (const block of node.querySelectorAll(
+			'.talk-note .note :is(p, li, h3, h4), .lines :is(.original, .translation):not(.state)',
+		)) {
+			const isShown = /** @type {HTMLElement} */ (block).offsetParent !== null;
+			if (!isShown || !range.intersectsNode(block)) continue;
+			const part = document.createRange();
+			part.selectNodeContents(block);
+			if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) {
+				part.setStart(range.startContainer, range.startOffset);
+			}
+			if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) {
+				part.setEnd(range.endContainer, range.endOffset);
+			}
+			texts.push(part.toString());
+		}
+		return texts.join(' ');
 	}
 
 	const scroller = () => /** @type {HTMLElement} */ (node.querySelector('.talk-scroll'));

@@ -1,7 +1,12 @@
 // 画面の、DOMに触れない規則のテスト。pnpm test:web で動かす。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isSend, smartReplies, stoppable } from '../../Sources/Web/Public/lib/chat.js';
+import {
+	isSend,
+	questionAbout,
+	smartReplies,
+	stoppable,
+} from '../../Sources/Web/Public/lib/chat.js';
 import {
 	citations,
 	segmentHash,
@@ -59,6 +64,17 @@ test('止める質問は、答えている途中のものが先', () => {
 	assert.equal(stoppable(waiting)?.id, 2);
 	assert.equal(stoppable([...waiting, question(4, 'processing')])?.id, 4);
 	assert.equal(stoppable([question(1, 'done'), question(2, 'failed')]), undefined);
+});
+
+test('選んだ文字についての質問', () => {
+	assert.equal(
+		questionAbout(' 評価が\n  大事 ', '10:05'),
+		'「評価が 大事」（10:05の発言）について教えてください',
+	);
+	assert.equal(questionAbout('評価'), '「評価」について教えてください');
+	assert.equal(questionAbout(' \n '), '');
+	// 長くても、質問の上限の1000文字に収める
+	assert.ok(questionAbout('😀'.repeat(2000), '10:05').startsWith(`「${'😀'.repeat(500)}…」`));
 });
 
 test('続きの質問の候補は、最後の質問に答え終わってから出す', () => {
