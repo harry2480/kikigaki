@@ -13,6 +13,8 @@ public struct TalkAudio: Sendable {
     self.store = store
   }
 
+  func part(_ range: AudioRange) -> TalkAudio { .init(range: range, file: file, store: store) }
+
   public func read(_ range: AudioRange) throws -> [Int16] { try store.read(file, range: range) }
 }
 
@@ -101,6 +103,16 @@ extension KikigakiService {
       throw RepositoryError.notAllowed
     }
     return TalkAudio(range: range, file: session.audioFile, store: parts.audio)
+  }
+
+  /// `position` を話している文の、短い音。本人のスマホに渡してよいのはこれだけ。
+  public func clip(_ id: Talk.ID, at position: AudioPosition) async throws -> TalkAudio {
+    let whole = try await audio(id)
+    let segments = try await parts.segments.all(talkID: id).map(\.range)
+    guard let range = ClipRules.range(at: position, segments: segments, talk: whole.range) else {
+      throw RepositoryError.notFound
+    }
+    return whole.part(range)
   }
 
   // MARK: 音声ファイルの取り込み

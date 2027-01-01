@@ -129,7 +129,7 @@ struct ExtrasTests {
     }
   }
 
-  @Test("音声は求めた範囲だけを返し、Macの外には渡さない")
+  @Test("音声は求めた範囲だけを返し、Macの外には1つの文の短い音だけを渡す")
   func playsAudio() async throws {
     let fixture = try WebFixture()
     let login = try #require(HTTPField.Name("Tailscale-User-Login"))
@@ -163,6 +163,33 @@ struct ExtrasTests {
       ]
       #expect(try await client.send(.get, "/api/talks", headers: remote).status == .ok)
       #expect(try await client.send(.get, path, headers: remote).status == .forbidden)
+
+      // 1つの文の短い音だけは、本人に渡す
+      let clip = path.replacingOccurrences(of: "/audio", with: "/clip")
+      let id = try #require(Int64(path.split(separator: "/")[2]))
+      let isReady = try await eventually {
+        try await !fixture.database.segments.all(talkID: id).isEmpty
+      }
+      #expect(isReady)
+      let segment = try #require(try await fixture.database.segments.all(talkID: id).first)
+      let at = segment.range.start.seconds + 2
+      let sound = try await client.base.executeRequest(
+        uri: "\(clip)?at=\(at)", method: .get, headers: remote, body: nil)
+      #expect(sound.status == .ok)
+      #expect(sound.headers[.cacheControl] == "no-store")
+      let first = WAVHeader.size + Int((at - 1) * 16_000) * WAVHeader.bytesPerFrame
+      let body = Data(buffer: sound.body).dropFirst(WAVHeader.size)
+      #expect(body.count < data.count - first + 1)
+      #expect(Data(body) == data[first..<first + body.count])
+      for query in ["", "?at=x", "?at=nan", "?at=-1"] {
+        #expect(
+          try await client.send(.get, clip + query, headers: remote).status == .badRequest)
+      }
+      #expect(
+        try await client.send(.get, clip + "?at=9999", headers: remote).status == .notFound)
+      let stranger: HTTPFields = [login: "other@example.com"]
+      #expect(
+        try await client.send(.get, "\(clip)?at=\(at)", headers: stranger).status == .forbidden)
     }
   }
 

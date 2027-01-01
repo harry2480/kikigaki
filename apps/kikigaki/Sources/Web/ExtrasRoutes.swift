@@ -129,12 +129,21 @@ struct ExtrasRoutes {
         QuestionResponse(try await service.rewriteQuestion(try id(context), body.text)))
     }
     router.get("/api/talks/:id/audio") { [service] request, context in
-      // 音声はMacの外に出さない。登録された本人のスマホにも渡さない
+      // 講演全体の音声はMacの外に出さない。登録された本人のスマホにも渡さない
       guard context.isLocal else {
-        return try errorResponse(.forbidden, "音声は\(HostComputer.name)のブラウザでだけ再生できます")
+        return try errorResponse(.forbidden, "講演全体の音声は、\(HostComputer.name)のブラウザでだけ使えます")
       }
       return WAVResponse(audio: try await service.audio(try id(context)))
         .make(range: request.headers[.range])
+    }
+    // 登録された本人のスマホにも渡す。1つの文の短い音に限る
+    router.get("/api/talks/:id/clip") { [service] request, context in
+      guard let seconds = request.uri.queryParameters["at"].flatMap({ Double($0) }),
+        (0..<1e7).contains(seconds)
+      else { throw ServiceError.invalid("音声の位置が正しくありません") }
+      return WAVResponse(
+        audio: try await service.clip(try id(context), at: .init(seconds: seconds))
+      ).make(range: request.headers[.range])
     }
     router.post("/api/talks/:id/reprocess") { [service] request, context in
       struct Body: Decodable { let language: SpeechLanguage }
