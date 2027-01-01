@@ -26,6 +26,20 @@ extension KikigakiService {
   /// 最初から受け取れる、配信の始まりからの長さ(秒)。
   static let longestFromStart = 12.0 * 3_600
 
+  /// 始める前に、題名や長さを調べる。何も取り込まない。
+  public func findVideo(_ url: String) async throws -> Video {
+    let link = try videoLink(url)
+    try checkVideoToolIsReady()
+    return try await parts.videoSite.find(link)
+  }
+
+  private func videoLink(_ url: String) throws -> VideoLink {
+    guard let link = VideoLink(url) else {
+      throw ServiceError.invalid("YouTubeの動画か配信のURLを入れてください")
+    }
+    return link
+  }
+
   /// 配信中なら録音し、終わったものなら裏で取り込む。
   /// - Parameters:
   ///   - isFromStart: 配信中のとき、今からではなく最初から録音する。
@@ -33,9 +47,7 @@ extension KikigakiService {
   public func openVideo(
     _ url: String, _ info: TalkInfo, isFromStart: Bool = false, hasManyTalks: Bool = false
   ) async throws -> VideoStart {
-    guard let link = VideoLink(url) else {
-      throw ServiceError.invalid("YouTubeの動画か配信のURLを入れてください")
-    }
+    let link = try videoLink(url)
     try checkVideoToolIsReady()
     try await checkCanPrepare()
     let video = try await parts.videoSite.find(link)

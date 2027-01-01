@@ -77,7 +77,7 @@ import {
 } from '../../Sources/Web/Public/lib/sources.js';
 import { speakerChange, speakerMessage } from '../../Sources/Web/Public/lib/speakers.js';
 import { byDay, deleteMessage, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
-import { behindText, toolText } from '../../Sources/Web/Public/lib/video.js';
+import { behindText, infoText, toolText } from '../../Sources/Web/Public/lib/video.js';
 
 test('止める質問は、答えている途中のものが先', () => {
 	const question = (/** @type {number} */ id, /** @type {any} */ status) => ({ id, status });
@@ -635,6 +635,16 @@ test('音声の準備の割合は、3つの段階を通して増える', () => {
 test('配信に追いつくまでの残りを伝える', () => {
 	assert.equal(behindText(undefined), '');
 	assert.match(behindText(2400), /約40分/);
+});
+
+test('YouTubeの題名に、長さか配信の様子を添える', () => {
+	assert.equal(
+		infoText({ title: '題', state: 'finished', seconds: 3900 }),
+		`題（${duration(3900)}）`,
+	);
+	assert.equal(infoText({ title: '題', state: 'finished' }), '題');
+	assert.equal(infoText({ title: '題', state: 'live' }), '題（配信中）');
+	assert.equal(infoText({ title: '題', state: 'upcoming' }), '題（まだ始まっていない配信です）');
 });
 
 test('yt-dlpの版と、更新の結果を伝える', () => {
