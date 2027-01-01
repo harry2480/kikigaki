@@ -83,6 +83,11 @@ func realClaude() async throws {
   print("答え:", answers)
   #expect(answers[0].contains("40") && answers[0].contains("6"))
   #expect(answers[1].contains("触れられていません"))
+  let suggestions = try await database.questions.all(talkID: talk.id).map(\.suggestions)
+  print("候補:", suggestions)
+  #expect(suggestions.contains { !$0.isEmpty })
+  #expect(answers.allSatisfy { !$0.contains("@@@") })
+  #expect(drafts.current.allSatisfy { !$0.text.contains("@@@") })
   // 前のやり取りを引き継ぐ
   #expect(answers[2].contains("6") && !answers[2].contains("触れられていません"))
   // 根拠の印から、時間を短くした話の文へ移れる

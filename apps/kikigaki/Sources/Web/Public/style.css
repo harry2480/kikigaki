@@ -1562,6 +1562,27 @@ body.dropping::after {
 	bottom: 12px;
 }
 
+.replies {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	justify-content: flex-end;
+	padding-bottom: 8px;
+}
+
+.reply {
+	max-width: 100%;
+	min-height: 44px;
+	padding: 8px 16px;
+	color: var(--color-link);
+	border: 1px solid var(--color-link);
+	border-radius: 22px;
+	font-size: 14px;
+	line-height: 1.5;
+	text-align: start;
+	overflow-wrap: anywhere;
+}
+
 .composer {
 	position: sticky;
 	bottom: 0;

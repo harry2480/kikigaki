@@ -292,6 +292,7 @@ struct QuestionResponse: Encodable {
   let text: String
   let answer: String?
   let isStopped: Bool
+  let suggestions: [String]
   let createdAt: Date
   let status: ProcessingStatus
 
@@ -300,6 +301,7 @@ struct QuestionResponse: Encodable {
     text = question.text
     answer = question.answer
     isStopped = question.isStopped
+    suggestions = question.suggestions
     createdAt = question.createdAt
     status = question.status
   }

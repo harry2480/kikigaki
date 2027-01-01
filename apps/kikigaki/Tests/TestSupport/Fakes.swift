@@ -247,7 +247,7 @@ public final class FakeLanguageModel: LanguageModel {
     if let onText = request.onText {
       onText("答えの途中")
       while isHeld.current { try await Task.sleep(for: .milliseconds(10)) }
-      return "答えの途中と、終わり"
+      return "答えの途中と、終わり\n\n@@@続きの質問@@@\n- 次の質問?"
     }
     while isHeld.current { try await Task.sleep(for: .milliseconds(10)) }
     guard !sections.isEmpty else { return "## 全体のまとめ\n\n- まとめの本文" }

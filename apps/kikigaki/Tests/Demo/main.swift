@@ -25,7 +25,8 @@ struct SlowModel: LanguageModel {
     try await Task.sleep(for: delay)
     if let onText = request.onText {
       // 質問の答えは、少しずつ出して、途中で止められるようにする
-      let text = "この講演の要点は、評価が大事だということです。\n\n- 1つ目の根拠\n- 2つ目の根拠\n\n以上です。"
+      let text =
+        "この講演の要点は、評価が大事だということです。\n\n- 1つ目の根拠\n- 2つ目の根拠\n\n以上です。\n\n@@@続きの質問@@@\n- 評価はどう進めますか?\n- 1つ目の根拠をもっと詳しく教えて\n- 質疑では何が話されましたか?"
       for end in text.indices {
         onText(String(text[...end]))
         try await Task.sleep(for: delay / 20)
