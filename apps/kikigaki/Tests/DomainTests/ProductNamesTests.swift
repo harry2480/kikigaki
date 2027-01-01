@@ -1,6 +1,7 @@
-import Domain
 import Foundation
 import Testing
+
+@testable import Domain
 
 @Test(
   "製品や技術の名前を、正式なつづりに直す",
@@ -23,6 +24,7 @@ func spellNames(heard: String, written: String) {
   "ほかの意味の語や人の名前は、変えない",
   arguments: [
     "サーバーとエージェントとリポジトリ", "リアクションとスラックス", "クロード・モネの絵", "ジャバラ",
+    "ホノルルとスラックライン", "アズールとプロメテウス",
     "Hello, world.", "",
   ])
 func keepOtherWords(text: String) {
@@ -54,4 +56,14 @@ func respellDoubts() {
     [doubt(1, "ドッカーを最起動", ["Dockerを再起動"]), doubt(2, "ドッカー", ["Docker"]), doubt(3, "最起動", [])],
     texts: [1: "Dockerを最起動します"])
   #expect(current == [doubt(1, "Dockerを最起動", ["Dockerを再起動"]), doubt(3, "最起動", [])])
+}
+
+@Test("対応表のどの名前も、ほかの名前に食われずに直り、もう一度直しても変わらない")
+func spellEveryName() {
+  let names =
+    ProductNames.distinctive + ProductNames.whole.map { (heard: $0.key, written: $0.value) }
+  for name in names {
+    #expect(ProductNames.spell(name.heard) == name.written)
+    #expect(ProductNames.spell(name.written) == name.written)
+  }
 }

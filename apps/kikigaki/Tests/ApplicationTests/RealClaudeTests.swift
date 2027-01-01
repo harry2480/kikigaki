@@ -217,9 +217,9 @@ func realClaudeSpellsNames() async throws {
     base: ClaudeCLI(findExecutable: { URL(fileURLWithPath: path) }), network: FakeNetwork())
   let start = Date(timeIntervalSince1970: 1_700_000_000)
   let texts = [
-    "架空商事の佐藤です。うちのサーバーはタイプスクリプトで書いていて、データベースはモンゴディービーです。",
+    "架空商事の佐藤です。うちのサーバーはタイプスクリプトで書いていて、データベースはネオフォージェイです。",
     "監視にはプロメテウスを使い、エージェントがリポジトリの設定を読みます。",
-    "ビルドはウェブパックからヴィートに変えて、三倍速くなりました。モンゴディービーはそのままです。",
+    "ビルドはロールアップからイーエスビルドに変えて、三倍速くなりました。ネオフォージェイはそのままです。",
   ]
   #expect(texts.dropFirst().allSatisfy { ProductNames.spell($0) == $0 })
   let session = try await database.sessions.create(
@@ -246,7 +246,7 @@ func realClaudeSpellsNames() async throws {
   let file = try #require(try await database.talks.find(talk.id)?.noteFile)
   let note = try store.read(file)
   print("ノート:\n\(note)")
-  for name in ["TypeScript", "MongoDB", "Prometheus", "webpack", "Vite"] {
+  for name in ["TypeScript", "Neo4j", "Prometheus", "Rollup", "esbuild"] {
     #expect(note.localizedCaseInsensitiveContains(name))
   }
   for word in ["サーバー", "エージェント", "リポジトリ", "佐藤"] { #expect(note.contains(word)) }
