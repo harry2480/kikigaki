@@ -131,7 +131,8 @@ struct GRDBTalkRepository: TalkRepository {
         arguments: [id, segment.range.start.frames])
       // 作っている途中のノートや話者が、分ける前の中身で「完了」にならないようにする
       guard let end = talk.end, talk.noteStatus != .processing,
-        talk.speakerStatus != .processing, talk.doubtStatus != .processing, hasEarlier == true
+        talk.speakerStatus != .processing, talk.doubtStatus != .processing,
+        talk.divisionStatus != .applied, hasEarlier == true
       else {
         throw RepositoryError.notAllowed
       }
@@ -139,13 +140,13 @@ struct GRDBTalkRepository: TalkRepository {
         sql: """
           INSERT INTO talks (
             sessionId, name, language, startFrame, endFrame, startedAt, noteStatus, speakerStatus,
-            doubtStatus)
-          VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+            doubtStatus, originId)
+          VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)
           """,
         arguments: [
           talk.sessionID, talk.name.isEmpty ? "" : "\(talk.name) (後半)", talk.language.rawValue,
           segment.range.start.frames, end.frames, segment.startedAt,
-          talk.speakerStatus?.rawValue, talk.doubtStatus?.rawValue,
+          talk.speakerStatus?.rawValue, talk.doubtStatus?.rawValue, talk.originID,
         ])
       let newID = db.lastInsertedRowID
       try db.execute(
@@ -163,7 +164,11 @@ struct GRDBTalkRepository: TalkRepository {
           arguments: ["id": talkID])
       }
       try db.execute(
-        sql: "UPDATE talks SET endFrame = ?, noteStatus = 'pending' WHERE id = ?",
+        sql: """
+          UPDATE talks SET endFrame = ?, noteStatus = 'pending', divisionStatus = NULL,
+            divisionParts = '[]'
+          WHERE id = ?
+          """,
         arguments: [segment.range.start.frames, id])
       try db.execute(sql: "DELETE FROM note_parts WHERE talkId = ?", arguments: [id])
       guard
@@ -195,11 +200,19 @@ struct GRDBTalkRepository: TalkRepository {
           "DELETE FROM speakers WHERE talkId = ?",
           "DELETE FROM note_parts WHERE talkId = ?",
           "DELETE FROM questions WHERE talkId = ?",
+          "UPDATE talks SET originId = NULL WHERE originId = ?",
           "DELETE FROM talks WHERE id = ?",
         ] {
           try db.execute(sql: sql, arguments: [talk.id])
         }
       }
+      // 分けた講演がすべて消えたら、元の講演を分ける前に戻す
+      try db.execute(
+        sql: """
+          UPDATE talks SET divisionStatus = 'done'
+          WHERE divisionStatus = 'applied'
+            AND NOT EXISTS (SELECT 1 FROM talks AS made WHERE made.originId = talks.id)
+          """)
       for (sessionID, deleted) in Dictionary(grouping: talks, by: \.sessionID) {
         try Self.discardSession(sessionID, deleted: deleted, db, into: &files)
       }
@@ -301,6 +314,7 @@ struct GRDBSegmentRepository: SegmentRepository {
             JOIN talks ON talks.id = segments.talkId
             JOIN sessions ON sessions.id = talks.sessionId
             WHERE segments.status = 'pending' AND segments.id NOT IN (\(ids))
+              AND talks.divisionStatus IS NOT 'applied'
             ORDER BY sessions.endedAt IS NOT NULL, segments.id LIMIT 1)
           RETURNING *
           """,
@@ -335,7 +349,8 @@ struct GRDBSegmentRepository: SegmentRepository {
         sql: """
           SELECT talkId, COUNT(*) AS total, SUM(status IN ('done', 'failed')) AS done
           FROM segments WHERE talkId IN (
-            SELECT talkId FROM segments WHERE status IN ('pending', 'processing'))
+            SELECT talkId FROM segments JOIN talks ON talks.id = segments.talkId
+            WHERE status IN ('pending', 'processing') AND divisionStatus IS NOT 'applied')
           GROUP BY talkId ORDER BY talkId
           """
       ).map {
@@ -431,6 +446,7 @@ struct GRDBInterruptedWorkRepository: InterruptedWorkRepository {
           UPDATE segments SET status = 'pending' WHERE status = 'processing';
           UPDATE talks SET noteStatus = 'pending' WHERE noteStatus = 'processing';
           UPDATE talks SET doubtStatus = 'pending' WHERE doubtStatus = 'processing';
+          UPDATE talks SET divisionStatus = 'pending' WHERE divisionStatus = 'processing';
           UPDATE talks SET speakerStatus = 'failed' WHERE speakerStatus = 'processing';
           UPDATE translations SET status = 'pending' WHERE status = 'processing';
           UPDATE digests SET status = 'pending' WHERE status = 'processing';

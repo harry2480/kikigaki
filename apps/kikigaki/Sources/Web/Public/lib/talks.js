@@ -5,6 +5,17 @@ import { host } from './host.js';
 
 /** ノートの状態の言葉と色。 @param {Talk} talk @returns {{label: string, tone: "sub" | "warn" | "bad"}} */
 export function noteStatus(talk) {
+	switch (talk.divisionStatus) {
+		case 'pending':
+		case 'processing':
+			return { label: '講演の区切り探し待ち', tone: 'warn' };
+		case 'done':
+			return { label: '分け方の確認待ち', tone: 'warn' };
+		case 'failed':
+			return { label: '講演の区切りを探せません', tone: 'bad' };
+		case 'applied':
+			return { label: '分ける前の録音', tone: 'sub' };
+	}
 	switch (talk.noteStatus) {
 		case 'done':
 			return { label: 'ノート完了', tone: 'sub' };
@@ -21,6 +32,10 @@ export function noteStatus(talk) {
 
 /** ノートが読めないときの説明。 @param {Talk} talk */
 export function noteMessage(talk) {
+	if (talk.divisionStatus === 'applied') return 'ノートは、分けた講演ごとに作ります。';
+	if (talk.divisionStatus !== undefined && talk.noteStatus === 'pending') {
+		return '分け方が決まると、ノートを作ります。';
+	}
 	switch (talk.noteStatus) {
 		case 'processing':
 			return 'ノートを作成中です。';
@@ -55,7 +70,7 @@ export function deleteMessage(talks) {
 			? `「${talks[0].displayName}」を削除しますか`
 			: `${talks.length}件の講演を削除しますか`;
 	const isWorking = talks.some((talk) =>
-		[talk.noteStatus, talk.speakerStatus, talk.doubtStatus].some(
+		[talk.noteStatus, talk.speakerStatus, talk.doubtStatus, talk.divisionStatus].some(
 			(status) => status === 'pending' || status === 'processing',
 		),
 	);

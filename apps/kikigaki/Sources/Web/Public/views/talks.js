@@ -55,7 +55,10 @@ export function talksView(state, path) {
 		const work = running(talkWorks(talk, state.live));
 		const { label, tone } = noteStatus(talk);
 		if (work) return { text: `${work.label} ${workText(work)}`, tone: 'warn', work };
-		const isWhole = talk.noteStatus === undefined || label.startsWith('ノート');
+		const isWhole =
+			talk.noteStatus === undefined ||
+			talk.divisionStatus !== undefined ||
+			label.startsWith('ノート');
 		return { text: isWhole ? label : `ノート${label}`, tone };
 	}
 

@@ -24,6 +24,7 @@ extension Talk {
     let noteStatus: String? = row["noteStatus"]
     let speakerStatus: String? = row["speakerStatus"]
     let doubtStatus: String? = row["doubtStatus"]
+    let divisionStatus: String? = row["divisionStatus"]
     self.init(
       id: row["id"], sessionID: row["sessionId"], name: row["name"],
       language: try decode(row["language"], SpeechLanguage.self),
@@ -32,7 +33,9 @@ extension Talk {
       noteStatus: try noteStatus.map { try decode($0, ProcessingStatus.self) },
       noteFile: row["noteFile"], isEditedSinceNote: row["isEditedSinceNote"],
       speakerStatus: try speakerStatus.map { try decode($0, ProcessingStatus.self) },
-      doubtStatus: try doubtStatus.map { try decode($0, ProcessingStatus.self) })
+      doubtStatus: try doubtStatus.map { try decode($0, ProcessingStatus.self) },
+      divisionStatus: try divisionStatus.map { try decode($0, DivisionStatus.self) },
+      originID: row["originId"])
   }
 }
 

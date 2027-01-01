@@ -224,12 +224,23 @@ public final class FakeLanguageModel: LanguageModel {
   public let isHeld = Locked(false)
   /// 聞き取りが怪しい所として挙げる語句と候補。
   public let doubts = Locked<[String: [String]]>([:])
+  /// 講演の区切りを頼まれたとき、いくつの文ごとに1つの講演とするか。0なら、全体で1つの講演とする。
+  public let talkLength = Locked(0)
 
   public init() {}
 
   public func respond(to request: LanguageModelRequest) async throws -> String {
     requests.withLock { $0.append(request) }
     if let error = error.current { throw error }
+    if request.schema?.contains(#""talks""#) == true {
+      while isHeld.current { try await Task.sleep(for: .milliseconds(10)) }
+      let ids = request.input.matches(of: /<segment id="(\d+)"/).compactMap { Int64($0.1) }
+      let length = talkLength.current > 0 ? talkLength.current : max(ids.count, 1)
+      let items = stride(from: 0, to: ids.count, by: length).enumerated().map { number, start in
+        #"{"first":\#(ids[start]),"last":\#(ids[min(start + length, ids.count) - 1]),"title":"\#(number + 1)つ目の講演","speaker":"講演者","repeated":false,"sure":\#(number != 1)}"#
+      }
+      return #"{"talks":[\#(items.joined(separator: ","))]}"#
+    }
     if request.schema?.contains(#""doubts""#) == true {
       let segments = request.input.matches(of: /<segment id="(\d+)">(.*)<\/segment>/)
       let items = doubts.current.sorted { $0.key < $1.key }.map { phrase, candidates in

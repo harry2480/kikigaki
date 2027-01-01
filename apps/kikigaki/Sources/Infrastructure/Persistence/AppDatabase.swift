@@ -17,6 +17,7 @@ public struct AppDatabase: Sendable {
   public var pauses: some PauseRepository { GRDBPauseRepository(writer: writer) }
   public var speakers: some SpeakerRepository { GRDBSpeakerRepository(writer: writer) }
   public var doubts: some DoubtRepository { GRDBDoubtRepository(writer: writer) }
+  public var divisions: some DivisionRepository { GRDBDivisionRepository(writer: writer) }
   public var terms: some TermRepository { GRDBTermRepository(writer: writer) }
   public var notes: some NoteRepository { GRDBNoteRepository(writer: writer) }
   public var digests: some DigestRepository { GRDBDigestRepository(writer: writer) }
@@ -178,6 +179,18 @@ public struct AppDatabase: Sendable {
         // 候補をJSONの配列で持つ
         t.add(column: "suggestions", .text).notNull().defaults(to: "[]")
       }
+    }
+    migrator.registerMigration("v9") { db in
+      // 前からある講演はNULLのままにし、頼まれるまで区切りを探さない
+      try db.alter(table: "talks") { t in
+        t.add(column: "divisionStatus", .text)
+          .check(
+            sql: "divisionStatus IN ('pending', 'processing', 'done', 'failed', 'applied')")
+        // 区切りの候補をJSONの配列で持つ
+        t.add(column: "divisionParts", .text).notNull().defaults(to: "[]")
+        t.add(column: "originId", .integer)
+      }
+      try db.create(index: "talks_originId", on: "talks", columns: ["originId"])
     }
     return migrator
   }

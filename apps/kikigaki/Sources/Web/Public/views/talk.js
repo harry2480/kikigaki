@@ -14,6 +14,7 @@ import { loadFailed, loading, progressBar } from '../progress-view.js';
 import { SelectionBar } from '../selection-bar.js';
 import { Toast } from '../toast.js';
 import { confirmDelete } from './delete.js';
+import { divisionBar, openDivision } from './division.js';
 import { openReprocess } from './import.js';
 import { questionsView } from './questions.js';
 import { openRename } from './rename.js';
@@ -90,6 +91,33 @@ export function talkView(state, id, onDeleted, onTab) {
 				if (!isClosed) showError(error.message);
 			});
 		},
+	});
+	const division = divisionBar({
+		open: () => {
+			if (!detail) return;
+			openDivision(
+				{ ...detail, segments: view?.segments() ?? detail.segments },
+				{
+					play: state.isLocal ? play : undefined,
+					player,
+					done: async (count) => {
+						toast.show(`${count}つの講演に分けました`);
+						await load();
+					},
+				},
+			);
+		},
+		reload: () => load(),
+		undo: () =>
+			confirmSheet(
+				'分ける前に戻しますか',
+				'分けた講演をすべて消します。分けた後に直した文、質問、話者の名前も消えます。ノートのファイルはゴミ箱に入ります。分ける前の録音は変わりません。',
+				{ yes: '分ける前に戻す', no: '戻る', className: 'bad' },
+				async () => {
+					await api.undoDivision(id);
+					await load();
+				},
+			),
 	});
 	const speakerState = element('p', { className: 'hint', role: 'status', hidden: true });
 
@@ -358,6 +386,10 @@ export function talkView(state, id, onDeleted, onTab) {
 		if (isSplitting) go('original');
 		showLines();
 	});
+	const divide = actionButton('複数の講演に分ける', async () => {
+		await api.findDivision(id);
+		await load();
+	});
 	const identify = actionButton('話者を付ける', async () => {
 		await api.identifySpeakers(id);
 		// 様子と結果は、文の一覧に出る
@@ -401,6 +433,7 @@ export function talkView(state, id, onDeleted, onTab) {
 		replaceAll,
 		photo,
 		split,
+		divide,
 		identify,
 		findAgain,
 		reprocess,
@@ -432,26 +465,33 @@ export function talkView(state, id, onDeleted, onTab) {
 			' ・ ',
 		);
 		const isEnded = talk.seconds !== undefined;
-		remake.hidden = !isEnded;
+		const isDivided = talk.divisionStatus === 'applied';
+		const isUndecided = talk.divisionStatus !== undefined;
+		remake.hidden = !isEnded || isUndecided;
 		reprocess.hidden = !isEnded;
 		remove.hidden = !isEnded;
 		replaceAll.hidden = !segments.some(({ text }) => text);
 		identify.hidden =
-			!isEnded || (talk.speakerStatus !== undefined && talk.speakerStatus !== 'failed');
+			!isEnded ||
+			isDivided ||
+			(talk.speakerStatus !== undefined && talk.speakerStatus !== 'failed');
 		// 初めて探すボタンと、失敗したときのボタンは、原文の上の帯に出る
-		findAgain.hidden = !isEnded || talk.doubtStatus !== 'done';
+		findAgain.hidden = !isEnded || isUndecided || talk.doubtStatus !== 'done';
 		speakerState.textContent = speakerMessage(talk);
 		speakerState.hidden = speakerState.textContent === '';
 		// 音声はMacの外に出さないので、Macのブラウザでだけ保存できる
 		saveAudio.hidden = !isEnded || !state.isLocal;
-		split.hidden = !isEnded || segments.length < 2;
+		split.hidden = !isEnded || isUndecided || segments.length < 2;
+		divide.hidden = split.hidden;
+		division.show(detail);
 		retry.hidden =
-			!questions.hasFailed &&
-			talk.noteStatus !== 'failed' &&
-			talk.doubtStatus !== 'failed' &&
-			!segments.some(
-				(segment) => segment.status === 'failed' || segment.translationStatus === 'failed',
-			);
+			isDivided ||
+			(!questions.hasFailed &&
+				talk.noteStatus !== 'failed' &&
+				talk.doubtStatus !== 'failed' &&
+				!segments.some(
+					(segment) => segment.status === 'failed' || segment.translationStatus === 'failed',
+				));
 	}
 
 	/** 終わっていない処理を、どのタブからも見える所に出す。 */
@@ -583,6 +623,7 @@ export function talkView(state, id, onDeleted, onTab) {
 				actions,
 			),
 			waiting,
+			division.node,
 			works,
 			element('div', { className: 'tabs' }, ...tabs),
 			review.node,
@@ -639,11 +680,15 @@ export function talkView(state, id, onDeleted, onTab) {
 			const hasNewPhotos = talk !== undefined && photos(talk) !== photos(detail.talk);
 			const speakers = (/** @type {import("../api.js").Talk} */ item) =>
 				JSON.stringify([item.speakerStatus === 'done', item.speakers]);
+			const hasNewDivision =
+				(talk !== undefined && talk.divisionStatus !== detail.talk.divisionStatus) ||
+				detail.divided.some(({ id }) => updates.removedTalks.includes(id));
 			const hasNewSpeakers = talk !== undefined && speakers(talk) !== speakers(detail.talk);
 			if (
 				isNoteReady ||
 				hasNewPhotos ||
 				hasNewSpeakers ||
+				hasNewDivision ||
 				(detail.segments.length === 0 && added.length > 0)
 			) {
 				reload();

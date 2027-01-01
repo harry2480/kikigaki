@@ -62,6 +62,10 @@ public struct TalkDetail: Sendable {
   public let doubts: [Segment.ID: [Doubt]]
   public let photos: [Photo]
   public let note: String?
+  /// 複数の講演に分ける候補。分けた後は、分けた範囲。
+  public let divisionParts: [DivisionPart]
+  /// この講演を分けてできた講演。
+  public let divided: [Talk]
 }
 
 /// 画面に送る変化の中身。
@@ -106,6 +110,7 @@ public actor KikigakiService {
     public var pauses: any PauseRepository
     public var speakers: any SpeakerRepository
     public var doubts: any DoubtRepository
+    public var divisions: any DivisionRepository
     public var terms: any TermRepository
     public var notes: any NoteRepository
     public var translations: any TranslationRepository
@@ -129,7 +134,7 @@ public actor KikigakiService {
       sessions: any SessionRepository, talks: any TalkRepository,
       segments: any SegmentRepository, pauses: any PauseRepository,
       speakers: any SpeakerRepository, doubts: any DoubtRepository,
-      terms: any TermRepository, notes: any NoteRepository,
+      divisions: any DivisionRepository, terms: any TermRepository, notes: any NoteRepository,
       translations: any TranslationRepository, digests: any DigestRepository,
       questions: any QuestionRepository, photos: any PhotoRepository,
       photoStore: any PhotoStore, discarder: any FileDiscarder,
@@ -158,6 +163,7 @@ public actor KikigakiService {
       self.pauses = pauses
       self.speakers = speakers
       self.doubts = doubts
+      self.divisions = divisions
       self.terms = terms
       self.notes = notes
       self.translations = translations
@@ -187,6 +193,7 @@ public actor KikigakiService {
   private let translation: TranslationWorker
   private let note: NoteWorker
   private let doubt: DoubtWorker
+  let division: DivisionWorker
   private let digest: DigestWorker
   let question: QuestionWorker
   private let preflight: Preflight
@@ -228,11 +235,21 @@ public actor KikigakiService {
       board.add(.talk(talkID))
       for id in segmentIDs { board.add(.segment(id)) }
     }
+    let division = DivisionWorker(
+      divisions: parts.divisions, segments: parts.segments, gate: gate, log: parts.log,
+      now: parts.now
+    ) {
+      board.add(.talk($0))
+      // 分けないと決まった講演は、止めていた処理に進む
+      doubt.wake()
+      note.wake()
+    }
     let speaker = SpeakerWorker(
       speakers: parts.speakers, segments: parts.segments, sessions: parts.sessions,
       store: parts.audio, diarizer: parts.diarizer, log: parts.log, now: parts.now
     ) {
       board.add(.talk($0))
+      division.wake()
       note.wake()
     }
     let transcription = TranscriptionWorker(
@@ -244,11 +261,13 @@ public actor KikigakiService {
         board.add(.segment(id))
         translation.wake()
         speaker.wake()
+        division.wake()
         doubt.wake()
         note.wake()
       case .failed(let id, _):
         board.add(.segment(id))
         speaker.wake()
+        division.wake()
         doubt.wake()
         note.wake()
         parts.log.record("文字起こしに失敗: 区間\(id)")
@@ -296,6 +315,7 @@ public actor KikigakiService {
     self.translation = translation
     self.note = note
     self.doubt = doubt
+    self.division = division
     self.transcription = transcription
     pipeline = SegmentPipeline(ledger: ledger, makeDetector: parts.makeDetector)
     draft = DraftWorker(
@@ -341,6 +361,7 @@ public actor KikigakiService {
       Task(priority: .utility) { [translation] in await translation.run() },
       Task(priority: .utility) { [note] in await note.run() },
       Task(priority: .utility) { [doubt] in await doubt.run() },
+      Task(priority: .utility) { [division] in await division.run() },
       Task(priority: .utility) { [digest] in await digest.run() },
       Task(priority: .utility) { [question] in await question.run() },
     ]
@@ -392,7 +413,24 @@ public actor KikigakiService {
     speaker.discard(ids)
     note.discard(ids)
     doubt.discard(ids)
+    division.discard(ids)
     question.discard(ids)
+  }
+
+  /// 新しくできた講演か、分けないと決めた講演の処理を始める。
+  func wakeTalkWorks() {
+    transcription.wake()
+    speaker.wake()
+    translation.wake()
+    doubt.wake()
+    note.wake()
+  }
+
+  /// 分けた後の元の録音では、裏の処理を進めない。
+  private func checkIsNotDivided(_ id: Talk.ID) async throws {
+    if try await parts.talks.find(id)?.divisionStatus == .applied {
+      throw RepositoryError.notAllowed
+    }
   }
 
   // MARK: 状態
@@ -554,6 +592,7 @@ public actor KikigakiService {
     await translation.setSuspended(suspended)
     await note.setSuspended(suspended)
     await doubt.setSuspended(suspended)
+    await division.setSuspended(suspended)
     await digest.setSuspended(suspended)
     await question.setSuspended(suspended)
   }
@@ -611,7 +650,9 @@ public actor KikigakiService {
       doubts: Dictionary(
         grouping: try await parts.doubts.all(talkID: id), by: \.content.segmentID),
       photos: try await parts.photos.all(sessionID: talk.sessionID),
-      note: talk.noteFile.flatMap { try? parts.noteStore.read($0) })
+      note: talk.noteFile.flatMap { try? parts.noteStore.read($0) },
+      divisionParts: talk.divisionStatus == nil ? [] : try await parts.divisions.parts(talkID: id),
+      divided: try await parts.divisions.divided(from: id))
   }
 
   public func rename(_ id: Talk.ID, _ info: TalkInfo) async throws {
@@ -650,6 +691,7 @@ public actor KikigakiService {
 
   /// 失敗した文字起こし、翻訳、怪しい所の確認、ノートだけをやり直す。
   public func retry(_ id: Talk.ID) async throws {
+    try await checkIsNotDivided(id)
     let segments = try await parts.segments.all(talkID: id)
     if segments.contains(where: { $0.status == .failed }) {
       try await parts.segments.retryFailed(talkID: id)
@@ -670,7 +712,10 @@ public actor KikigakiService {
     for segment in segments { board.add(.segment(segment.id)) }
   }
 
-  public func remakeNote(_ id: Talk.ID) async throws { try await note.remake(id) }
+  public func remakeNote(_ id: Talk.ID) async throws {
+    try await checkIsNotDivided(id)
+    try await note.remake(id)
+  }
 
   public func split(_ id: Talk.ID, from segmentID: Segment.ID) async throws -> Talk {
     let created = try await parts.talks.split(id, from: segmentID)
@@ -687,6 +732,7 @@ public actor KikigakiService {
   /// まだ探していない講演の、聞き取りが怪しい所を探す。
   public func findDoubts(_ id: Talk.ID) async throws {
     guard try await parts.talks.find(id) != nil else { throw RepositoryError.notFound }
+    try await checkIsNotDivided(id)
     try await doubt.request(id)
   }
 
@@ -709,6 +755,7 @@ public actor KikigakiService {
   /// 判定していないか、失敗した講演の話者を判定する。ノートは作り直さない。
   public func identifySpeakers(_ id: Talk.ID) async throws {
     guard try await parts.talks.find(id) != nil else { throw RepositoryError.notFound }
+    try await checkIsNotDivided(id)
     try await parts.speakers.request(talkID: id)
     board.add(.talk(id))
     speaker.wake()

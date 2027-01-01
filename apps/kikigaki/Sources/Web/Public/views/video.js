@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import {
 	actionButton,
 	actionForm,
+	checkField,
 	closeButton,
 	element,
 	openSheet,
@@ -37,12 +38,13 @@ export function openVideo(state) {
 			`動画と終わった配信は、音だけを${host.name}に取り込みます。配信中なら、録音と同じ画面で文字起こしします。`,
 		),
 		actionForm(
-			async ({ url, name, language, from }) => {
+			async ({ url, name, language, from, manyTalks }) => {
 				const { started } = await api.openVideo({
 					url,
 					name,
 					language,
 					fromStart: from === 'start',
+					manyTalks: manyTalks === 'true',
 				});
 				dialog.close();
 				// 取り込みの進み具合は一覧に、録音は録音の画面に出る
@@ -52,6 +54,11 @@ export function openVideo(state) {
 			textField('講演名（空欄なら動画の題名）', 'name'),
 			selectField('言語', 'language', state.languages, 'auto'),
 			selectField('配信中のとき', 'from', FROM, 'start'),
+			checkField(
+				'複数の講演が入っている',
+				'manyTalks',
+				'文字にした後で、講演の区切りを探します。配信中なら、終わった後に講演の画面から探せます。',
+			),
 			sheetActions(submitButton('始める', 'main'), closeButton('戻る')),
 		),
 		element(

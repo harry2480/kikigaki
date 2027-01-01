@@ -16,6 +16,18 @@ import {
 	withoutOpenCitation,
 } from '../../Sources/Web/Public/lib/cite.js';
 import {
+	divisionMessage,
+	gaps,
+	joined,
+	lengthOf,
+	nearest,
+	partsOf,
+	secondsOf,
+	withEnd,
+	withGap,
+	withStart,
+} from '../../Sources/Web/Public/lib/division.js';
+import {
 	marks,
 	nextPhrase,
 	normalize,
@@ -634,4 +646,108 @@ test('yt-dlpの版と、更新の結果を伝える', () => {
 	assert.match(toolText({ version: '2' }, '1'), /2に更新しました/);
 	assert.equal(toolText({ version: '1', problem: '失敗' }, '1'), '失敗');
 	assert.match(toolText({}), /入っていません/);
+});
+
+/** 講演の範囲だけを持つ部品。 */
+const part = (first, last, name = '') => ({ name, first, last, isRepeated: false, isSure: true });
+const ranges = (parts) => parts.map(({ first, last }) => [first, last]);
+
+test('届いた区切りの候補を、文の並びの番号にする', () => {
+	const segments = [{ id: 10 }, { id: 20 }, { id: 30 }];
+	const found = [
+		{ ...part(10, 20, 'a') },
+		{ ...part(99, 30, '文が無い') },
+		{ ...part(30, 20, '逆') },
+	];
+	assert.deepEqual(partsOf(found, segments), [part(0, 1, 'a')]);
+});
+
+test('区切りを動かすと、隣の講演と重ならないように縮める', () => {
+	const parts = [part(0, 4), part(5, 9)];
+	assert.deepEqual(ranges(withStart(parts, 1, 3)), [
+		[0, 2],
+		[3, 9],
+	]);
+	// 隣の講演は、必ず1文を残す
+	assert.deepEqual(ranges(withStart(parts, 1, -5)), [
+		[0, 0],
+		[1, 9],
+	]);
+	assert.deepEqual(ranges(withEnd(parts, 0, 100, 10)), [
+		[0, 8],
+		[9, 9],
+	]);
+	assert.deepEqual(ranges(withEnd(parts, 1, 100, 10)), [
+		[0, 4],
+		[5, 9],
+	]);
+	// 始まりと終わりは、入れ替わらない
+	assert.deepEqual(ranges(withEnd(parts, 1, 2, 10)), [
+		[0, 4],
+		[5, 5],
+	]);
+	// 離せば、間はどの講演にも入らない
+	assert.deepEqual(ranges(withStart(parts, 1, 7)), [
+		[0, 4],
+		[7, 9],
+	]);
+});
+
+test('隣の講演とつなげると、間の文も入る', () => {
+	const parts = [part(0, 2, ''), part(5, 9, 'b'), part(10, 11, 'c')];
+	assert.deepEqual(joined(parts, 0), [part(0, 9, 'b'), part(10, 11, 'c')]);
+	assert.equal(joined(parts, 2), parts);
+});
+
+test('どの講演にも入らない所を見つけ、講演にできる', () => {
+	const parts = [part(2, 4), part(5, 6), part(8, 9)];
+	const empty = gaps(parts, 12);
+	assert.deepEqual(empty, [
+		{ before: 0, first: 0, last: 1 },
+		{ before: 2, first: 7, last: 7 },
+		{ before: 3, first: 10, last: 11 },
+	]);
+	assert.deepEqual(ranges(withGap(parts, empty[1])), [
+		[2, 4],
+		[5, 6],
+		[7, 7],
+		[8, 9],
+	]);
+	assert.deepEqual(gaps([], 3), [{ before: 0, first: 0, last: 2 }]);
+	assert.deepEqual(gaps([part(0, 2)], 3), []);
+});
+
+test('入れた時刻から、一番近い文を選ぶ', () => {
+	assert.equal(secondsOf('1:02:03'), 3723);
+	assert.equal(secondsOf(' ６２：０３ '), 3723);
+	assert.equal(secondsOf('3'), 180);
+	assert.equal(secondsOf('3分'), undefined);
+	assert.equal(secondsOf(''), undefined);
+	const segments = [0, 10, 30].map((position) => ({ position, seconds: 8 }));
+	assert.equal(nearest(segments, 12, 'first'), 1);
+	assert.equal(nearest(segments, 12, 'last'), 0);
+	assert.equal(nearest(segments, 9999, 'last'), 2);
+	assert.equal(lengthOf(segments, part(1, 2)), 28);
+});
+
+test('複数の講演を分ける間の言葉と処理', () => {
+	const talk = { id: 1, seconds: 60, noteStatus: 'pending', doubtStatus: 'pending' };
+	const message = (divisionStatus, count = 0) =>
+		divisionMessage({
+			talk: { ...talk, divisionStatus },
+			divisionParts: Array(count).fill(part(0, 0)),
+			divided: Array(count).fill(talk),
+		})?.text;
+	assert.equal(message(undefined), undefined);
+	assert.match(message('done', 5), /5つの講演が見つかりました/);
+	assert.match(message('done', 1), /見つかりませんでした/);
+	assert.match(message('applied', 3), /3つの講演に分けました/);
+	const labels = (divisionStatus) =>
+		talkWorks({ ...talk, divisionStatus }, { works: [] }).map(({ label }) => label);
+	assert.deepEqual(labels(undefined), ['怪しい所の確認', 'ノート作成']);
+	// 分け方が決まるまで、ノートの順番は来ない
+	assert.deepEqual(labels('pending'), ['講演の区切り探し']);
+	assert.deepEqual(labels('done'), []);
+	assert.deepEqual(labels('applied'), []);
+	assert.equal(noteStatus({ ...talk, divisionStatus: 'done' }).label, '分け方の確認待ち');
 });

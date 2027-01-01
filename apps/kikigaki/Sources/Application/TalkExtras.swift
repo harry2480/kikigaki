@@ -123,16 +123,20 @@ extension KikigakiService {
 
   /// 録音と同じ形に変え、順につないで1つの講演として加える。
   /// `firstEndedAt` は、初めのファイルの音の最後の時刻。
-  public func importAudio(_ uploads: [URL], _ info: TalkInfo, firstEndedAt: Date) async throws
-    -> Talk
-  {
+  /// `hasManyTalks` なら、文字にした後で講演の区切りを探す。
+  public func importAudio(
+    _ uploads: [URL], _ info: TalkInfo, firstEndedAt: Date, hasManyTalks: Bool = false
+  ) async throws -> Talk {
     try await checkCanPrepare()
     isPreparing = true
     defer { finishPreparing() }
-    return try await addTalk(uploads, info, firstEndedAt: firstEndedAt)
+    return try await addTalk(
+      uploads, info, firstEndedAt: firstEndedAt, hasManyTalks: hasManyTalks)
   }
 
-  func addTalk(_ uploads: [URL], _ info: TalkInfo, firstEndedAt: Date) async throws -> Talk {
+  func addTalk(
+    _ uploads: [URL], _ info: TalkInfo, firstEndedAt: Date, hasManyTalks: Bool
+  ) async throws -> Talk {
     let (parts, board) = (parts, board)
     let talk = try await Task.detached(priority: .utility) {
       let file = try parts.importer.adopt(
@@ -151,6 +155,8 @@ extension KikigakiService {
       try await parts.sessions.end(session.id, at: file.modifiedAt)
       return talk
     }.value
+    // 印を付けられなくても、取り込みは終わっている。後から画面で探せる
+    if hasManyTalks { try? await division.request(talk.id) }
     announce(talk)
     parts.log.record("音声を取り込み: 講演\(talk.id)")
     return talk
@@ -226,6 +232,10 @@ extension KikigakiService {
     isPreparing = true
     defer { isPreparing = false }
     let discarder = parts.discarder
+    var origins: Set<Talk.ID> = []
+    for id in ids {
+      if let origin = try await parts.talks.find(id)?.originID { origins.insert(origin) }
+    }
     do {
       try await parts.talks.delete(ids) { try discarder.discard($0) }
     } catch RepositoryError.notAllowed {
@@ -233,7 +243,8 @@ extension KikigakiService {
         "録音中か、作っている途中のまとめに使う講演があるため、削除していません。終わってからやり直してください")
     }
     discardWork(of: ids)
-    for id in ids { board.add(.talk(id)) }
+    // 分けた講演がすべて消えると、元の講演の状態が変わる
+    for id in ids.union(origins) { board.add(.talk(id)) }
     parts.log.record("講演を削除: \(ids.sorted().map(String.init).joined(separator: "、"))")
   }
 

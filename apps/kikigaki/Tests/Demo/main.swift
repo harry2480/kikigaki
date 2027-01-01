@@ -85,6 +85,7 @@ let model = FakeLanguageModel()
 model.doubts.withLock {
   $0 = ["evaluation": ["observability", "validation"], "agents": ["agencies"], "質問": ["設問"]]
 }
+model.talkLength.withLock { $0 = 4 }
 let audio = try WAVFileStore(directory: folder.audio)
 let service = KikigakiService(
   .init(
@@ -104,7 +105,7 @@ let service = KikigakiService(
     log: FileActivityLog(directory: folder.logs),
     sessions: database.sessions, talks: database.talks, segments: database.segments,
     pauses: database.pauses, speakers: database.speakers,
-    doubts: database.doubts, terms: database.terms,
+    doubts: database.doubts, divisions: database.divisions, terms: database.terms,
     notes: database.notes,
     translations: database.translations, digests: database.digests,
     questions: database.questions, photos: database.photos,
