@@ -2,8 +2,17 @@
 /** @typedef {import("../api.js").Doubt} Doubt */
 /** まだ確かめていない所。 @typedef {{segment: Segment, doubt: Doubt}} Place */
 
-/** 保存される形。サーバーの TranscriptEdit.normalize と同じ。 @param {string} text */
+/** 保存される文の形。改行は残す。サーバーの TranscriptEdit.normalize と同じ。 @param {string} text */
 export function normalize(text) {
+	return text
+		.replace(/\r\n|[\r\u0085\u2028\u2029]/g, '\n')
+		.replace(/[^\S\n]+$/gm, '')
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
+}
+
+/** 置き換える語句の形。1行にする。 @param {string} text */
+export function singleLine(text) {
 	return text
 		.split(/[\n\r\u0085\u2028\u2029]/)
 		.map((line) => line.trim())

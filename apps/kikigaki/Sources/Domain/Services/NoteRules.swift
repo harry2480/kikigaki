@@ -90,14 +90,14 @@ public enum NoteRules {
       let text = texts.filter { !$0.isEmpty }.joined(separator: "\n\n")
       return text.isEmpty ? "なし" : text
     }
-    let originals = join(bodies.map(\.original))
+    let originals = join(bodies.map { withLowerHeadings($0.original) })
     let sections = [
       ("要約", join([summary.overview])),
       ("要点", join([summary.points])),
       ("まとめ", join([withLowerHeadings(summary.digest)])),
       ("キーワード", join([summary.keywords])),
       ("製品と技術の名前", join([summary.names])),
-      ("日本語訳", isJapanese ? originals : join(bodies.map(\.translation))),
+      ("日本語訳", isJapanese ? originals : join(bodies.map { withLowerHeadings($0.translation) })),
       ("原文", isJapanese ? "日本語の講演のため、上の本文と同じです。" : originals),
       ("聞き取りが怪しい所", join(bodies.map(\.doubts))),
     ]

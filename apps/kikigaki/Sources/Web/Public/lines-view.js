@@ -5,6 +5,7 @@ import { isJapanese } from './lib/japanese.js';
 import { draftLabel, isDraftShown, Lines } from './lib/lines.js';
 import { speakerChange } from './lib/speakers.js';
 import { LineEditor } from './line-editor.js';
+import { richNodes, sourceOffset } from './rich-view.js';
 
 /** 原文と訳の一覧。新しい分だけを足し、全体を描き直さない。 */
 export class LinesView {
@@ -160,9 +161,6 @@ export class LinesView {
 		const line = row && this.lines.items[[...this.node.children].indexOf(row)];
 		if (!sentence || line?.kind !== 'segment' || !line.value.text) return null;
 		const isOriginal = sentence.matches('.original');
-		const before = document.createRange();
-		before.setStart(sentence, 0);
-		before.setEnd(range.startContainer, range.startOffset);
 		// 次の文まで選んでいても、初めの文の分だけを使う
 		const inside = range.cloneRange();
 		if (!sentence.contains(range.endContainer)) inside.setEnd(sentence, sentence.childNodes.length);
@@ -170,9 +168,16 @@ export class LinesView {
 		if (phrase === '') return null;
 		return {
 			segment: line.value,
-			offset: isOriginal ? before.toString().length : 0,
+			offset: isOriginal
+				? sourceOffset(
+						/** @type {HTMLElement} */ (sentence),
+						range.startContainer,
+						range.startOffset,
+					)
+				: 0,
 			length: line.value.text.length,
-			phrase: isOriginal ? phrase : '',
+			// 太字の境目などをまたいで選ぶと、生の文には無い語句になる
+			phrase: isOriginal && line.value.text.includes(phrase) ? phrase : '',
 		};
 	}
 
@@ -243,27 +248,38 @@ export class LinesView {
 	#original(segment, lang) {
 		const { editor } = this;
 		const { review } = this.options;
-		const node = element('p', { className: 'original', lang });
-		if (!review) node.textContent = segment.text ?? '';
-		else {
-			for (const { text, doubt } of marks(segment)) {
-				if (!doubt) {
-					node.append(text);
-					continue;
-				}
+		const source = segment.text ?? '';
+		const parts = review ? marks(segment) : [{ text: source, doubt: null }];
+		/** 生の文の一部に、怪しい語句の印を付ける。 @param {string} text @param {number} at */
+		const fill = (text, at) => {
+			let from = 0;
+			return parts.flatMap((part) => {
+				const start = Math.max(from, at);
+				from += part.text.length;
+				const end = Math.min(from, at + text.length);
+				if (start >= end) return [];
+				const shown = source.slice(start, end);
+				const { doubt } = part;
+				if (!doubt || !review) return [shown];
 				const isNow = review.current === doubt.id;
 				const mark = element(
 					'button',
 					{ type: 'button', className: `mark ${isNow ? 'now' : ''}`, 'aria-expanded': isNow },
-					text,
+					shown,
 				);
 				mark.addEventListener('click', (event) => {
 					event.stopPropagation();
 					review.select(doubt.id);
 				});
-				node.append(mark);
-			}
-		}
+				return [mark];
+			});
+		};
+		// 機械の文にある記号は、Markdownとみなさない
+		const rich = segment.original === undefined ? [] : richNodes(source, fill);
+		const node =
+			rich.length > 0
+				? element('div', { className: 'original rich', lang }, ...rich)
+				: element('p', { className: 'original', lang }, ...fill(source, 0));
 		if (!editor) return node;
 		node.tabIndex = 0;
 		node.title = '押すと、その場で直せます';
@@ -363,19 +379,21 @@ export class LinesView {
 	}
 }
 
-/** 押した所が、文の何文字目か。分からなければundefined。 @param {Node} node @param {MouseEvent} event */
+/** 押した所が、文の何文字目か。分からなければundefined。 @param {HTMLElement} node @param {MouseEvent} event */
 function caretAt(node, event) {
 	const caret = document.caretRangeFromPoint?.(event.clientX, event.clientY);
 	if (!caret || !node.contains(caret.startContainer)) return undefined;
-	const range = document.createRange();
-	range.setStart(node, 0);
-	range.setEnd(caret.startContainer, caret.startOffset);
-	return range.toString().length;
+	return sourceOffset(node, caret.startContainer, caret.startOffset);
 }
 
 /** @param {import("./api.js").Segment} segment */
 function translation(segment) {
-	if (segment.translation) return element('p', { className: 'translation' }, segment.translation);
+	if (segment.translation) {
+		const rich = segment.original === undefined ? [] : richNodes(segment.translation);
+		return rich.length > 0
+			? element('div', { className: 'translation rich' }, ...rich)
+			: element('p', { className: 'translation' }, segment.translation);
+	}
 	return segment.translationStatus === 'failed'
 		? element('p', { className: 'translation state bad' }, '翻訳に失敗しました')
 		: element(

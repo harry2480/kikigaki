@@ -862,6 +862,54 @@ button.latest {
 	background: color-mix(in srgb, var(--color-line) 55%, transparent);
 }
 
+.rich > * + * {
+	margin-top: 8px;
+}
+
+.rich .heading {
+	font-weight: 700;
+}
+
+.rich .heading.large {
+	font-size: 1.15em;
+}
+
+.rich ul,
+.rich ol {
+	padding-left: 1.6em;
+	list-style: disc;
+}
+
+.rich ol {
+	list-style: decimal;
+}
+
+.rich blockquote {
+	margin-inline: 0;
+	padding-left: 12px;
+	border-left: 3px solid var(--color-line);
+}
+
+.rich code {
+	padding: 0 4px;
+	background: color-mix(in srgb, var(--color-line) 55%, transparent);
+	border-radius: 4px;
+	font-family: ui-monospace, monospace;
+	font-size: 0.92em;
+}
+
+.rich pre {
+	padding: 8px;
+	overflow-x: auto;
+	background: color-mix(in srgb, var(--color-line) 55%, transparent);
+	border-radius: 4px;
+}
+
+.rich pre code {
+	padding: 0;
+	background: none;
+}
+
 textarea.inline-edit {
 	display: block;
 	box-sizing: border-box;

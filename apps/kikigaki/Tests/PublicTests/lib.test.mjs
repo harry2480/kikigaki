@@ -36,6 +36,7 @@ import {
 	placeFrom,
 	places,
 	replacePhrase,
+	singleLine,
 } from '../../Sources/Web/Public/lib/doubts.js';
 import { takenAt } from '../../Sources/Web/Public/lib/exif.js';
 import {
@@ -61,6 +62,7 @@ import {
 	workText,
 } from '../../Sources/Web/Public/lib/progress.js';
 import { excerpt, matches, replaced, wrongs } from '../../Sources/Web/Public/lib/replace.js';
+import { isPlain, rich } from '../../Sources/Web/Public/lib/rich.js';
 import {
 	noSoundMessage,
 	sourceChoices,
@@ -389,7 +391,8 @@ test('怪しい語句の探し方と置き換え', () => {
 	assert.equal(replacePhrase('gzipからstandardへ', 'standard', 'Zstandard'), 'gzipからZstandardへ');
 	assert.equal(replacePhrase('最起動と最起動', '最起動', '再起動'), '再起動と再起動');
 	assert.equal(replacePhrase('a $1 b', 'a', '$&'), '$& $1 b');
-	assert.equal(normalize('  1行目 \n\n 2行目 '), '1行目 2行目');
+	assert.equal(singleLine('  1行目 \n\n 2行目 '), '1行目 2行目');
+	assert.equal(normalize(' # 題\r\n\n\n\n- 一 \n  - 二\n'), '# 題\n\n- 一\n  - 二');
 });
 
 test('答えから根拠の印を読む', () => {
@@ -750,4 +753,59 @@ test('複数の講演を分ける間の言葉と処理', () => {
 	assert.deepEqual(labels('done'), []);
 	assert.deepEqual(labels('applied'), []);
 	assert.equal(noteStatus({ ...talk, divisionStatus: 'done' }).label, '分け方の確認待ち');
+});
+
+test('直した文のMarkdownを読み、どの文字も生の文の位置を持つ', () => {
+	const source =
+		'## 見出し\n**太字**と`code`と[リンク](https://example.com/a)\n次の行\n\n- 一\n  - *二*\n3. 三\n> 引用\n```\n**x**\n```';
+	const blocks = rich(source);
+	assert.deepEqual(
+		blocks.map(({ type, rows }) => [type, rows.length]),
+		[
+			['heading', 1],
+			['paragraph', 2],
+			['bullets', 2],
+			['numbers', 1],
+			['quote', 1],
+			['code', 1],
+		],
+	);
+	const pieces = blocks.flatMap(({ rows }) => rows.flatMap((row) => row.pieces));
+	for (const { text, at } of pieces) assert.equal(source.slice(at, at + text.length), text);
+	assert.deepEqual(
+		pieces.map(({ text, styles }) => text + styles.join()),
+		[
+			'見出し',
+			'太字bold',
+			'と',
+			'codecode',
+			'と',
+			'リンク',
+			'次の行',
+			'一',
+			'二italic',
+			'三',
+			'引用',
+			'**x**',
+		],
+	);
+	assert.equal(pieces[5].href, 'https://example.com/a');
+	assert.deepEqual([blocks[2].rows[1].depth, blocks[3].rows[0].number], [1, 3]);
+});
+
+test('記号に見えるだけの文字と、HTMLや安全でないリンクは、文字のまま残す', () => {
+	for (const text of [
+		'2*3*4',
+		'SELECT *, COUNT(*)',
+		'閉じない**太字',
+		'#タグ',
+		'-5度',
+		'<b>x</b>',
+		'[x](javascript:alert)',
+	]) {
+		const blocks = rich(text);
+		assert.ok(isPlain(blocks), text);
+		assert.equal(blocks[0].rows[0].pieces[0].text, text);
+	}
+	assert.equal(isPlain(rich('1行目\n2行目')), false);
 });
