@@ -13,7 +13,9 @@ public struct TalkInfo: Equatable, Sendable {
 
 /// 録音の流れで起きたこと。後ろの処理は、これを順番に受け取る。
 public enum RecordingEvent: Sendable {
-  case started(talk: TalkInfo, microphone: String, audioFile: String, at: Date)
+  /// `broadcast` は、録音しているYouTubeの配信。
+  case started(
+    talk: TalkInfo, microphone: String, audioFile: String, at: Date, broadcast: VideoLink? = nil)
   /// `at` は音が鳴り始めた時刻。
   case audio([Int16], position: AudioPosition, at: Date)
   case paused(position: AudioPosition, at: Date)
@@ -131,7 +133,8 @@ public actor Recorder {
     output.yield(
       .started(
         talk: talk, microphone: source.name, audioFile: writer.name,
-        at: broadcastStart ?? startedAt))
+        at: broadcastStart ?? startedAt,
+        broadcast: source.kind.isBroadcast ? VideoLink(id: source.id) : nil))
     consumer = Task { [weak self] in
       for await event in stream {
         await self?.receive(event)

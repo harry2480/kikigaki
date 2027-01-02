@@ -699,7 +699,7 @@
 	}
 
 	.talk > .page-head,
-	.talk-head a {
+	.talk-head a:not(.video-link) {
 		display: none;
 	}
 

@@ -6,7 +6,8 @@ import Foundation
 /// 1件ずつ順番に書き、失敗したら同じものを書けるまで繰り返す。呼び出し元は待たない。
 public final class RecordLedger: Sendable {
   public enum Entry: Sendable {
-    case session(startedAt: Date, microphone: String, audioFile: String)
+    case session(
+      startedAt: Date, microphone: String, audioFile: String, broadcast: VideoLink? = nil)
     case talk(TalkInfo, start: AudioPosition, startedAt: Date)
     case segment(AudioRange, startedAt: Date)
     case pause(position: AudioPosition, at: Date)
@@ -120,9 +121,9 @@ private struct LedgerWriter {
 
   private mutating func write(_ entry: RecordLedger.Entry) async throws {
     switch entry {
-    case .session(let startedAt, let microphone, let audioFile):
+    case .session(let startedAt, let microphone, let audioFile, let broadcast):
       sessionID = try await repositories.sessions.create(
-        startedAt: startedAt, microphone: microphone, audioFile: audioFile
+        startedAt: startedAt, microphone: microphone, audioFile: audioFile, broadcast: broadcast
       ).id
     case .talk(let info, let start, let startedAt):
       guard let sessionID else { return }

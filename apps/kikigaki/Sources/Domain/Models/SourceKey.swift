@@ -19,6 +19,21 @@ public struct SourceKey: RawRepresentable, Hashable, Codable, Sendable {
 
   public init(_ link: VideoLink) { rawValue = "youtube:\(link.id)" }
 
+  /// 録音した配信。途中からのことがあるので、同じ動画の取り込みは断らない。元の動画を開くためだけに使う。
+  public init(broadcast link: VideoLink) { rawValue = "broadcast:\(link.id)" }
+
+  /// この録音の、始まりから `seconds` の所の元の動画。YouTubeから取り込んだか録音したものでなければnil。
+  public func videoURL(at seconds: Double) -> String? {
+    let parts = rawValue.split(separator: ":", maxSplits: 1)
+    guard parts.count == 2, let link = VideoLink(id: String(parts[1])) else { return nil }
+    switch parts[0] {
+    case "youtube": return seconds < 1 ? link.url : "\(link.url)&t=\(Int(seconds))s"
+    // 途中から録った配信では、録音の位置と動画の位置が合わない
+    case "broadcast": return link.url
+    default: return nil
+    }
+  }
+
   /// 録音と同じ形に変えた音。全体に散らした所だけを読むので、長い録音でもすぐに求まる。
   public init(audioOf length: AudioPosition, read: (AudioRange) throws -> [Int16]) rethrows {
     let (spots, width): (Int64, Int64) = (64, 4_096)

@@ -17,6 +17,8 @@ public protocol ImportRepository: Sendable {
 
   /// 前に取り込んだか、録音した音。`keys` の順に、あるものだけを返す。
   func known(_ keys: [SourceKey]) async throws -> [KnownSource]
+  /// この録音の、元の動画の見分け。
+  func videoKey(sessionID: Session.ID) async throws -> SourceKey?
   /// `source` と同じ音として覚える。
   func remember(_ keys: [SourceKey], as source: KnownSource) async throws
   /// 終わった録音のうち、変えた後の音の見分けをまだ覚えていないもの。

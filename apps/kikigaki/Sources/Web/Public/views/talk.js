@@ -42,6 +42,16 @@ const TABS = [
 export function talkView(state, id, onDeleted, onTab) {
 	const audioURL = `/api/talks/${id}/audio`;
 	const title = element('h1');
+	const video = setIcon(
+		element('a', {
+			className: 'video-link',
+			target: '_blank',
+			rel: 'noopener noreferrer',
+			hidden: true,
+		}),
+		'video',
+		'YouTubeで元の動画を開く',
+	);
 	const facts = element('p', { className: 'hint' });
 	const note = element('section', { className: 'talk-note', 'aria-label': '講演ノート' });
 	/** 初めの読み込みが終わるまで、中身の代わりに出す。 */
@@ -486,6 +496,8 @@ export function talkView(state, id, onDeleted, onTab) {
 		const { talk, segments } = detail;
 		showTabs();
 		title.textContent = talk.displayName;
+		video.hidden = detail.videoUrl === undefined;
+		if (detail.videoUrl !== undefined) video.href = detail.videoUrl;
 		facts.textContent = [dateTime(talk.startedAt), duration(talk.seconds), talk.languageLabel].join(
 			' ・ ',
 		);
@@ -658,7 +670,7 @@ export function talkView(state, id, onDeleted, onTab) {
 					'div',
 					{},
 					element('a', { href: '#/talks' }, '講演の一覧へ戻る'),
-					element('div', { className: 'talk-title' }, title, rename),
+					element('div', { className: 'talk-title' }, title, rename, video),
 					facts,
 				),
 				actions,

@@ -5,14 +5,22 @@ import GRDB
 struct GRDBSessionRepository: SessionRepository {
   let writer: any DatabaseWriter
 
-  func create(startedAt: Date, microphone: String, audioFile: String) async throws -> Session {
+  func create(
+    startedAt: Date, microphone: String, audioFile: String, broadcast: VideoLink?
+  ) async throws -> Session {
     try await writer.write { db in
       try db.execute(
         sql: "INSERT INTO sessions (startedAt, microphone, audioFile) VALUES (?, ?, ?)",
         arguments: [startedAt, microphone, audioFile])
-      return Session(
+      let session = Session(
         id: db.lastInsertedRowID, startedAt: startedAt, endedAt: nil,
         microphone: microphone, audioFile: audioFile)
+      if let broadcast {
+        try GRDBImportRepository.insert(
+          [SourceKey(broadcast: broadcast)], name: microphone, addedAt: startedAt,
+          sessionID: session.id, db)
+      }
+      return session
     }
   }
 

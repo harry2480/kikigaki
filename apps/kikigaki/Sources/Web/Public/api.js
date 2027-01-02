@@ -34,7 +34,7 @@
  *   speakerStatus: Status | undefined, doubtStatus: Status | undefined,
  *   divisionStatus: Status | "applied" | undefined, originId: number | undefined, speakers: Speaker[], start: number, pauses: Pause[], photos: Photo[]}} Talk
  * @typedef {{first: number, last: number, name: string, isRepeated: boolean, isSure: boolean}} DivisionPart 1つの講演の、初めと終わりの文の番号
- * @typedef {{talk: Talk, segments: Segment[], note: string | undefined, divisionParts: DivisionPart[], divided: Talk[], origin: Talk | undefined, siblings: Talk[]}} TalkDetail
+ * @typedef {{talk: Talk, segments: Segment[], note: string | undefined, divisionParts: DivisionPart[], divided: Talk[], origin: Talk | undefined, siblings: Talk[], videoUrl: string | undefined}} TalkDetail
  * @typedef {{questionId: number, talkId: number, text: string}} Answer 作っている途中の答え
  * @typedef {{segments: Segment[], talks: Talk[], removedTalks: number[], hasDigests: boolean, questionTalks: number[]}} Updates
  * @typedef {{id: number, heard: string, written: string, note: string}} Term
