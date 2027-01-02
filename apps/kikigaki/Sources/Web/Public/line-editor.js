@@ -7,6 +7,7 @@ import { time } from './lib/format.js';
 import { isJapanese } from './lib/japanese.js';
 import { soundAt } from './lib/listen.js';
 import { continued, decorate } from './lib/marks.js';
+import { halves, savedOffset } from './lib/split.js';
 import { markIcon } from './mark-icons.js';
 import { richNodes } from './rich-view.js';
 
@@ -157,7 +158,7 @@ export class LineEditor {
 			'この文を削除',
 		);
 		deletion.classList.add('bad');
-		const { listen, replace } = this.view.options;
+		const { listen, replace, split, reassign } = this.view.options;
 		const editor = element(
 			'div',
 			{ className: 'editor' },
@@ -200,6 +201,12 @@ export class LineEditor {
 								'語句を置き換える',
 							),
 							'置き換え',
+						)
+					: null,
+				split ? plainButton('ここで分ける', () => this.#split(split)) : null,
+				reassign
+					? plainButton('話者を替える', () =>
+							this.#leaveSaved().then((saved) => saved && reassign(saved)),
 						)
 					: null,
 				segment.original === undefined
@@ -307,25 +314,48 @@ export class LineEditor {
 		}, 200);
 	}
 
-	/** @param {boolean} isSaved */
+	/** カーソルのある所か、選んだ所の前で分ける。 @param {(segment: Segment, offset: number) => void} split */
+	async #split(split) {
+		if (!this.current) return;
+		const { value, selectionStart } = this.current.input;
+		if (!halves(value, selectionStart)) {
+			this.toast.show('後の文の初めの文字を選んでから、押してください');
+			return;
+		}
+		const saved = await this.#leaveSaved();
+		if (saved) split(saved, savedOffset(saved.text ?? '', value.slice(0, selectionStart)));
+	}
+
+	/** 直し終え、保存した文を返す。保存できなければundefined。 */
+	async #leaveSaved() {
+		if (!this.current) return undefined;
+		const { id } = this.current;
+		return (await this.#finish(true)) ? this.view.segment(id) : undefined;
+	}
+
+	/** 保存できたかを返す。 @param {boolean} isSaved */
 	#finish(isSaved) {
 		const { current } = this;
-		if (!current) return;
-		if (isSaved) this.#send();
-		else drafts.delete(current.id);
+		if (!current) return Promise.resolve(false);
+		const sending = isSaved ? this.#send() : Promise.resolve(false);
+		if (!isSaved) drafts.delete(current.id);
 		// 欄を外すときにもblurが起きるので、先に終わったことにする
 		this.current = null;
 		this.view.refresh(current.id);
 		this.view.released();
+		return sending;
 	}
 
+	/** 変わっていれば保存する。文がそのまま残るときと、保存できたときはtrue。 */
 	#send() {
 		const { current } = this;
-		if (!current || current.isSent) return;
+		if (!current || current.isSent) return Promise.resolve(false);
 		current.isSent = true;
 		drafts.delete(current.id);
 		const text = normalize(current.input.value);
-		if (text !== '' && text !== normalize(current.base)) this.#save(current.id, text, current.base);
+		return text !== '' && text !== normalize(current.base)
+			? this.#save(current.id, text, current.base)
+			: Promise.resolve(true);
 	}
 
 	/** 残すときは、書きかけのまま続けられる。 */
@@ -381,7 +411,7 @@ export class LineEditor {
 	async #save(id, text, base) {
 		const { view } = this;
 		const before = view.segment(id);
-		if (!before) return;
+		if (!before) return false;
 		const isMachine = text === normalize(before.original ?? before.text ?? '');
 		const after = edited(before, isMachine ? (before.original ?? before.text ?? '') : text);
 		view.put(after);
@@ -397,12 +427,13 @@ export class LineEditor {
 			}
 			drafts.set(id, { text, base: current.text ?? base, problem });
 			view.put(current);
-			return;
+			return false;
 		}
 		this.toast.show('直しました', async () => {
 			await api.editSegment(id, { text: textBefore(before), base: after.text ?? '' });
 			view.put({ ...before, translation: undefined, translationStatus: after.translationStatus });
 		});
+		return true;
 	}
 }
 

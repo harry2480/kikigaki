@@ -1,3 +1,5 @@
+import { normalize } from './doubts.js';
+
 /** @typedef {import("../api.js").Segment} Segment */
 
 /** 分け目を1回で動かす秒数。 */
@@ -10,6 +12,15 @@ export function halves(text, offset) {
 	const first = text.slice(0, offset);
 	const second = text.slice(offset);
 	return first.trim() === '' || second.trim() === '' ? null : { first, second };
+}
+
+/**
+ * 書きかけの `head` までが、保存した文の何文字目か。保存すると、行の終わりの空白などが整うため。
+ * @param {string} text 保存した文 @param {string} head 書きかけの、分ける所より前
+ */
+export function savedOffset(text, head) {
+	const saved = text.startsWith(head) ? head : normalize(head);
+	return Math.min(saved.length, text.length);
 }
 
 /**
