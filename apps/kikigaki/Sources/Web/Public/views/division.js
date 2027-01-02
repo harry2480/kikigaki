@@ -2,6 +2,7 @@ import { api } from '../api.js';
 import { actionButton, closeButton, element, openSheet, run, sheetActions } from '../dom.js';
 import {
 	divisionMessage,
+	edgeText,
 	gaps,
 	joined,
 	lengthOf,
@@ -239,7 +240,7 @@ export function openDivision(detail, { play, player, done }) {
 			step('‹', -1, '前'),
 			step('›', 1, '次'),
 			play ? hear : null,
-			element('q', {}, segment.text),
+			element('q', {}, edgeText(segments, part, side)),
 		);
 	}
 

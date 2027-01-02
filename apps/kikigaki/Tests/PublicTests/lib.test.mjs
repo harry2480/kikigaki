@@ -17,6 +17,7 @@ import {
 } from '../../Sources/Web/Public/lib/cite.js';
 import {
 	divisionMessage,
+	edgeText,
 	gaps,
 	joined,
 	lengthOf,
@@ -291,6 +292,34 @@ test('かなを含む文だけを日本語とみなす', () => {
 	assert.equal(isJapanese('質問です'), true);
 	assert.equal(isJapanese('人工知能'), false);
 	assert.equal(isJapanese('Hello'), false);
+});
+
+test('講演の始まりと終わりの言葉を、文の切れ目で出す', () => {
+	const edge = (side, ...texts) =>
+		edgeText(
+			texts.map((text) => ({ text })),
+			{ first: 0, last: texts.length - 1 },
+			side,
+		);
+	const long = `${'あ'.repeat(90)}。`;
+	// 長ければ、始まりは出だしから、終わりは締めの言葉まで
+	assert.equal(edge('first', `始めます。${long}${long}`), `始めます。${long}`);
+	assert.equal(edge('last', `${long}${long}以上です。`), `${long}以上です。`);
+	// 文の途中で区間が変わっていれば、隣の区間とつなぐ
+	assert.equal(edge('first', 'それでは', '始めます。', long, long), `それでは始めます。${long}`);
+	assert.equal(edge('last', long, long, 'Thank you', 'all. Bye.'), 'Thank you all. Bye.');
+	assert.equal(edge('first', 'v1.2の話です。'), 'v1.2の話です。');
+	// 1つの文が目安より長くても、文末まで出す
+	const sentence = `${'い'.repeat(150)}。`;
+	assert.equal(edge('first', sentence + long), sentence);
+	assert.equal(edge('last', long + sentence), sentence);
+	// 文末が無いまま続けば、読点で切る
+	const endless = `${'う'.repeat(119)}、`.repeat(4);
+	assert.equal(edge('first', endless), `${'う'.repeat(119)}、…`);
+	assert.equal(edge('last', endless), `…${'う'.repeat(119)}、`);
+	// 範囲の外の文は入れない
+	const three = [{ text: '前。' }, { text: '中。' }, { text: '後。' }];
+	assert.equal(edgeText(three, { first: 1, last: 1 }, 'first'), '中。');
 });
 
 test('選んだ所に記号を付け、もう一度押すと外す', () => {
