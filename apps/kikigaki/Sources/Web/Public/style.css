@@ -2668,3 +2668,150 @@ button.add {
 		padding-block: 0 var(--safe-bottom);
 	}
 }
+
+/* 発言の流れ。帯、目盛り、一覧の順 */
+.timeline {
+	margin: 16px 0;
+	padding: 12px;
+	background: var(--color-card);
+	border: 1px solid var(--color-line);
+	border-radius: 16px;
+}
+
+.timeline h2 {
+	margin: 0 0 8px;
+	font-size: 13px;
+}
+
+.timeline-bar {
+	display: flex;
+	gap: 2px;
+	height: 44px;
+	overflow: hidden;
+	border-radius: 10px;
+}
+
+.timeline-bar button {
+	container-type: inline-size;
+	flex-basis: 0;
+	min-width: 4px;
+	min-height: 0;
+	padding: 0;
+	overflow: hidden;
+	color: #fff;
+	font-size: 12px;
+	font-weight: 700;
+	text-align: left;
+	white-space: nowrap;
+	border: 0;
+	border-radius: 0;
+}
+
+.timeline-bar.dense {
+	gap: 0;
+}
+
+.timeline-bar.dense button {
+	min-width: 0;
+}
+
+.timeline-bar span {
+	padding-left: 8px;
+}
+
+/* 名前が入らない幅の区切りは、色だけにする */
+@container (max-width: 72px) {
+	.timeline-bar span {
+		display: none;
+	}
+}
+
+/* 話者の色。どれも白い字が読める濃さにする */
+.timeline [data-color="0"] {
+	background: #254383;
+}
+
+.timeline [data-color="1"] {
+	background: #a8323f;
+}
+
+.timeline [data-color="2"] {
+	background: #5f6f35;
+}
+
+.timeline [data-color="3"] {
+	background: #6b5b95;
+}
+
+.timeline [data-color="4"] {
+	background: #9a4f12;
+}
+
+.timeline [data-color="5"] {
+	background: #1f6b66;
+}
+
+.timeline [data-color="unknown"] {
+	background: #6b6f75;
+}
+
+.timeline-axis {
+	display: flex;
+	justify-content: space-between;
+	margin-top: 4px;
+	color: var(--color-muted);
+	font-size: 11px;
+}
+
+.timeline-list {
+	display: none;
+	grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+	gap: 0 16px;
+	max-height: 264px;
+	margin: 8px 0 0;
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+}
+
+.timeline.open .timeline-list {
+	display: grid;
+}
+
+.timeline-list button {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	width: 100%;
+	min-height: 44px;
+	padding: 0;
+	color: var(--color-text);
+	font-size: 14px;
+	background: none;
+	border: 0;
+}
+
+.timeline-list .from {
+	width: 3.5em;
+	color: var(--color-muted);
+	text-align: left;
+}
+
+.timeline-list i {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 3px;
+}
+
+.timeline-list b {
+	flex: 1;
+	overflow: hidden;
+	text-align: left;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.timeline-more {
+	margin-top: 4px;
+}
