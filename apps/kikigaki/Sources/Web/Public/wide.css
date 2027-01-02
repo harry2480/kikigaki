@@ -630,6 +630,13 @@
 		padding: 14px 0 24px;
 	}
 
+	/* 下のボタンと、左右の端をそろえる */
+	.talks input.talk-search {
+		top: 8px;
+		width: calc(100% - 40px);
+		margin: 12px 20px 8px;
+	}
+
 	.list-tools,
 	.list-status,
 	.digests {
