@@ -70,6 +70,10 @@ public struct TalkDetail: Sendable {
   public let divisionParts: [DivisionPart]
   /// この講演を分けてできた講演。
   public let divided: [Talk]
+  /// この講演が分けてできたものなら、分ける前の録音。消してあれば空。
+  public let origin: Talk?
+  /// 同じ録音を分けてできた講演。この講演も含み、始まりの順に並ぶ。
+  public let siblings: [Talk]
 }
 
 /// 画面に送る変化の中身。
@@ -689,6 +693,12 @@ public actor KikigakiService {
   public func talk(_ id: Talk.ID) async throws -> TalkDetail {
     guard let talk = try await parts.talks.find(id) else { throw RepositoryError.notFound }
     let segments = try await parts.segments.all(talkID: id)
+    var origin: Talk?
+    var siblings: [Talk] = []
+    if let originID = talk.originID {
+      origin = try await parts.talks.find(originID)
+      siblings = try await parts.divisions.divided(from: originID)
+    }
     return TalkDetail(
       talk: talk, segments: segments,
       translations: Self.bySegment(try await parts.translations.all(talkID: id)),
@@ -698,7 +708,8 @@ public actor KikigakiService {
       photos: try await parts.photos.all(sessionID: talk.sessionID),
       note: talk.noteFile.flatMap { try? parts.noteStore.read($0) },
       divisionParts: talk.divisionStatus == nil ? [] : try await parts.divisions.parts(talkID: id),
-      divided: try await parts.divisions.divided(from: id))
+      divided: try await parts.divisions.divided(from: id),
+      origin: origin, siblings: siblings)
   }
 
   public func rename(_ id: Talk.ID, _ info: TalkInfo) async throws {

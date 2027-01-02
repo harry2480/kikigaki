@@ -14,7 +14,7 @@ import { setIcon } from '../icons.js';
 import { tabHash } from '../lib/cite.js';
 import { dateTime, duration, time } from '../lib/format.js';
 import { dividedWork, running, talkWorks, withRemaining, workText } from '../lib/progress.js';
-import { byDay, noteStatus } from '../lib/talks.js';
+import { byDay, groupParts, noteStatus } from '../lib/talks.js';
 import { markdown } from '../markdown-view.js';
 import { loadFailed, loading, preparationBar } from '../progress-view.js';
 import { openDelete } from './delete.js';
@@ -49,6 +49,8 @@ export function talksView(state, path) {
 	let isListLoaded = false;
 	/** @type {Set<number>} */
 	const opened = new Set();
+	/** 分けた講演を開いている録音。 @type {Set<number>} */
+	const openedParts = new Set();
 	let isPastOpen = false;
 	let isClosed = false;
 
@@ -108,8 +110,8 @@ export function talksView(state, path) {
 		await load();
 	};
 
-	/** @param {Talk} talk */
-	function row(talk) {
+	/** @param {Talk} talk @param {Map<number, Talk[]>} parts 分けた講演 @returns {HTMLElement} */
+	function row(talk, parts) {
 		const statuses = ['wide-only', ''].map((name) => ({ name, node: element('span') }));
 		const bar = element('progress', { 'aria-label': '処理の進み具合' });
 		const refresh = () => {
@@ -140,6 +142,7 @@ export function talksView(state, path) {
 			statuses[0].node,
 			bar,
 		);
+		const inside = parts.get(talk.id) ?? [];
 		return element(
 			'li',
 			{},
@@ -155,19 +158,39 @@ export function talksView(state, path) {
 					setIcon(actionButton('', rename(talk)), 'edit', '名前と言語を変更'),
 				),
 			),
+			inside.length > 0 ? partRows(talk, inside, parts) : null,
 		);
+	}
+
+	/**
+	 * 1つの録音を分けた講演。初めは畳んでおく。
+	 * @param {Talk} origin @param {Talk[]} inside @param {Map<number, Talk[]>} parts @returns {HTMLElement}
+	 */
+	function partRows(origin, inside, parts) {
+		const details = element(
+			'details',
+			{ className: 'talk-parts', open: openedParts.has(origin.id) },
+			element('summary', {}, `分けた講演（${inside.length}件）`),
+			element('ul', { className: 'talk-rows' }, ...inside.map((talk) => row(talk, parts))),
+		);
+		details.addEventListener('toggle', () => {
+			if (details.open) openedParts.add(origin.id);
+			else openedParts.delete(origin.id);
+		});
+		return details;
 	}
 
 	function showList() {
 		remove.hidden = !talks.some((talk) => talk.seconds !== undefined);
 		refreshRows = [];
+		const { tops, parts } = groupParts(talks);
 		list.replaceChildren(
-			...byDay(talks).map((group) =>
+			...byDay(tops).map((group) =>
 				element(
 					'section',
 					{ className: 'day' },
 					element('h2', {}, group.day),
-					element('ul', { className: 'talk-rows' }, ...group.talks.map(row)),
+					element('ul', { className: 'talk-rows' }, ...group.talks.map((talk) => row(talk, parts))),
 				),
 			),
 		);
@@ -176,11 +199,24 @@ export function talksView(state, path) {
 		}
 	}
 
+	/** 読む講演が畳んだ中にあれば、開いておく。 @param {number | undefined} id */
+	function revealPart(id) {
+		const link = list.querySelector(`a[href="#/talks/${id}"]`);
+		for (
+			let box = link?.closest('details');
+			box;
+			box = box.parentElement?.closest('details') ?? null
+		)
+			box.open = true;
+	}
+
 	/** 選んだ講演に印を付け、その中身を出す。 */
 	function showDetail() {
 		if (picked !== undefined) selected = picked;
 		// 広い画面では、選んでいなくても一番上の講演を出す。新しい講演が増えても、読んでいるものは替えない
-		const target = wide.matches ? (selected ?? detail?.id ?? talks[0]?.id) : picked;
+		const target = wide.matches
+			? (selected ?? detail?.id ?? groupParts(talks).tops[0]?.id)
+			: picked;
 		node.dataset.open = picked === undefined ? 'list' : 'talk';
 		for (const link of list.querySelectorAll('a')) {
 			if (link.getAttribute('href') === `#/talks/${target}`)
@@ -188,6 +224,7 @@ export function talksView(state, path) {
 			else link.removeAttribute('aria-current');
 		}
 		if (target === detail?.id) return;
+		revealPart(target);
 		detail?.view.close?.();
 		detail =
 			target === undefined
@@ -336,11 +373,13 @@ export function talksView(state, path) {
 		const [latest, made] = await Promise.all([api.talks(), api.digests()]);
 		if (isClosed) return;
 		talks = latest;
+		const isFirst = !isListLoaded;
 		isListLoaded = true;
 		showList();
 		showVideo();
 		showDigests(made);
 		if (wide.matches) showDetail();
+		if (isFirst) revealPart(detail?.id);
 	}
 
 	const reload = () =>

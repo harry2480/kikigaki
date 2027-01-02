@@ -106,6 +106,20 @@ export function lengthOf(segments, { first, last }) {
 	return segments[last].position + segments[last].seconds - segments[first].position;
 }
 
+/**
+ * 同じ録音を分けた講演の中での、何番目かと前後。1つしか無ければ返さない。
+ * @param {Pick<import("../api.js").TalkDetail, "talk" | "siblings">} detail
+ */
+export function seriesOf({ talk, siblings }) {
+	const index = siblings.findIndex(({ id }) => id === talk.id);
+	if (index < 0 || siblings.length < 2) return undefined;
+	return {
+		position: `${index + 1}/${siblings.length}`,
+		previous: siblings[index - 1],
+		next: siblings[index + 1],
+	};
+}
+
 /** 講演の区切りを探す間と、分け方を決めるまでの言葉。 @param {import("../api.js").TalkDetail} detail */
 export function divisionMessage({ talk, divisionParts, divided }) {
 	switch (talk.divisionStatus) {

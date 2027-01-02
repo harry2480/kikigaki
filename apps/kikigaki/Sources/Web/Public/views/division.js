@@ -8,6 +8,7 @@ import {
 	nearest,
 	partsOf,
 	secondsOf,
+	seriesOf,
 	withEnd,
 	withGap,
 	withStart,
@@ -20,6 +21,58 @@ import { clock, duration } from '../lib/format.js';
 
 /** 終わりを聞かせるとき、終わりの何秒前から流すか。 */
 const TAIL = 8;
+
+/** 分ける前の録音の名前と何番目か、前後の講演。分けてできた講演でなければ、何も出さない。 */
+export function seriesBar() {
+	const node = element('section', {
+		className: 'series',
+		'aria-label': '同じ録音の講演',
+		hidden: true,
+	});
+	let shown = '';
+
+	/** @param {TalkDetail} detail */
+	function show(detail) {
+		const { origin } = detail;
+		const series = seriesOf(detail);
+		const key = JSON.stringify(
+			[origin, series?.previous, series?.next].map((talk) => [talk?.id, talk?.displayName]),
+		);
+		if (`${series?.position} ${key}` === shown) return;
+		shown = `${series?.position} ${key}`;
+		node.hidden = !origin && !series;
+		const step = (
+			/** @type {string} */ label,
+			/** @type {import("../api.js").Talk | undefined} */ talk,
+		) =>
+			talk
+				? element('a', { href: `#/talks/${talk.id}`, title: talk.displayName }, label)
+				: element('span', { className: 'hint' }, label);
+		node.replaceChildren(
+			...(origin
+				? [
+						element(
+							'a',
+							{ href: `#/talks/${origin.id}`, className: 'series-origin', title: '分ける前の録音' },
+							origin.displayName,
+						),
+					]
+				: []),
+			...(series
+				? [
+						element(
+							'span',
+							{ className: 'series-steps' },
+							step('‹ 前', series.previous),
+							element('span', {}, series.position),
+							step('次 ›', series.next),
+						),
+					]
+				: []),
+		);
+	}
+	return { node, show };
+}
 
 /**
  * 講演の区切りの様子と、次にできること。分ける作業をしていなければ、何も出さない。
@@ -48,12 +101,11 @@ export function divisionBar({ open, reload, undo }) {
 		const key = JSON.stringify([
 			message,
 			talk.divisionStatus,
-			talk.originId,
 			divided.map(({ id, displayName }) => [id, displayName]),
 		]);
 		if (key === shown) return;
 		shown = key;
-		node.hidden = message === undefined && talk.originId === undefined;
+		node.hidden = message === undefined;
 		status.hidden = message === undefined;
 		text.textContent = message?.text ?? '';
 		hint.textContent = message?.hint ?? '';
@@ -88,12 +140,7 @@ export function divisionBar({ open, reload, undo }) {
 			failed: [find, dismiss('分けずに使う')],
 			applied: [actionButton('分ける前に戻す', async () => undo())],
 		};
-		buttons.replaceChildren(
-			...(choices[talk.divisionStatus ?? ''] ?? []),
-			...(talk.originId === undefined
-				? []
-				: [element('a', { href: `#/talks/${talk.originId}` }, '分ける前の録音を見る')]),
-		);
+		buttons.replaceChildren(...(choices[talk.divisionStatus ?? ''] ?? []));
 	}
 	return { node, show };
 }

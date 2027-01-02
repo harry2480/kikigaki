@@ -1273,6 +1273,57 @@ button.mark.now {
 	font-variant-numeric: tabular-nums;
 }
 
+.talk-parts > summary {
+	display: flex;
+	align-items: center;
+	min-height: 44px;
+	font-size: 13px;
+}
+
+.talk-parts > summary::before {
+	content: "▸";
+	margin-right: 6px;
+}
+
+.talk-parts[open] > summary::before {
+	content: "▾";
+}
+
+.talk-parts > .talk-rows {
+	padding-left: 14px;
+	border-left: 2px solid var(--color-line);
+}
+
+.talk-parts .talk-rows > li:last-child {
+	border-bottom: 0;
+}
+
+.talk-parts .talk-rows strong {
+	font-size: 15px;
+}
+
+.series {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 16px;
+	align-items: center;
+	justify-content: space-between;
+	font-size: 13px;
+}
+
+.series a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+}
+
+.series-steps {
+	display: inline-flex;
+	gap: 14px;
+	align-items: center;
+	font-variant-numeric: tabular-nums;
+}
+
 .row-actions,
 .list-tools {
 	display: flex;
@@ -2165,8 +2216,7 @@ button.add {
 	padding-left: 20px;
 }
 
-.division li a,
-.division-actions a {
+.division li a {
 	display: inline-flex;
 	align-items: center;
 	min-height: 44px;

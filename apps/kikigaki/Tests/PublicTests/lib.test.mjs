@@ -23,6 +23,7 @@ import {
 	nearest,
 	partsOf,
 	secondsOf,
+	seriesOf,
 	withEnd,
 	withGap,
 	withStart,
@@ -79,7 +80,12 @@ import {
 	sourceLabel,
 } from '../../Sources/Web/Public/lib/sources.js';
 import { speakerChange, speakerMessage } from '../../Sources/Web/Public/lib/speakers.js';
-import { byDay, deleteMessage, noteStatus } from '../../Sources/Web/Public/lib/talks.js';
+import {
+	byDay,
+	deleteMessage,
+	groupParts,
+	noteStatus,
+} from '../../Sources/Web/Public/lib/talks.js';
 import { behindText, infoText, toolText } from '../../Sources/Web/Public/lib/video.js';
 
 test('止める質問は、答えている途中のものが先', () => {
@@ -214,6 +220,33 @@ test('ノートの怪しい所から、直した語句だけを除く', () => {
 	];
 	assert.deepEqual(leftDoubts(texts, segments), [texts[1], texts[3], texts[4]]);
 	assert.deepEqual(leftDoubts(['なし'], segments), ['なし']);
+});
+
+test('分けた講演を、元の録音の下に始まりの順でまとめる', () => {
+	const talk = (id, originId, start = 0) => ({ id, originId, start });
+	// 元の録音(9)が消えている講演は、ほかと同じに並べる
+	const talks = [talk(5), talk(4, 1, 20), talk(3, 1, 10), talk(2, 9), talk(1), talk(6, 4)];
+	const { tops, parts } = groupParts(talks);
+	assert.deepEqual(
+		tops.map(({ id }) => id),
+		[5, 2, 1],
+	);
+	assert.deepEqual(
+		[...parts].map(([id, group]) => [id, group.map((item) => item.id)]),
+		[
+			[1, [3, 4]],
+			[4, [6]],
+		],
+	);
+});
+
+test('分けた講演の、何番目かと前後が分かる', () => {
+	const siblings = [{ id: 3 }, { id: 4 }, { id: 7 }];
+	const at = (id) => seriesOf({ talk: { id }, siblings });
+	assert.deepEqual(at(3), { position: '1/3', previous: undefined, next: { id: 4 } });
+	assert.deepEqual(at(7), { position: '3/3', previous: { id: 4 }, next: undefined });
+	assert.equal(at(9), undefined);
+	assert.equal(seriesOf({ talk: { id: 3 }, siblings: [{ id: 3 }] }), undefined);
 });
 
 test('講演を日付ごとに分け、ノートの状態を言葉にする', () => {
