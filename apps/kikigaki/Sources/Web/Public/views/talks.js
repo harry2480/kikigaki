@@ -14,7 +14,7 @@ import { setIcon } from '../icons.js';
 import { tabHash } from '../lib/cite.js';
 import { dateTime, duration, time } from '../lib/format.js';
 import { dividedWork, running, talkWorks, withRemaining, workText } from '../lib/progress.js';
-import { byDay, groupParts, noteStatus } from '../lib/talks.js';
+import { byDay, groupParts, noteStatus, searchTalks } from '../lib/talks.js';
 import { markdown } from '../markdown-view.js';
 import { loadFailed, loading, preparationBar } from '../progress-view.js';
 import { backgroundImports } from './background.js';
@@ -164,7 +164,12 @@ export function talksView(state, path) {
 	function showList() {
 		remove.hidden = !talks.some((talk) => talk.seconds !== undefined);
 		refreshRows = [];
-		const { tops, parts } = groupParts(talks);
+		search.hidden = talks.length === 0;
+		// 探している間は、分けた講演も畳まずに、合うものだけを並べる
+		const { tops, parts } =
+			search.value.trim() === ''
+				? groupParts(talks)
+				: { tops: searchTalks(talks, search.value), parts: new Map() };
 		list.replaceChildren(
 			...byDay(tops).map((group) =>
 				element(
@@ -177,6 +182,8 @@ export function talksView(state, path) {
 		);
 		if (talks.length === 0) {
 			list.append(element('p', { className: 'empty' }, 'まだ講演がありません'));
+		} else if (tops.length === 0) {
+			list.append(element('p', { className: 'empty' }, '合う講演はありません'));
 		}
 	}
 
@@ -381,6 +388,19 @@ export function talksView(state, path) {
 	function loadList() {
 		if (!isListLoaded && (wide.matches || picked === undefined)) reload();
 	}
+	const search = element('input', {
+		type: 'search',
+		className: 'talk-search',
+		placeholder: '講演を検索',
+		autocomplete: 'off',
+		'aria-label': '講演を検索',
+		hidden: true,
+	});
+	search.addEventListener('input', () => {
+		showList();
+		showDetail();
+		revealPart(detail?.id);
+	});
 	const summarize = actionButton('講演をまとめる', openDigest);
 	summarize.hidden = true;
 	const remove = actionButton(
@@ -399,6 +419,7 @@ export function talksView(state, path) {
 			element(
 				'div',
 				{ className: 'page-scroll' },
+				search,
 				element(
 					'div',
 					{ className: 'list-tools' },

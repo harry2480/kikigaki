@@ -95,6 +95,7 @@ import {
 	deleteMessage,
 	groupParts,
 	noteStatus,
+	searchTalks,
 } from '../../Sources/Web/Public/lib/talks.js';
 import { spokenLength, turns } from '../../Sources/Web/Public/lib/timeline.js';
 import { behindText, infoText, toolText } from '../../Sources/Web/Public/lib/video.js';
@@ -295,6 +296,22 @@ test('講演を日付ごとに分け、ノートの状態を言葉にする', ()
 	);
 	assert.equal(noteStatus(talk(15)).label, '録音中');
 	assert.deepEqual(noteStatus(talk(15, 'failed')), { label: '失敗', tone: 'bad' });
+});
+
+test('講演を、名前と日時と言語で探す', () => {
+	const talk = (id, displayName, day, languageLabel) => ({
+		id,
+		displayName,
+		startedAt: new Date(2027, 0, day, 10, 5),
+		languageLabel,
+	});
+	const talks = [talk(1, 'AIの評価', 15, '日本語'), talk(2, 'Ｒｅａｃｔの設計', 16, '英語')];
+	const ids = (query) => searchTalks(talks, query).map(({ id }) => id);
+	assert.deepEqual(ids(' 　'), [1, 2]);
+	assert.deepEqual(ids('react'), [2]);
+	assert.deepEqual(ids('ａｉ　評価'), [1]);
+	assert.deepEqual(ids('1月16日'), [2]);
+	assert.deepEqual(ids('評価 英語'), []);
 });
 
 test('かなを含む文だけを日本語とみなす', () => {

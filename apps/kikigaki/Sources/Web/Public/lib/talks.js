@@ -1,4 +1,4 @@
-import { dayWithWeekday } from './format.js';
+import { dateTime, dayWithWeekday } from './format.js';
 import { host } from './host.js';
 
 /** @typedef {import("../api.js").Talk} Talk */
@@ -79,6 +79,20 @@ export function groupParts(talks) {
 	}
 	for (const group of parts.values()) group.sort((a, b) => a.start - b.start || a.id - b.id);
 	return { tops, parts };
+}
+
+/**
+ * 講演名、日時、言語に、空白で区切った語をすべて含む講演。全角と半角、大文字と小文字は区別しない。
+ * @param {Talk[]} talks @param {string} query @returns {Talk[]}
+ */
+export function searchTalks(talks, query) {
+	/** @param {string} text */
+	const fold = (text) => text.normalize('NFKC').toLowerCase();
+	const words = fold(query).split(/\s+/).filter(Boolean);
+	return talks.filter((talk) => {
+		const text = fold(`${talk.displayName} ${dateTime(talk.startedAt)} ${talk.languageLabel}`);
+		return words.every((word) => text.includes(word));
+	});
 }
 
 /** 消す前の確認の文。 @param {Talk[]} talks */
