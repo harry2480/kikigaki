@@ -142,9 +142,9 @@ struct GRDBDivisionRepository: DivisionRepository {
       try db.execute(
         sql: """
           INSERT INTO segments (
-            talkId, startFrame, endFrame, startedAt, text, editedText, speaker, status,
-            failureCount)
-          SELECT ?, startFrame, endFrame, startedAt, text, editedText, speaker,
+            talkId, startFrame, endFrame, startedAt, text, editedText, partText, wholeStart,
+            speaker, status, failureCount)
+          SELECT ?, startFrame, endFrame, startedAt, text, editedText, partText, wholeStart, speaker,
             \(unfinishedAsPending("status")), failureCount
           FROM segments WHERE id = ?
           """,
@@ -183,7 +183,7 @@ struct GRDBDivisionRepository: DivisionRepository {
     "CASE \(column) WHEN 'processing' THEN 'pending' ELSE \(column) END"
   }
 
-  private static func encode(_ parts: [DivisionPart]) throws -> String {
+  static func encode(_ parts: [DivisionPart]) throws -> String {
     String(decoding: try JSONEncoder().encode(parts), as: UTF8.self)
   }
 }

@@ -79,6 +79,46 @@ struct GRDBSpeakerRepository: SpeakerRepository {
     }
   }
 
+  func assign(_ speaker: SpeakerChoice, to ids: [Segment.ID], talkID: Talk.ID) async throws {
+    try await writer.write { db in
+      let status = try String.fetchOne(
+        db, sql: "SELECT speakerStatus FROM talks WHERE id = ?", arguments: [talkID])
+      guard status == ProcessingStatus.done.rawValue else { throw RepositoryError.notAllowed }
+      let number: Int
+      switch speaker {
+      case .known(let known):
+        guard
+          try Bool.fetchOne(
+            db, sql: "SELECT EXISTS (SELECT 1 FROM speakers WHERE talkId = ? AND number = ?)",
+            arguments: [talkID, known]) == true
+        else { throw RepositoryError.notFound }
+        number = known
+      case .named(let name):
+        if let same = try Int.fetchOne(
+          db, sql: "SELECT number FROM speakers WHERE talkId = ? AND name = ? ORDER BY number",
+          arguments: [talkID, name])
+        {
+          number = same
+        } else {
+          let last = try Int.fetchOne(
+            db, sql: "SELECT MAX(number) FROM speakers WHERE talkId = ?", arguments: [talkID])
+          number = (last ?? 0) + 1
+          try db.execute(
+            sql: "INSERT INTO speakers (talkId, number, name) VALUES (?, ?, ?)",
+            arguments: [talkID, number, name])
+        }
+      }
+      for id in ids {
+        try db.executeExpectingChange(
+          sql: "UPDATE segments SET speaker = ? WHERE id = ? AND talkId = ?",
+          arguments: [number, id, talkID])
+      }
+      try db.execute(
+        sql: "UPDATE talks SET isEditedSinceNote = 1 WHERE id = ? AND noteStatus IS NOT NULL",
+        arguments: [talkID])
+    }
+  }
+
   func all(talkID: Talk.ID) async throws -> [Speaker] {
     try await writer.read { db in
       try Row.fetchAll(

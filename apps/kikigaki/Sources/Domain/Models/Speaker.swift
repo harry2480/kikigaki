@@ -22,3 +22,10 @@ public struct Speaker: Equatable, Sendable {
     return normalized.count <= maximumNameLength ? normalized : nil
   }
 }
+
+/// 文に付け直す話者。
+public enum SpeakerChoice: Equatable, Sendable {
+  case known(Int)
+  /// 同じ名前の話者がいなければ、新しく加える。
+  case named(String)
+}

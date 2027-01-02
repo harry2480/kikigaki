@@ -1,5 +1,6 @@
 import { element } from './dom.js';
 import { soundAt } from './lib/listen.js';
+import { halves } from './lib/split.js';
 
 /**
  * 選んだ所。`offset` は文の何文字目から選んだか。訳を選んだときは、語句が空になる。
@@ -11,10 +12,13 @@ export class SelectionBar {
 	/**
 	 * @param {(range: Range) => Picked | null} locate 選んだ所が文の中でなければnullを返す
 	 * @param {{play?: (position: number) => void, replace: (phrase: string) => void,
-	 *   question: (range: Range) => string, ask: (question: string) => void}} options
-	 *   `question` は、選んだ所についての質問を返す。質問できない所なら空を返す
+	 *   question: (range: Range) => string, ask: (question: string) => void,
+	 *   split: (segment: import("./api.js").Segment, offset: number) => void, canSplit: () => boolean,
+	 *   reassign: (segment: import("./api.js").Segment) => void, canReassign: () => boolean}} options
+	 *   `question` は、選んだ所についての質問を返す。質問できない所なら空を返す。
+	 *   `split` は選んだ所の前で文を分け、`reassign` は文の話者を替える
 	 */
-	constructor(locate, { play, replace, question, ask }) {
+	constructor(locate, { play, replace, question, ask, split, canSplit, reassign, canReassign }) {
 		this.locate = locate;
 		this.canPlay = play !== undefined;
 		this.question = question;
@@ -39,12 +43,20 @@ export class SelectionBar {
 			this.node.hidden = true;
 			if (text) ask(text);
 		});
+		this.canSplit = canSplit;
+		this.canReassign = canReassign;
+		this.split = button('ここで分ける', () =>
+			this.#finish((picked) => split(picked.segment, picked.offset)),
+		);
+		this.reassign = button('話者を替える', () => this.#finish(({ segment }) => reassign(segment)));
 		this.node = element(
 			'div',
 			{ className: 'selection-bar', role: 'group', 'aria-label': '選んだ所の操作', hidden: true },
 			this.ask,
 			this.listen,
 			this.replace,
+			this.split,
+			this.reassign,
 		);
 		this.closing = new AbortController();
 		const { signal } = this.closing;
@@ -74,6 +86,14 @@ export class SelectionBar {
 		});
 	}
 
+	/** 選択を外して、選んでいた所に操作をする。 @param {(picked: Picked) => void} action */
+	#finish(action) {
+		const { picked } = this;
+		getSelection()?.removeAllRanges();
+		this.node.hidden = true;
+		if (picked) action(picked);
+	}
+
 	#later() {
 		clearTimeout(this.timer);
 		this.timer = setTimeout(() => this.#show(), 150);
@@ -94,7 +114,13 @@ export class SelectionBar {
 		this.listen.hidden = !this.canPlay || !this.picked;
 		this.asking = range ? this.question(range) : '';
 		this.ask.hidden = this.asking === '';
-		this.node.hidden = [this.ask, this.listen, this.replace].every(({ hidden }) => hidden);
+		const { picked } = this;
+		this.split.hidden =
+			!picked || !this.canSplit() || !halves(picked.segment.text ?? '', picked.offset);
+		this.reassign.hidden = !picked || !this.canReassign();
+		this.node.hidden = [this.ask, this.listen, this.replace, this.split, this.reassign].every(
+			({ hidden }) => hidden,
+		);
 		this.#place();
 	}
 

@@ -199,6 +199,8 @@ struct SegmentResponse: Encodable {
   let original: String?
   /// 話者の番号。判定していないか、分からなければnil。
   let speaker: Int?
+  /// 分けた文の、分ける前の始まり(秒)。続きの文と同じ値なら、1つに戻せる。
+  let whole: Double?
   let status: ProcessingStatus
   let translation: String?
   let translationStatus: ProcessingStatus?
@@ -214,6 +216,7 @@ struct SegmentResponse: Encodable {
     text = segment.currentText
     original = segment.editedText == nil ? nil : segment.spelledText
     speaker = segment.speaker
+    whole = segment.wholeStart?.seconds
     status = segment.status
     self.translation = translation?.text
     translationStatus = translation?.status
@@ -391,6 +394,7 @@ struct TalkDetailResponse: Encodable {
 
 struct UpdatesResponse: Encodable {
   let segments: [SegmentResponse]
+  let removedSegments: [Int64]
   let talks: [TalkResponse]
   let removedTalks: [Int64]
   let hasDigests: Bool
@@ -400,6 +404,7 @@ struct UpdatesResponse: Encodable {
     segments = updates.segments.map {
       SegmentResponse($0, updates.translations[$0.id], updates.doubts[$0.id])
     }
+    removedSegments = updates.removedSegments
     talks = updates.talks.map {
       TalkResponse(
         $0, pauses: updates.pauses[$0.sessionID] ?? [], photos: updates.photos[$0.sessionID] ?? [],
@@ -411,7 +416,8 @@ struct UpdatesResponse: Encodable {
   }
 
   var isEmpty: Bool {
-    segments.isEmpty && talks.isEmpty && removedTalks.isEmpty && !hasDigests
+    segments.isEmpty && removedSegments.isEmpty && talks.isEmpty && removedTalks.isEmpty
+      && !hasDigests
       && questionTalks.isEmpty
   }
 }

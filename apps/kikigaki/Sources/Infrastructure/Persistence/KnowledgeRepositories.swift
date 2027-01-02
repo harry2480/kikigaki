@@ -139,7 +139,7 @@ struct GRDBTranslationRepository: TranslationRepository {
       let rows = try Row.fetchAll(
         db,
         sql: """
-          SELECT id, COALESCE(editedText, text) AS text FROM segments
+          SELECT id, COALESCE(editedText, partText, text) AS text FROM segments
           WHERE text IS NOT NULL
             AND NOT EXISTS (SELECT 1 FROM translations WHERE segmentId = segments.id)
           ORDER BY id
@@ -269,9 +269,10 @@ struct GRDBTranslationRepository: TranslationRepository {
           SELECT segments.*, translations.text AS translation
           FROM translations
           JOIN segments ON segments.id = translations.segmentId
-          WHERE segments.id < ?1 AND translations.text IS NOT NULL
-            AND segments.talkId = (SELECT talkId FROM segments WHERE id = ?1)
-          ORDER BY segments.id DESC LIMIT ?2
+          JOIN segments AS target ON target.id = ?1
+          WHERE segments.talkId = target.talkId AND translations.text IS NOT NULL
+            AND (segments.startFrame, segments.id) < (target.startFrame, target.id)
+          ORDER BY segments.startFrame DESC, segments.id DESC LIMIT ?2
           """,
         arguments: [segmentID, limit]
       ).reversed().map {

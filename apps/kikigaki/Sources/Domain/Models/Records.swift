@@ -76,6 +76,10 @@ public struct Segment: Identifiable, Equatable, Sendable {
   public let text: String?
   /// 本人が直した文。直していなければnil、消したなら空。
   public let editedText: String?
+  /// 文を分けたとき、機械の文のうちこの文が受け持つ所。分けていなければnil。
+  public let partText: String?
+  /// 分ける前の区間の始まり。同じ区間から分けた文は、同じ値を持つ。
+  public let wholeStart: AudioPosition?
   /// 話者の番号。判定していないか、分からなければnil。
   public let speaker: Int?
   public let status: ProcessingStatus
@@ -83,7 +87,8 @@ public struct Segment: Identifiable, Equatable, Sendable {
 
   public init(
     id: Int64, talkID: Talk.ID, range: AudioRange, startedAt: Date,
-    text: String?, editedText: String? = nil, speaker: Int? = nil,
+    text: String?, editedText: String? = nil, partText: String? = nil,
+    wholeStart: AudioPosition? = nil, speaker: Int? = nil,
     status: ProcessingStatus, failureCount: Int
   ) {
     self.id = id
@@ -92,13 +97,18 @@ public struct Segment: Identifiable, Equatable, Sendable {
     self.startedAt = startedAt
     self.text = text
     self.editedText = editedText
+    self.partText = partText
+    self.wholeStart = wholeStart
     self.speaker = speaker
     self.status = status
     self.failureCount = failureCount
   }
 
   /// 機械の文の、製品や技術の名前を正式なつづりにしたもの。原文の `text` は変えない。
-  public var spelledText: String? { text.map(ProductNames.spell) }
+  /// 分けた文なら、受け持つ所だけ。
+  public var spelledText: String? {
+    partText.map(SplitRules.shown) ?? text.map(ProductNames.spell)
+  }
 
   /// 画面、訳、ノート、質問に使う文。直した文があれば、それをそのまま使う。
   public var currentText: String? { editedText ?? spelledText }

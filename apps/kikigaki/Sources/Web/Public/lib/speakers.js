@@ -26,3 +26,11 @@ export function speakerMessage(talk) {
 			return '';
 	}
 }
+
+/** この文から続く、同じ話者の文。 @param {Segment[]} segments 音声の順 @param {number} id */
+export function speakerRun(segments, id) {
+	const spoken = segments.filter(({ text }) => text);
+	const from = spoken.slice(spoken.findIndex((segment) => segment.id === id));
+	const end = from.findIndex(({ speaker }) => speaker !== from[0].speaker);
+	return end < 0 ? from : from.slice(0, end);
+}

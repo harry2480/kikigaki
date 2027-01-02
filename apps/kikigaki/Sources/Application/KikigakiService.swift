@@ -86,6 +86,8 @@ public struct TalkDetail: Sendable {
 public struct ServiceUpdates: Sendable {
   public let cursor: String
   public var segments: [Segment] = []
+  /// 前の文につながれて、無くなった文。
+  public var removedSegments: [Segment.ID] = []
   public var translations: [Segment.ID: Translation] = [:]
   public var doubts: [Segment.ID: [Doubt]] = [:]
   public var talks: [Talk] = []
@@ -208,7 +210,7 @@ public actor KikigakiService {
   let transcription: TranscriptionWorker
   private let draft: DraftWorker
   private let speaker: SpeakerWorker
-  private let translation: TranslationWorker
+  let translation: TranslationWorker
   private let note: NoteWorker
   private let doubt: DoubtWorker
   let division: DivisionWorker
@@ -686,6 +688,8 @@ public actor KikigakiService {
     let segmentIDs = unique.compactMap { if case .segment(let id) = $0 { id } else { nil } }
     if !segmentIDs.isEmpty {
       updates.segments = try await parts.segments.find(segmentIDs)
+      let found = Set(updates.segments.map(\.id))
+      updates.removedSegments = segmentIDs.filter { !found.contains($0) }
       updates.translations = Self.bySegment(
         try await parts.translations.find(segmentIDs: segmentIDs))
       updates.doubts = Self.bySegment(

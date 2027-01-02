@@ -48,7 +48,9 @@ extension Segment {
     }
     self.init(
       id: row["id"], talkID: row["talkId"], range: range, startedAt: row["startedAt"],
-      text: row["text"], editedText: row["editedText"], speaker: row["speaker"],
+      text: row["text"], editedText: row["editedText"], partText: row["partText"],
+      wholeStart: (row["wholeStart"] as Int64?).map(AudioPosition.init(frames:)),
+      speaker: row["speaker"],
       status: try decode(row["status"], ProcessingStatus.self),
       failureCount: row["failureCount"])
   }

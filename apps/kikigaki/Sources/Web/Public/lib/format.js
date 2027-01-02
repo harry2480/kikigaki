@@ -19,6 +19,13 @@ export function time(date) {
 	return `${pad(value.getHours())}:${pad(value.getMinutes())}`;
 }
 
+/** @param {number} date ミリ秒 @returns {string} 例: 09:05:03.5 */
+export function preciseTime(date) {
+	// 四捨五入で60秒にならないよう、先に0.1秒にそろえる
+	const value = new Date(Math.round(date / 100) * 100);
+	return `${time(value)}:${pad(value.getSeconds())}.${Math.floor(value.getMilliseconds() / 100)}`;
+}
+
 /** @param {string | Date} date @returns {string} 例: 2027年1月15日 */
 export function day(date) {
 	const value = new Date(date);
