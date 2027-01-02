@@ -87,6 +87,8 @@ public enum AudioStoreError: Error, Equatable {
 public protocol AudioFileStore: Sendable {
   func create(at date: Date) throws -> any AudioFileWriter
   func read(_ name: String, range: AudioRange) throws -> [Int16]
+  /// 音の長さ。ファイルは変えない。
+  func length(of name: String) throws -> AudioPosition
   /// 途中で落ちた録音の長さの欄を直し、すべてのファイルを返す。音のデータは変えない。
   func repairAll() throws -> [StoredAudioFile]
 }

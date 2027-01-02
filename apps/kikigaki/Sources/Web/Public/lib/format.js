@@ -20,7 +20,7 @@ export function time(date) {
 }
 
 /** @param {string | Date} date @returns {string} 例: 2027年1月15日 */
-function day(date) {
+export function day(date) {
 	const value = new Date(date);
 	return `${value.getFullYear()}年${value.getMonth() + 1}月${value.getDate()}日`;
 }

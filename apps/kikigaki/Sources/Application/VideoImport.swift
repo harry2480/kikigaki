@@ -46,8 +46,10 @@ extension KikigakiService {
   /// - Parameters:
   ///   - isFromStart: 配信中のとき、今からではなく最初から録音する。
   ///   - hasManyTalks: 取り込むとき、文字にした後で講演の区切りを探す。録音には使わない。
+  ///   - isAgain: 取り込み済みの動画でも、もう一度取り込む。
   public func openVideo(
-    _ url: String, _ info: TalkInfo, isFromStart: Bool = false, hasManyTalks: Bool = false
+    _ url: String, _ info: TalkInfo, isFromStart: Bool = false, hasManyTalks: Bool = false,
+    isAgain: Bool = false
   ) async throws -> VideoStart {
     let link = try videoLink(url)
     try checkVideoToolIsReady()
@@ -82,13 +84,14 @@ extension KikigakiService {
       // 調べている間に、ほかの準備や録音が始まっていることがある
       try await checkCanPrepare()
       try checkFreeSpace(for: 0)
-      isPreparing = true
       let endedAt = video.startedAt?.addingTimeInterval(video.seconds ?? 0) ?? parts.now()
+      let request = ImportRequest(
+        source: .video(link), name: info.name, language: info.language, firstEndedAt: endedAt,
+        hasManyTalks: hasManyTalks, isAgain: isAgain)
+      isPreparing = true
       do {
-        let pending = try await parts.imports.add(
-          .init(
-            source: .video(link), name: info.name, language: info.language, firstEndedAt: endedAt,
-            hasManyTalks: hasManyTalks))
+        try await checkIsNew(request)
+        let pending = try await parts.imports.add(request)
         board.preparation = .init(step: .downloading, fraction: nil)
         let task = Task {
           await runInBackground(pending, isResumed: false)

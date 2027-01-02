@@ -218,6 +218,23 @@ public struct AppDatabase: Sendable {
         t.add(column: "isDeclined", .boolean).notNull().defaults(to: false)
       }
     }
+    migrator.registerMigration("v12") { db in
+      // 取り込んだことを覚えておく。講演を消しても残すので、録音の行とは結び付けない
+      try db.create(table: "sources") { t in
+        t.autoIncrementedPrimaryKey("id")
+        t.column("key", .text).notNull()
+        t.column("name", .text).notNull()
+        // 前からある録音は、取り込んだ日時が分からない
+        t.column("addedAt", .datetime)
+        t.column("sessionId", .integer).notNull()
+        t.uniqueKey(["key", "sessionId"])
+      }
+      try db.alter(table: "imports") { t in
+        // ファイルの見分けをJSONの配列で持つ
+        t.add(column: "fileKeys", .text).notNull().defaults(to: "[]")
+        t.add(column: "isAgain", .boolean).notNull().defaults(to: false)
+      }
+    }
     return migrator
   }
 }

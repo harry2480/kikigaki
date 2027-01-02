@@ -30,7 +30,7 @@ struct ImportRepositoryTests {
     try await database.imports.begin(files.id)
     let audio = StoredAudioFile(name: "a.wav", length: .init(seconds: 20), modifiedAt: ended)
     await #expect(throws: RepositoryError.notFound) {
-      try await database.imports.complete(files.id, ranges: [])
+      try await database.imports.complete(files.id, ranges: [], keys: [], at: ended)
     }
     try await database.imports.setAudio(audio, id: files.id)
     let saved = try #require(try await database.imports.all().last)
@@ -41,7 +41,8 @@ struct ImportRepositoryTests {
     #expect(try await database.imports.all().last?.attempts == 0)
 
     let range = try #require(AudioRange(start: .init(seconds: 5), end: .init(seconds: 9)))
-    let talk = try await database.imports.complete(files.id, ranges: [range])
+    let talk = try await database.imports.complete(
+      files.id, ranges: [range], keys: [], at: ended)
     #expect(try await database.talks.find(talk.id) == talk)
     #expect(talk.name == "催し")
     #expect(talk.startedAt == ended.addingTimeInterval(-20))
@@ -54,7 +55,7 @@ struct ImportRepositoryTests {
     #expect(session.endedAt == ended)
     #expect(session.audioFile == "a.wav")
     await #expect(throws: RepositoryError.notFound) {
-      try await database.imports.complete(files.id, ranges: [])
+      try await database.imports.complete(files.id, ranges: [], keys: [], at: ended)
     }
     try await database.imports.remove(video.id)
     #expect(try await database.imports.all().isEmpty)

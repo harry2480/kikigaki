@@ -153,6 +153,16 @@ struct ExtrasRoutes {
     }
     addDivisionRoutes(router)
     router.post("/api/import") { [service] request, _ in try await importAudio(request, service) }
+    router.post("/api/import/known") { [service] request, context in
+      struct Body: Decodable { let key: String }
+      struct Answer: Encodable { let known: KnownSourceResponse? }
+      let body = try await request.decode(as: Body.self, context: context)
+      guard let key = SourceKey(fileDigest: body.key) else {
+        throw ServiceError.invalid("ファイルの見分けが正しくありません")
+      }
+      let known = try await service.knownSources([key]).first
+      return try json(Answer(known: known.map(KnownSourceResponse.init)))
+    }
     router.post("/api/videos") { [service] request, context in
       struct Body: Decodable {
         let url: String
@@ -161,6 +171,8 @@ struct ExtrasRoutes {
         let fromStart: Bool?
         /// 終わった動画に、複数の講演が入っている。
         let manyTalks: Bool?
+        /// 取り込み済みの動画でも、もう一度取り込む。
+        let again: Bool?
       }
       struct Answer: Encodable { let started: VideoStart }
       let body = try await request.decode(as: Body.self, context: context)
@@ -169,12 +181,14 @@ struct ExtrasRoutes {
         Answer(
           started: try await service.openVideo(
             body.url, .init(name: body.name, language: body.language),
-            isFromStart: body.fromStart ?? false, hasManyTalks: body.manyTalks ?? false)))
+            isFromStart: body.fromStart ?? false, hasManyTalks: body.manyTalks ?? false,
+            isAgain: body.again ?? false)))
     }
     router.post("/api/videos/info") { [service] request, context in
       struct Body: Decodable { let url: String }
       let body = try await request.decode(as: Body.self, context: context)
-      return try json(VideoInfoResponse(try await service.findVideo(body.url)))
+      let video = try await service.findVideo(body.url)
+      return try json(VideoInfoResponse(video, known: try await service.knownVideo(body.url)))
     }
     router.delete("/api/videos") { [service] _, _ in
       await service.cancelVideo()
@@ -263,6 +277,10 @@ struct ExtrasRoutes {
       throw ServiceError.invalid("ファイルの数が合いません")
     }
 
+    // 画面が求められないこともあるので、無くても取り込む
+    let keys = query.getAll("key").compactMap { SourceKey(fileDigest: String($0)) }
+    let isAgain = query["again"] == "true"
+
     var uploads: [URL] = []
     do {
       for index in sizes.indices {
@@ -279,7 +297,7 @@ struct ExtrasRoutes {
       TalkResponse(
         try await service.importAudio(
           uploads, .init(name: name, language: language), firstEndedAt: endedAt,
-          hasManyTalks: query["manyTalks"] == "true")))
+          hasManyTalks: query["manyTalks"] == "true", keys: keys, isAgain: isAgain)))
   }
 
   private static func sizes(_ text: Substring, total: Int64) throws -> [Int64] {

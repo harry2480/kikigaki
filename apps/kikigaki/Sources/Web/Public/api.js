@@ -46,10 +46,14 @@
 import { host } from './lib/host.js';
 
 export class ApiError extends Error {
-	/** @param {string} message @param {number} status */
-	constructor(message, status) {
+	/**
+	 * @param {string} message @param {number} status
+	 * @param {import("./lib/imports.js").Known} [known] 取り込み済みで断られたときの、前の音
+	 */
+	constructor(message, status, known) {
 		super(message);
 		this.status = status;
+		this.known = known;
 	}
 }
 
@@ -71,7 +75,9 @@ async function call(method, path, body) {
 	}
 	if (response.status === 204) return null;
 	const result = await response.json().catch(() => null);
-	if (!response.ok) throw new ApiError(result?.message ?? '処理に失敗しました', response.status);
+	if (!response.ok) {
+		throw new ApiError(result?.message ?? '処理に失敗しました', response.status, result?.known);
+	}
 	return result;
 }
 
@@ -91,7 +97,7 @@ function upload(path, body, onSent) {
 		request.addEventListener('load', () => {
 			const { status, response } = request;
 			if (status >= 200 && status < 300) resolve(response);
-			else reject(new ApiError(response?.message ?? '処理に失敗しました', status));
+			else reject(new ApiError(response?.message ?? '処理に失敗しました', status, response?.known));
 		});
 		request.addEventListener('error', () => reject(new Error(`${host.name}につながりません`)));
 		request.addEventListener('abort', () => reject(new Error(`${host.name}につながりません`)));
@@ -124,7 +130,7 @@ export const api = {
 	stop: () => call('POST', '/api/record/stop'),
 	/** @param {boolean} suspended @returns {Promise<Live>} */
 	suspend: (suspended) => call('POST', '/api/suspend', { suspended }),
-	/** @param {{url: string, name: string, language: string, fromStart: boolean, manyTalks: boolean}} input @returns {Promise<{started: "recording" | "importing"}>} */
+	/** @param {{url: string, name: string, language: string, fromStart: boolean, manyTalks: boolean, again: boolean}} input @returns {Promise<{started: "recording" | "importing"}>} */
 	openVideo: (input) => call('POST', '/api/videos', input),
 	/** 始める前に、題名や長さを調べる。数秒かかる。 @param {string} url @returns {Promise<import("./lib/video.js").VideoInfo>} */
 	videoInfo: (url) => call('POST', '/api/videos/info', { url }),
@@ -178,18 +184,22 @@ export const api = {
 	changeSegments: (id, input) => call('PATCH', `/api/talks/${id}/segments`, input),
 	/** @param {number} id @param {string} language @returns {Promise<Talk>} */
 	reprocess: (id, language) => call('POST', `/api/talks/${id}/reprocess`, { language }),
+	/** 前に取り込んだファイルか。 @param {string} key @returns {Promise<{known?: import("./lib/imports.js").Known}>} */
+	knownFile: (key) => call('POST', '/api/import/known', { key }),
 	/**
 	 * 並んだ順につなぎ、1つの講演にする。
-	 * @param {File[]} files @param {TalkInput & {manyTalks: boolean}} input @param {(percent: number) => void} onSent 送った割合
+	 * @param {File[]} files @param {TalkInput & {manyTalks: boolean, again: boolean}} input
+	 * @param {(string | undefined)[]} keys ファイルの見分け @param {(percent: number) => void} onSent 送った割合
 	 * @returns {Promise<Talk>}
 	 */
-	importAudio: (files, input, onSent) =>
+	importAudio: (files, input, keys, onSent) =>
 		upload(
 			// サーバーは「+」を空白に戻さない
 			`/api/import?${String(
 				new URLSearchParams([
 					...Object.entries(input).map(([name, value]) => [name, String(value)]),
 					...files.map((file) => ['file', file.name]),
+					...keys.flatMap((key) => (key === undefined ? [] : [['key', key]])),
 					['sizes', files.map((file) => file.size).join()],
 					['endedAt', String(files[0].lastModified)],
 				]),

@@ -15,15 +15,27 @@ public struct ImportRequest: Equatable, Sendable {
   public let firstEndedAt: Date
   /// 文字にした後で、講演の区切りを探す。
   public let hasManyTalks: Bool
+  /// 取り込む前のファイルの見分け。
+  public let fileKeys: [SourceKey]
+  /// 取り込み済みの音でも、もう一度取り込む。
+  public let isAgain: Bool
+
+  /// 受け取る前に分かる、音の見分け。
+  public var keys: [SourceKey] {
+    if case .video(let link) = source { [SourceKey(link)] } else { fileKeys }
+  }
 
   public init(
-    source: Source, name: String, language: SpeechLanguage, firstEndedAt: Date, hasManyTalks: Bool
+    source: Source, name: String, language: SpeechLanguage, firstEndedAt: Date, hasManyTalks: Bool,
+    fileKeys: [SourceKey] = [], isAgain: Bool = false
   ) {
     self.source = source
     self.name = name
     self.language = language
     self.firstEndedAt = firstEndedAt
     self.hasManyTalks = hasManyTalks
+    self.fileKeys = fileKeys
+    self.isAgain = isAgain
   }
 }
 

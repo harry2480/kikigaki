@@ -434,12 +434,29 @@ struct DigestResponse: Encodable {
 }
 
 /// 始める前に見せる、動画か配信の中身。
+/// 前に取り込んだか、録音した音。
+struct KnownSourceResponse: Encodable {
+  let name: String
+  /// 取り込んだ日時が分からなければnil。
+  let addedAt: Date?
+  /// 消した講演ならnil。
+  let talkId: Int64?
+
+  init(_ source: KnownSource) {
+    name = source.name
+    addedAt = source.addedAt
+    talkId = source.talkID
+  }
+}
+
 struct VideoInfoResponse: Encodable {
   let title: String
   let state: String
   let seconds: Double?
+  let known: KnownSourceResponse?
 
-  init(_ video: Video) {
+  init(_ video: Video, known: KnownSource?) {
+    self.known = known.map(KnownSourceResponse.init)
     title = String(video.title.prefix(200))
     state =
       switch video.state {

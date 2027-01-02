@@ -388,6 +388,7 @@ public actor KikigakiService {
       Task(priority: .utility) { [division] in await division.run() },
       Task(priority: .utility) { [digest] in await digest.run() },
       Task(priority: .utility) { [question] in await question.run() },
+      Task(priority: .background) { await rememberRecordings() },
     ]
     parts.log.record("起動")
     if let imports {

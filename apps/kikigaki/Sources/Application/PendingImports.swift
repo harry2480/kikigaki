@@ -43,6 +43,8 @@ extension KikigakiService {
   private static func problem(_ error: any Error) -> String {
     switch error {
     case is AudioImportError: "音を読み取れませんでした"
+    case let error as KnownSourceError:
+      "「\(error.source.name)」と同じ音声なので、取り込みませんでした。取り込むときは、もう一度入れて「それでも取り込む」を選んでください"
     case is StoppedRepeatedly: "途中で何度も止まったため、やめました。もう一度入れてください"
     case is VideoSiteError: "音を受け取れませんでした。同じURLをもう一度入れると、受け取った所から続けます"
     default: "もう一度入れてください"
@@ -63,7 +65,10 @@ extension KikigakiService {
       // やめたときも、記録は必ず消す
       await Task { try? await imports.remove(pending.id) }.value
       // 受け取りに失敗したときは、同じURLを入れ直せば続きから受け取れるように残す
-      if Task.isCancelled || !(error is VideoSiteError) { discardReceived(pending) }
+      // 同じ音と分かった動画も、それでも取り込むときに受け取り直さずに済むように残す
+      let isVideo = if case .video = pending.request.source { true } else { false }
+      let isKept = error is VideoSiteError || (isVideo && error is KnownSourceError)
+      if Task.isCancelled || !isKept { discardReceived(pending) }
       throw error
     }
   }
@@ -72,6 +77,7 @@ extension KikigakiService {
     guard pending.attempts < PendingImport.attemptLimit else { throw StoppedRepeatedly() }
     let (parts, board) = (parts, board)
     try await parts.imports.begin(pending.id)
+    if pending.audio == nil { try await checkIsNew(pending.request) }
     let audio: StoredAudioFile
     if let converted = pending.audio {
       audio = converted
@@ -86,9 +92,11 @@ extension KikigakiService {
         return file
       }
     }
+    let key = try await checkIsNew(audio, pending.request)
     return try await Self.inBackground {
       let ranges = try await Self.cut(audio.name, from: .zero, to: audio.length, parts, board)
-      return try await parts.imports.complete(pending.id, ranges: ranges)
+      return try await parts.imports.complete(
+        pending.id, ranges: ranges, keys: pending.request.keys + [key], at: parts.now())
     }
   }
 
