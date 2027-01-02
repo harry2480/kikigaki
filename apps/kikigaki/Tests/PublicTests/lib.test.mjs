@@ -308,6 +308,9 @@ test('選んだ所に記号を付け、もう一度押すと外す', () => {
 	assert.deepEqual(apply('一\n二\n三', 0, 3, 'numbers'), ['1. 一\n2. 二\n三', '1. 一\n2. 二']);
 	assert.deepEqual(apply('- 一\n- 二', 0, 7, 'bullets'), ['一\n二', '一\n二']);
 	assert.deepEqual(apply('- 一', 3, 3, 'heading'), ['## 一', '']);
+	assert.deepEqual(apply('- 一\n二', 0, 5, 'tasks'), ['- [ ] 一\n- [ ] 二', '- [ ] 一\n- [ ] 二']);
+	assert.deepEqual(apply('- [x] 一', 7, 7, 'tasks'), ['一', '']);
+	assert.deepEqual(apply('- [ ] 一', 7, 7, 'bullets'), ['- 一', '']);
 	assert.deepEqual(apply('\n一', 0, 0, 'quote'), ['> \n一', '']);
 });
 
@@ -319,6 +322,8 @@ test('箇条書きの中で改行すると、次の行に記号を続ける', ()
 	assert.equal(after('- 一\n'), '- 一\n- ');
 	assert.equal(after('前\n  9. 一\n'), '前\n  9. 一\n  10. ');
 	assert.equal(after('- 一\n- \n'), '- 一\n');
+	assert.equal(after('- [x] 一\n'), '- [x] 一\n- [ ] ');
+	assert.equal(after('- [ ] \n'), '');
 	assert.equal(after('ただの文\n'), null);
 	assert.equal(after('\n'), null);
 });
@@ -912,6 +917,18 @@ test('直した文のMarkdownを読み、どの文字も生の文の位置を持
 	);
 	assert.equal(pieces[5].href, 'https://example.com/a');
 	assert.deepEqual([blocks[2].rows[1].depth, blocks[3].rows[0].number], [1, 3]);
+});
+
+test('チェックリストの印を読み、ほかの箇条書きには付けない', () => {
+	const source = '- [ ] 一\n- [x] 二\n- 三\n- [x]';
+	const [{ rows }] = rich(source);
+	assert.deepEqual(
+		rows.map(({ isDone }) => isDone),
+		[false, true, undefined, undefined],
+	);
+	const [{ text, at }] = rows[1].pieces;
+	assert.equal(text, '二');
+	assert.equal(source.slice(at, at + 1), '二');
 });
 
 test('記号に見えるだけの文字と、HTMLや安全でないリンクは、文字のまま残す', () => {

@@ -952,7 +952,7 @@ textarea.inline-edit {
 	color: var(--color-recording);
 }
 
-/* 直している文。上から装飾、欄、仕上がり、操作の順 */
+/* 直している文。枠の中に、切り替えと装飾、欄か仕上がり。その下に操作 */
 .editor {
 	display: grid;
 	gap: 8px;
@@ -960,8 +960,12 @@ textarea.inline-edit {
 }
 
 .editor textarea.inline-edit {
-	width: 100%;
-	margin: 0;
+	width: calc(100% - 16px);
+	margin: 8px;
+}
+
+.editor textarea.inline-edit[hidden] {
+	display: none;
 }
 
 /* 枠が二重にならないよう、入力中は枠の色だけを変える */
@@ -970,22 +974,96 @@ textarea.inline-edit {
 	outline: none;
 }
 
-.marks {
-	display: flex;
-	gap: 4px;
+.editor .frame {
+	margin-top: 6px;
+	overflow: hidden;
+	background: var(--color-background);
+	border: 1px solid var(--color-line);
+	border-radius: 8px;
 }
 
-/* 9つを1行に並べる。狭い画面では幅を分け合う */
+.editor .head {
+	display: flex;
+	flex-wrap: wrap;
+	background: color-mix(in srgb, var(--color-line) 30%, transparent);
+	border-bottom: 1px solid var(--color-line);
+}
+
+.modes {
+	display: flex;
+}
+
+/* 選んでいる方は、下の線を消して、欄とつながって見せる */
+.modes .plain {
+	position: relative;
+	min-height: 44px;
+	padding: 0 16px;
+	color: var(--color-muted);
+	border-inline-end: 1px solid transparent;
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.modes .plain[aria-pressed="true"] {
+	margin-bottom: -1px;
+	color: var(--color-text);
+	background: var(--color-background);
+	border-inline-end-color: var(--color-line);
+	font-weight: 700;
+}
+
+.modes .plain + .plain[aria-pressed="true"] {
+	border-inline-start: 1px solid var(--color-line);
+}
+
+.editor .frame :focus-visible {
+	outline-offset: -3px;
+}
+
+/* 1行に入らなければ、切り替えの下に並べ、幅を分け合う */
+.marks {
+	display: flex;
+	flex: 1 1 380px;
+	justify-content: flex-end;
+	min-width: 0;
+	padding: 0 4px;
+}
+
+.marks[hidden] {
+	display: none;
+}
+
+.marks > div {
+	display: flex;
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.marks > div + div {
+	position: relative;
+	margin-inline-start: 9px;
+}
+
+.marks > div + div::before {
+	position: absolute;
+	inset: 12px auto 12px -5px;
+	width: 1px;
+	background: var(--color-line);
+	content: "";
+}
+
 .marks .plain {
 	display: grid;
-	flex: 1 1 0;
+	flex: 0 1 36px;
 	place-items: center;
-	max-width: 44px;
+	width: 36px;
+	min-width: 0;
 	min-height: 44px;
-	padding: 0;
+	color: var(--color-muted);
+}
+
+.marks .plain:hover {
 	color: var(--color-text);
-	border: 1px solid var(--color-line);
-	border-radius: 999px;
 }
 
 .marks svg {
@@ -999,9 +1077,31 @@ textarea.inline-edit {
 }
 
 .preview {
-	padding: 8px 12px;
-	background: color-mix(in srgb, var(--color-line) 30%, transparent);
-	border-radius: 8px;
+	min-height: 96px;
+	padding: 18px 20px;
+	overflow-wrap: anywhere;
+	outline: none;
+}
+
+.editor .foot {
+	margin: 0;
+	padding: 0 12px 8px;
+	color: var(--color-muted);
+	font-size: 12px;
+}
+
+.rich .task {
+	list-style: none;
+}
+
+.rich .task input {
+	width: 1em;
+	height: 1em;
+	min-height: 0;
+	margin: 0 0.4em 0 -1.4em;
+	vertical-align: -0.1em;
+	/* 押したら、文を直し始める */
+	pointer-events: none;
 }
 
 .editor .keys {
@@ -1035,8 +1135,8 @@ textarea.inline-edit {
 	min-height: 96px;
 	padding: 10px 12px;
 	line-height: 1.8;
-	border: 2px solid var(--color-text);
-	border-radius: 8px;
+	border: 1px solid var(--color-line);
+	border-radius: 6px;
 }
 
 .keys {
@@ -1070,9 +1170,7 @@ textarea.inline-edit {
 
 @media (max-width: 899.98px) {
 	textarea.inline-edit {
-		width: 100%;
 		min-height: 128px;
-		margin: 8px 0;
 	}
 
 	.keys .plain.save {
