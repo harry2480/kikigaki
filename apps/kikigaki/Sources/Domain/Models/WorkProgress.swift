@@ -3,6 +3,8 @@ public struct WorkProgress: Equatable, Sendable {
   public enum Kind: String, Sendable, Codable, CaseIterable {
     case transcription
     case translation
+    case speakers
+    case division
     case doubts
     case note
   }

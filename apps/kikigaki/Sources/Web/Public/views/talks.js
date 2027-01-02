@@ -13,10 +13,10 @@ import {
 import { setIcon } from '../icons.js';
 import { tabHash } from '../lib/cite.js';
 import { dateTime, duration, time } from '../lib/format.js';
-import { preparationProgress, running, talkWorks, workText } from '../lib/progress.js';
+import { dividedWork, running, talkWorks, withRemaining, workText } from '../lib/progress.js';
 import { byDay, noteStatus } from '../lib/talks.js';
 import { markdown } from '../markdown-view.js';
-import { loadFailed, loading, progressBar } from '../progress-view.js';
+import { loadFailed, loading, preparationBar } from '../progress-view.js';
 import { openDelete } from './delete.js';
 import { isPreparingInSheet, openImport } from './import.js';
 import { openRename } from './rename.js';
@@ -34,7 +34,7 @@ export function talksView(state, path) {
 	/** URLで選んでいる講演。 */
 	let picked = path.talkId;
 	const list = element('div', {}, loading('講演の一覧を読み込んでいます'));
-	const preparation = progressBar('音声の準備の進み具合');
+	const preparation = preparationBar();
 	/** 行ごとの、状態を今に合わせる関数。 @type {(() => void)[]} */
 	let refreshRows = [];
 	const digests = element('section', { className: 'digests' });
@@ -54,14 +54,18 @@ export function talksView(state, path) {
 
 	/** ノートの状態。動いている処理があれば、代わりにその進み具合を出す。 @param {Talk} talk */
 	function rowStatus(talk) {
-		const work = running(talkWorks(talk, state.live));
+		const works = talkWorks(talk, state.live);
+		const divided = talks.filter(({ originId }) => originId === talk.id);
+		const work =
+			talk.divisionStatus === 'applied' ? dividedWork(divided, state.live) : running(works);
 		const { label, tone } = noteStatus(talk);
 		if (work) return { text: `${work.label} ${workText(work)}`, tone: 'warn', work };
 		const isWhole =
 			talk.noteStatus === undefined ||
 			talk.divisionStatus !== undefined ||
 			label.startsWith('ノート');
-		return { text: isWhole ? label : `ノート${label}`, tone };
+		// 順番待ちなら、最後のノートができるまでの時間を添える
+		return { text: withRemaining(isWhole ? label : `ノート${label}`, works.at(-1)?.minutes), tone };
 	}
 
 	/** ほかの画面や端末で始めた、取り込みの準備。シートに出ている間は、重ねて出さない。 */
@@ -69,8 +73,7 @@ export function talksView(state, path) {
 		const current = state.live.preparation;
 		preparation.node.hidden = !current || isPreparingInSheet();
 		if (!current) return;
-		const { text, done, total } = preparationProgress(current.step, current.percent);
-		preparation.show(text, done, total);
+		preparation.show(current.step, current.percent);
 	}
 
 	const video = element('p', { className: 'status', role: 'status', hidden: true });

@@ -7,6 +7,7 @@
  *   level: number, draft: Draft | undefined, warnings: {id: string, message: string}[], unfinishedSegments: number,
  *   unfinishedTranslations: number, unfinishedNotes: number,
  *   works: {talkId: number, kind: string, done: number, total: number}[],
+ *   remaining: {talkId: number, kind: string, minutes: number}[],
  *   preparation: Preparation | undefined, video: Video | undefined, behindSeconds: number | undefined, isSuspended: boolean}} Live
  * @typedef {{step: "downloading" | "converting" | "cutting", percent: number | undefined}} Preparation
  * @typedef {{title: string, talkId: number | undefined, problem: string | undefined}} Video 一番新しい、動画の取り込み

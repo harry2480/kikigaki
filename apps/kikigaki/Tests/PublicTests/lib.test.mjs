@@ -62,8 +62,11 @@ import {
 	starterQuestions,
 } from '../../Sources/Web/Public/lib/note.js';
 import {
+	dividedWork,
 	preparationProgress,
+	remainingText,
 	running,
+	stepTimer,
 	talkWorks,
 	workText,
 } from '../../Sources/Web/Public/lib/progress.js';
@@ -598,6 +601,7 @@ test('講演の終わっていない処理を、数えられるものは数で�
 			{ talkId: 1, kind: 'transcription', done: 2, total: 7 },
 			{ talkId: 2, kind: 'translation', done: 1, total: 3 },
 		],
+		remaining: [],
 	};
 	const works = talkWorks(talk, live);
 	assert.deepEqual(
@@ -605,16 +609,72 @@ test('講演の終わっていない処理を、数えられるものは数で�
 		['文字起こし 7件中2件', '話者の見分け 処理中', 'ノート作成 順番待ち'],
 	);
 	assert.equal(running(works), works[0]);
-	assert.equal(running(talkWorks({ ...talk, speakerStatus: 'done' }, { works: [] })), undefined);
+	assert.equal(
+		running(talkWorks({ ...talk, speakerStatus: 'done' }, { works: [], remaining: [] })),
+		undefined,
+	);
 	const making = { ...talk, speakerStatus: 'done', noteStatus: 'processing' };
 	const note = { talkId: 1, kind: 'note', done: 1, total: 4 };
-	assert.equal(workText(running(talkWorks(making, { works: [note] }))), '4件中1件');
+	assert.equal(workText(running(talkWorks(making, { works: [note], remaining: [] }))), '4件中1件');
 	// 録音中は、録音の画面に待ちの数が出る
 	assert.deepEqual(talkWorks({ ...talk, seconds: undefined }, live), []);
 	assert.deepEqual(
-		talkWorks({ ...talk, speakerStatus: 'done', noteStatus: 'done' }, { works: [] }),
+		talkWorks({ ...talk, speakerStatus: 'done', noteStatus: 'done' }, { works: [], remaining: [] }),
 		[],
 	);
+});
+
+test('残り時間は、長いほど大まかに伝える', () => {
+	const texts = [undefined, 1, 2, 10, 11, 58, 61, 90, 120].map(remainingText);
+	assert.deepEqual(texts, [
+		'',
+		'残り1分以内',
+		'残り約2分',
+		'残り約10分',
+		'残り約15分',
+		'残り約1時間',
+		'残り約1時間10分',
+		'残り約1時間30分',
+		'残り約2時間',
+	]);
+	assert.equal(workText({ isWaiting: true, minutes: 3 }), '順番待ち・残り約3分');
+	assert.equal(
+		workText({ isWaiting: false, done: 1, total: 4, minutes: 1 }),
+		'4件中1件・残り1分以内',
+	);
+	assert.match(preparationProgress('sending', 45, 2).text, /45%・残り約2分$/);
+});
+
+test('分けた講演の処理を、1つの進み具合にまとめる', () => {
+	const done = { seconds: 60, doubtStatus: 'done', noteStatus: 'done' };
+	const talks = [
+		{ ...done, id: 1 },
+		{ ...done, id: 2, noteStatus: 'processing' },
+		{ ...done, id: 3, noteStatus: 'pending', doubtStatus: 'pending' },
+	];
+	const remaining = [
+		{ talkId: 2, kind: 'note', minutes: 2 },
+		{ talkId: 3, kind: 'doubts', minutes: 1 },
+		{ talkId: 3, kind: 'note', minutes: 6 },
+	];
+	const work = dividedWork(talks, { works: [], remaining });
+	assert.equal(`${work.label} ${workText(work)}`, '分けた講演の処理 3件中1件・残り約6分');
+	// 1つでも見積もれなければ、全体の時間は言わない
+	const unknown = dividedWork(talks, { works: [], remaining: remaining.slice(0, 2) });
+	assert.equal(workText(unknown), '3件中1件');
+	assert.equal(dividedWork([{ ...done, id: 1 }], { works: [], remaining: [] }), undefined);
+});
+
+test('割合の増え方から、段階の残り時間を見積もる', () => {
+	const timer = stepTimer();
+	assert.equal(timer('sending', 0, 0), undefined);
+	assert.equal(timer('sending', 1, 3000), undefined);
+	assert.equal(timer('sending', 10, 30_000), 5);
+	assert.equal(timer('sending', 100, 60_000), undefined);
+	// 段階が変わると測り直す。割合が分からない形式では言わない
+	assert.equal(timer('cutting', 50, 61_000), undefined);
+	assert.equal(timer('cutting', 75, 91_000), 1);
+	assert.equal(timer('converting', undefined, 92_000), undefined);
 });
 
 test('音声の準備の割合は、3つの段階を通して増える', () => {
@@ -750,7 +810,7 @@ test('複数の講演を分ける間の言葉と処理', () => {
 	assert.match(message('done', 1), /見つかりませんでした/);
 	assert.match(message('applied', 3), /3つの講演に分けました/);
 	const labels = (divisionStatus) =>
-		talkWorks({ ...talk, divisionStatus }, { works: [] }).map(({ label }) => label);
+		talkWorks({ ...talk, divisionStatus }, { works: [], remaining: [] }).map(({ label }) => label);
 	assert.deepEqual(labels(undefined), ['怪しい所の確認', 'ノート作成']);
 	// 分け方が決まるまで、ノートの順番は来ない
 	assert.deepEqual(labels('pending'), ['講演の区切り探し']);

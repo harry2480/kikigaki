@@ -12,12 +12,15 @@ public actor NoteWorker {
   private let gate: LanguageModelGate
   private let log: any ActivityLog
   private let now: @Sendable () -> Date
+  private let clock: WorkClock
   private let onChange: @Sendable (Talk.ID) -> Void
 
   private var retries = RetryBook<Talk.ID>()
   private var isSuspended = false
   /// 作っていない間はnil。15分ぶんずつの本文と、最後の要約を1つずつ数える。
-  private(set) var progress: WorkProgress?
+  private(set) var progress: WorkProgress? {
+    didSet { if let progress { clock.step(progress, at: now()) } }
+  }
   private let loop = WorkLoop()
   private let running = RunningWork()
 
@@ -25,6 +28,7 @@ public actor NoteWorker {
     notes: any NoteRepository, talks: any TalkRepository, segments: any SegmentRepository,
     speakers: any SpeakerRepository, terms: any TermRepository, store: any NoteStore,
     gate: LanguageModelGate, log: any ActivityLog, now: @escaping @Sendable () -> Date = { Date() },
+    clock: WorkClock = .init(),
     onChange: @escaping @Sendable (Talk.ID) -> Void = { _ in }
   ) {
     self.notes = notes
@@ -36,6 +40,7 @@ public actor NoteWorker {
     self.gate = gate
     self.log = log
     self.now = now
+    self.clock = clock
     self.onChange = onChange
   }
 
@@ -84,8 +89,11 @@ public actor NoteWorker {
   }
 
   private func process(_ talk: Talk) async -> Bool {
+    var isDone = false
+    clock.start(.note, talk, at: now())
     onChange(talk.id)
     defer {
+      clock.stop(.note, isDone: isDone, at: now())
       progress = nil
       onChange(talk.id)
     }
@@ -96,6 +104,7 @@ public actor NoteWorker {
       retries.clear(talk.id)
       let seconds = Int(now().timeIntervalSince(startedAt))
       log.record("ノートを作成: 講演\(talk.id)、\(seconds)秒")
+      isDone = true
       return true
     } catch  where running.isDiscarded(talk.id) {
       retries.clear(talk.id)
@@ -124,6 +133,8 @@ public actor NoteWorker {
     let names = SpeakerRules.names(try await speakers.all(talkID: talk.id))
     let done = Dictionary(
       uniqueKeysWithValues: try await notes.parts(talkID: talk.id).map { ($0.index, $0.content) })
+
+    if !done.isEmpty { clock.resume(.note) }
 
     var bodies: [NoteBody] = []
     var summary = NoteSummary()

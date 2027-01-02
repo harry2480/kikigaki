@@ -66,6 +66,9 @@ struct DivisionTests {
       #expect(detail.divisionParts.first?.name == "1つ目の講演（講演者）")
       #expect(detail.talk.noteStatus == .pending && detail.note == nil)
 
+      // 分け方を決めるまで進まないので、残り時間は言わない
+      #expect(
+        try await eventually { await fixture.service.live().remaining.isEmpty })
       let cursor = await fixture.service.cursor
       let made = try await divide(client, id)
       #expect(made.count == detail.divisionParts.count)
@@ -73,6 +76,8 @@ struct DivisionTests {
       #expect(Set(updates.talks.map(\.id)).isSuperset(of: made + [id]))
       try await waitForNotes(fixture, made)
       #expect(try await fixture.database.talks.find(id)?.noteStatus == .pending)
+      // 元の録音は順番を待っているように見えるが、残っている処理には数えない
+      #expect(try await eventually { try await fixture.database.talks.unfinished().isEmpty })
       // 元の録音では、ノートを作り直せない
       #expect(
         try await client.send(.post, "/api/talks/\(id)/retry", #"{"remake":true}"#).status

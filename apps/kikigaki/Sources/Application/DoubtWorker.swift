@@ -9,6 +9,7 @@ public actor DoubtWorker {
   private let gate: LanguageModelGate
   private let log: any ActivityLog
   private let now: @Sendable () -> Date
+  private let clock: WorkClock
   /// 探し始めたときと、終わったときに呼ぶ。印の変わった文も渡す。
   private let onChange: @Sendable (Talk.ID, Set<Segment.ID>) -> Void
 
@@ -17,7 +18,9 @@ public actor DoubtWorker {
   private var answered: [Talk.ID: [String: [DoubtRules.Found]]] = [:]
   private var isSuspended = false
   /// 探していない間はnil。15分ぶんずつを1つずつ数える。
-  private(set) var progress: WorkProgress?
+  private(set) var progress: WorkProgress? {
+    didSet { if let progress { clock.step(progress, at: now()) } }
+  }
   private let loop = WorkLoop()
   private let running = RunningWork()
 
@@ -25,6 +28,7 @@ public actor DoubtWorker {
     doubts: any DoubtRepository, segments: any SegmentRepository, terms: any TermRepository,
     gate: LanguageModelGate, log: any ActivityLog,
     now: @escaping @Sendable () -> Date = { Date() },
+    clock: WorkClock = .init(),
     onChange: @escaping @Sendable (Talk.ID, Set<Segment.ID>) -> Void = { _, _ in }
   ) {
     self.doubts = doubts
@@ -33,6 +37,7 @@ public actor DoubtWorker {
     self.gate = gate
     self.log = log
     self.now = now
+    self.clock = clock
     self.onChange = onChange
   }
 
@@ -70,9 +75,12 @@ public actor DoubtWorker {
   }
 
   private func process(_ talk: Talk) async -> Bool {
+    var isDone = false
+    clock.start(.doubts, talk, at: now())
     onChange(talk.id, [])
     var changed: Set<Segment.ID> = []
     defer {
+      clock.stop(.doubts, isDone: isDone, at: now())
       progress = nil
       onChange(talk.id, changed)
     }
@@ -85,6 +93,7 @@ public actor DoubtWorker {
       retries.clear(talk.id)
       answered[talk.id] = nil
       log.record("怪しい所を確認: 講演\(talk.id)、\(contents.count)か所")
+      isDone = true
       return true
     } catch  where running.isDiscarded(talk.id) {
       retries.clear(talk.id)
@@ -112,6 +121,7 @@ public actor DoubtWorker {
       progress = .init(talkID: talk.id, kind: .doubts, done: index, total: groups.count)
       let input = Prompts.doubtsInput(group, title: talk.name, terms: terms, found: found)
       if let known = answered[talk.id]?[input] {
+        clock.resume(.doubts)
         found += known
         continue
       }

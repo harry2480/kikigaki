@@ -13,8 +13,7 @@ import {
 	textField,
 } from '../dom.js';
 import { byName, fileSize, moved, talkName } from '../lib/imports.js';
-import { preparationProgress } from '../lib/progress.js';
-import { progressBar } from '../progress-view.js';
+import { preparationBar } from '../progress-view.js';
 
 /**
  * 取り込む1つのファイル。
@@ -40,26 +39,21 @@ export function onPreparation(preparation) {
 export const isPreparingInSheet = () => showInSheet !== null;
 
 /** シートの中の棒。待っている間だけ出す。 */
-function preparationBar() {
-	const bar = progressBar('音声の準備の進み具合');
+function sheetBar() {
+	const bar = preparationBar();
 	bar.node.hidden = true;
-	/** @param {"sending" | "converting" | "cutting"} step @param {number} [percent] */
-	const show = (step, percent) => {
-		const { text, done, total } = preparationProgress(step, percent);
-		bar.show(text, done, total);
-	};
 	return {
 		node: bar.node,
 		/** @param {number} percent 送った割合 */
 		sent: (percent) => {
-			if (percent < 100) show('sending', percent);
-			else show('converting');
+			if (percent < 100) bar.show('sending', percent);
+			else bar.show('converting');
 		},
 		/** @template T @param {"sending" | "cutting"} first @param {() => Promise<T>} action */
 		async during(first, action) {
-			show(first, 0);
+			bar.show(first, 0);
 			bar.node.hidden = false;
-			showInSheet = ({ step, percent }) => show(step, percent);
+			showInSheet = ({ step, percent }) => bar.show(step, percent);
 			try {
 				return await action();
 			} finally {
@@ -160,7 +154,7 @@ export function openImport(state, first = []) {
 		add([...(input.files ?? [])]);
 		input.value = '';
 	});
-	const bar = preparationBar();
+	const bar = sheetBar();
 	const choose = actionButton('ファイルを選ぶ', async () => input.click(), 'pill');
 	const submit = submitButton('取り込む', 'main');
 	const close = closeButton('戻る');
@@ -444,7 +438,7 @@ function keepOpen(event) {
  * @param {import("../api.js").Talk} talk @param {import("../api.js").State} state
  */
 export function openReprocess(talk, state) {
-	const bar = preparationBar();
+	const bar = sheetBar();
 	const dialog = openSheet(
 		'文字起こしし直す',
 		{},
