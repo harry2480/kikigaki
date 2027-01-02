@@ -23,7 +23,7 @@ final class ActivityBoard: @unchecked Sendable {
   private var latestDraft: TranscriptDraft?
   private var latestAnswer: AnswerDraft?
   private var preparationProgress: PreparationProgress?
-  private var videoImport: VideoImport?
+  private var backgroundImports: [BackgroundImport] = []
   private var databaseFailing = false
   private var transcriptionUnavailable = false
 
@@ -79,10 +79,32 @@ final class ActivityBoard: @unchecked Sendable {
     set { lock.withLock { preparationProgress = newValue } }
   }
 
-  /// 一番新しい、動画の取り込み。
-  var video: VideoImport? {
-    get { lock.withLock { videoImport } }
-    set { lock.withLock { videoImport = newValue } }
+  /// 裏で進めている取り込みと、その結果。始めた順。
+  var imports: [BackgroundImport] { lock.withLock { backgroundImports } }
+
+  /// 前にできた講演の知らせと、入れ直したものの前の失敗は片付ける。ほかの失敗は、閉じるまで残す。
+  func addImport(_ item: BackgroundImport) {
+    lock.withLock {
+      backgroundImports.removeAll {
+        if case .done = $0.state { true } else { $0.source == item.source }
+      }
+      backgroundImports.append(item)
+    }
+  }
+
+  func setImport(_ id: BackgroundImport.ID, _ state: BackgroundImport.State) {
+    lock.withLock {
+      // できた講演は一覧に出るので、知らせは一番新しいものだけを残す
+      if case .done = state {
+        backgroundImports.removeAll { if case .done = $0.state { true } else { false } }
+      }
+      guard let index = backgroundImports.firstIndex(where: { $0.id == id }) else { return }
+      backgroundImports[index].state = state
+    }
+  }
+
+  func removeImport(_ id: BackgroundImport.ID) {
+    lock.withLock { backgroundImports.removeAll { $0.id == id } }
   }
 
   var isDatabaseFailing: Bool {

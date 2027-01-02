@@ -190,8 +190,8 @@ struct ExtrasRoutes {
       let video = try await service.findVideo(body.url)
       return try json(VideoInfoResponse(video, known: try await service.knownVideo(body.url)))
     }
-    router.delete("/api/videos") { [service] _, _ in
-      await service.cancelVideo()
+    router.delete("/api/videos/:id") { [service] _, context in
+      await service.cancelVideo(try id(context))
       return Response(status: .noContent)
     }
     router.get("/api/videos/tool") { [service] _, _ in

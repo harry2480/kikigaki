@@ -1461,6 +1461,36 @@ button.mark.now {
 	width: 100%;
 }
 
+.imports {
+	display: grid;
+	gap: 12px;
+	width: 100%;
+	margin-bottom: 10px;
+}
+
+.import {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 2px 12px;
+	align-items: center;
+}
+
+.import > :not(button) {
+	grid-column: 1;
+}
+
+.import > button {
+	grid-row: 1 / span 3;
+	grid-column: 2;
+}
+
+.import > strong {
+	overflow: hidden;
+	font-size: 14px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .list-status:not(:has(> :not([hidden]))) {
 	margin-top: 0;
 }

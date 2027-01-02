@@ -23,7 +23,7 @@ extension KikigakiService {
     guard await recorder.snapshot().state == .stopped else {
       throw ServiceError.busy("録音中は更新できません。録音を止めてから、もう一度押してください")
     }
-    guard !isPreparing else {
+    guard !isPreparing, !isImporting, activeVideos.isEmpty else {
       throw ServiceError.busy("取り込みの途中です。終わってから、もう一度押してください")
     }
     guard !isUpdatingVideoTool else { return }

@@ -100,8 +100,10 @@ export function stepTimer() {
 /** 段階ごとの言葉と、何番目か。 */
 const STEPS = {
 	sending: { label: '音声を送っています', index: 0 },
+	queued: { label: 'ほかの動画を受け取り終えるのを待っています', index: 0 },
 	waiting: { label: 'インターネットにつながるまで、取り込みを保留しています', index: 0 },
 	downloading: { label: 'YouTubeから音を受け取っています', index: 0 },
+	received: { label: 'ほかの音声の準備が終わるのを待っています', index: 1 },
 	converting: { label: '音声の形式を変えています', index: 1 },
 	cutting: { label: '話している所を探しています', index: 2 },
 };

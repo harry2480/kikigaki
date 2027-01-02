@@ -99,7 +99,7 @@ struct KnownSourceTests {
           let state = try await client.send(.get, "/api/state").json as? [String: Any]
           let live = state?["live"] as? [String: Any]
           return try await fixture.database.talks.all().count == count
-            && live?["preparation"] == nil
+            && (live?["imports"] as? [[String: Any]])?.first?["talkId"] != nil
         }
       }
       #expect(try await open(false) == 200)

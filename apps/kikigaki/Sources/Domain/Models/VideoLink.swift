@@ -4,7 +4,7 @@ import Foundation
 ///
 /// 入力からは動画の番号だけを取り出し、URLは作り直す。ほかの場所へつながせたり、
 /// 呼び出すプログラムへの指定を紛れ込ませたりできないようにする。
-public struct VideoLink: Equatable, Sendable {
+public struct VideoLink: Hashable, Sendable {
   public let id: String
 
   public var url: String { "https://www.youtube.com/watch?v=\(id)" }

@@ -9,24 +9,34 @@ public enum VideoStart: String, Sendable, Codable {
   case importing
 }
 
-/// 一番新しい、裏で進める取り込み。
-public struct VideoImport: Equatable, Sendable {
+/// 裏で進める取り込み。YouTubeの動画と、前の起動で終わらなかったもの。
+public struct BackgroundImport: Identifiable, Equatable, Sendable {
   public enum State: Equatable, Sendable {
-    case running
+    case running(PreparationProgress)
     case done(Talk.ID)
     case failed(String)
   }
 
+  public let id: PendingImport.ID
   public let title: String
-  public var state: State
+  let source: ImportRequest.Source
   /// 前の起動で終わらなかったものを、続きから進めている。
-  public var isResumed = false
+  public let isResumed: Bool
+  public internal(set) var state: State
+
+  /// 受け取り終えていないので、やめられる。
+  var isReceiving: Bool {
+    guard case .running(let progress) = state else { return false }
+    return [.queued, .waiting, .downloading].contains(progress.step)
+  }
 }
 
 // YouTubeの動画と配信。
 extension KikigakiService {
   /// 最初から受け取れる、配信の始まりからの長さ(秒)。
   static let longestFromStart = 12.0 * 3_600
+  /// 同時に受け取る動画の数。多いと、YouTubeに断られやすくなる。
+  static let downloadLimit = 3
 
   /// 始める前に、題名や長さを調べる。何も取り込まない。
   public func findVideo(_ url: String) async throws -> Video {
@@ -53,7 +63,7 @@ extension KikigakiService {
   ) async throws -> VideoStart {
     let link = try videoLink(url)
     try checkVideoToolIsReady()
-    try await checkCanPrepare()
+    try await checkIsNotRecording()
     let video = try await parts.videoSite.find(link)
     let title = String(video.title.prefix(200))
     // 調べている間に、更新が始まっていることがある
@@ -81,37 +91,33 @@ extension KikigakiService {
       try await start(info, from: AudioSource(id: link.id, name: title, kind: .broadcast))
       return .recording
     case .finished:
-      // 調べている間に、ほかの準備や録音が始まっていることがある
-      try await checkCanPrepare()
+      // 調べている間に、録音や更新が始まっていることがある
+      try await checkIsNotRecording()
+      try checkVideoToolIsReady()
       try checkFreeSpace(for: 0)
       let endedAt = video.startedAt?.addingTimeInterval(video.seconds ?? 0) ?? parts.now()
       let request = ImportRequest(
         source: .video(link), name: info.name, language: info.language, firstEndedAt: endedAt,
         hasManyTalks: hasManyTalks, isAgain: isAgain)
-      isPreparing = true
+      // 同じ動画は同じ場所に受け取るので、2つが同時に書かないようにする
+      guard activeVideos.insert(link).inserted else {
+        throw ServiceError.busy("この動画は、今取り込んでいます")
+      }
       do {
         try await checkIsNew(request)
-        let pending = try await parts.imports.add(request)
-        board.preparation = .init(step: .downloading, fraction: nil)
-        let task = Task {
-          await runInBackground(pending, isResumed: false)
-          finishPreparing()
-        }
-        stopImport = { task.cancel() }
+        startInBackground(try await parts.imports.add(request), isResumed: false)
       } catch {
-        finishPreparing()
+        activeVideos.remove(link)
         throw error
       }
       return .importing
     }
   }
 
-  /// 受け取っている途中の動画をやめる。形を変え始めた後は、最後まで行う。
-  public func cancelVideo() {
-    if isReceivingVideo { stopImport?() }
-  }
-
-  var isReceivingVideo: Bool {
-    [.waiting, .downloading].contains(board.preparation?.step)
+  /// 受け取っている途中の動画をやめる。受け取り終えた後は、最後まで行う。失敗していれば、知らせを閉じる。
+  public func cancelVideo(_ id: PendingImport.ID) {
+    guard let item = board.imports.first(where: { $0.id == id }) else { return }
+    if item.isReceiving { backgroundImports[id]?.cancel() }
+    if case .failed = item.state { board.removeImport(id) }
   }
 }

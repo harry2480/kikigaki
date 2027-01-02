@@ -29,23 +29,37 @@ struct LiveResponse: Encodable, Equatable {
     let step: PreparationProgress.Step
     /// 分からなければnil。
     let percent: Int?
+
+    init(_ progress: PreparationProgress) {
+      step = progress.step
+      percent = progress.fraction.map { Int(min(1, max(0, $0)) * 100) }
+    }
   }
 
-  /// 一番新しい、裏で進める取り込み。
-  struct Video: Encodable, Equatable {
+  /// 裏で進める取り込みと、その結果。
+  struct Import: Encodable, Equatable {
+    let id: Int64
     let title: String
+    /// 進めている途中だけ。
+    let preparation: Preparation?
     /// できた講演。
     let talkId: Int64?
     /// 取り込めなかった理由。
     let problem: String?
-    /// 前の起動の続きを、今進めている。
+    /// 前の起動の続き。
     let isResuming: Bool
 
-    init(_ video: VideoImport) {
-      title = video.title
-      isResuming = video.isResumed && video.state == .running
-      if case .done(let id) = video.state { talkId = id } else { talkId = nil }
-      if case .failed(let reason) = video.state { problem = reason } else { problem = nil }
+    init(_ item: BackgroundImport) {
+      id = item.id
+      title = item.title
+      isResuming = item.isResumed
+      if case .running(let now) = item.state {
+        preparation = .init(now)
+      } else {
+        preparation = nil
+      }
+      if case .done(let id) = item.state { talkId = id } else { talkId = nil }
+      if case .failed(let reason) = item.state { problem = reason } else { problem = nil }
     }
   }
 
@@ -75,9 +89,9 @@ struct LiveResponse: Encodable, Equatable {
   let works: [Work]
   /// 見積もれるものだけ。
   let remaining: [Remaining]
-  /// 取り込みや文字起こしのし直しの準備。していなければnil。
+  /// 画面が待っている、ファイルの取り込みや文字起こしのし直しの準備。していなければnil。
   let preparation: Preparation?
-  let video: Video?
+  let imports: [Import]
   let isSuspended: Bool
   /// 配信に追いつくまでに受け取る、音のおよその長さ(秒)。追いついていればnil。
   let behindSeconds: Int?
@@ -107,10 +121,8 @@ struct LiveResponse: Encodable, Equatable {
       .init(
         talkId: $0.talkID, kind: $0.kind, minutes: max(1, Int(($0.seconds / 60).rounded(.up))))
     }
-    preparation = live.preparation.map {
-      .init(step: $0.step, percent: $0.fraction.map { Int(min(1, max(0, $0)) * 100) })
-    }
-    video = live.video.map(Video.init)
+    preparation = live.preparation.map(Preparation.init)
+    imports = live.imports.map(Import.init)
     isSuspended = live.isSuspended
     behindSeconds =
       isStopped || !recorder.isCatchingUp
