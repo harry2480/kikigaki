@@ -17,6 +17,7 @@ import { dividedWork, running, talkWorks, withRemaining, workText } from '../lib
 import { byDay, groupParts, noteStatus } from '../lib/talks.js';
 import { markdown } from '../markdown-view.js';
 import { loadFailed, loading, preparationBar } from '../progress-view.js';
+import { backgroundImports } from './background.js';
 import { openDelete } from './delete.js';
 import { isPreparingInSheet, openImport } from './import.js';
 import { openRename } from './rename.js';
@@ -78,29 +79,9 @@ export function talksView(state, path) {
 		preparation.show(current.step, current.percent);
 	}
 
-	const video = element('p', { className: 'status', role: 'status', hidden: true });
-	const cancel = actionButton('受け取りをやめる', () => api.cancelVideo());
-	let shownVideo = '';
-	/** 裏で進める取り込みの結果と、やめるボタン。 */
-	function showVideo() {
-		const { video: latest, preparation: current } = state.live;
-		cancel.hidden = current?.step !== 'downloading' && current?.step !== 'waiting';
-		const { title, talkId, problem, isResuming } = latest ?? {};
-		const hasResult = isResuming || problem !== undefined || talks.some(({ id }) => id === talkId);
-		// 読み上げを繰り返さないよう、変わったときだけ描き直す
-		const key = JSON.stringify([hasResult, latest]);
-		if (key === shownVideo) return;
-		shownVideo = key;
-		video.hidden = !hasResult;
-		video.classList.toggle('bad', problem !== undefined);
-		video.replaceChildren(
-			isResuming
-				? `前に終わらなかった「${title}」の取り込みを、続きから進めています`
-				: problem === undefined
-					? element('a', { href: `#/talks/${talkId}` }, `「${title}」を取り込みました`)
-					: `「${title}」を取り込めませんでした。${problem}`,
-		);
-	}
+	const background = backgroundImports();
+	const showBackground = () =>
+		background.show(state.live.imports, (talkId) => talks.some(({ id }) => id === talkId));
 
 	/** @param {Talk} talk */
 	const rename = (talk) => async () => openRename(talk, state, load);
@@ -376,7 +357,7 @@ export function talksView(state, path) {
 		const isFirst = !isListLoaded;
 		isListLoaded = true;
 		showList();
-		showVideo();
+		showBackground();
 		showDigests(made);
 		if (wide.matches) showDetail();
 		if (isFirst) revealPart(detail?.id);
@@ -426,7 +407,7 @@ export function talksView(state, path) {
 					summarize,
 					remove,
 				),
-				element('div', { className: 'list-status' }, preparation.node, cancel, video),
+				element('div', { className: 'list-status' }, preparation.node, background.node),
 				digests,
 				list,
 			),
@@ -444,7 +425,7 @@ export function talksView(state, path) {
 	detail?.view.select?.(path);
 	loadList();
 	showPreparation();
-	showVideo();
+	showBackground();
 
 	return {
 		node,
@@ -452,7 +433,7 @@ export function talksView(state, path) {
 			detail?.view.live?.(live);
 			for (const refresh of refreshRows) refresh();
 			showPreparation();
-			showVideo();
+			showBackground();
 		},
 		select: (next) => {
 			picked = next.talkId;

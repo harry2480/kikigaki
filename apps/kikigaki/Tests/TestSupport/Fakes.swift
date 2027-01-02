@@ -66,6 +66,8 @@ public final class FakeVideoSite: VideoSite {
   public let findError = Locked<VideoSiteError?>(nil)
   /// 受け取れたファイル。nilなら失敗する。
   public let file = Locked<URL?>(nil)
+  /// 動画の番号ごとに、受け取れるファイル。無ければ `file` を使う。
+  public let files = Locked<[String: URL]>([:])
   /// 受け取っている途中で待たせる。
   public let isHeld = Locked(false)
   public let links = Locked<[VideoLink]>([])
@@ -85,7 +87,9 @@ public final class FakeVideoSite: VideoSite {
   ) async throws -> URL {
     onProgress(0.4)
     while isHeld.current { try await Task.sleep(for: .milliseconds(10)) }
-    guard let file = file.current else { throw VideoSiteError.unavailable }
+    guard let file = files.current[link.id] ?? file.current else {
+      throw VideoSiteError.unavailable
+    }
     return file
   }
 

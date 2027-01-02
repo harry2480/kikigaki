@@ -8,9 +8,9 @@
  *   unfinishedTranslations: number, unfinishedNotes: number,
  *   works: {talkId: number, kind: string, done: number, total: number}[],
  *   remaining: {talkId: number, kind: string, minutes: number}[],
- *   preparation: Preparation | undefined, video: Video | undefined, behindSeconds: number | undefined, isSuspended: boolean}} Live
- * @typedef {{step: "waiting" | "downloading" | "converting" | "cutting", percent: number | undefined}} Preparation
- * @typedef {{title: string, talkId: number | undefined, problem: string | undefined, isResuming: boolean}} Video 一番新しい、裏で進める取り込み
+ *   preparation: Preparation | undefined, imports: Import[], behindSeconds: number | undefined, isSuspended: boolean}} Live
+ * @typedef {{step: "queued" | "waiting" | "downloading" | "received" | "converting" | "cutting", percent: number | undefined}} Preparation
+ * @typedef {{id: number, title: string, preparation: Preparation | undefined, talkId: number | undefined, problem: string | undefined, isResuming: boolean}} Import 裏で進める取り込みと、その結果
  * @typedef {{talkId: number, position: number, at: string, text: string}} Draft
  * @typedef {{cursor: string, live: Live,
  *   sources: AudioSource[],
@@ -138,8 +138,8 @@ export const api = {
 	videoTool: () => call('GET', '/api/videos/tool'),
 	/** 裏で始めるだけで、終わるのを待たない。 @returns {Promise<void>} */
 	updateVideoTool: () => call('POST', '/api/videos/tool'),
-	/** @returns {Promise<void>} */
-	cancelVideo: () => call('DELETE', '/api/videos'),
+	/** 受け取りをやめるか、失敗の知らせを閉じる。 @param {number} id @returns {Promise<void>} */
+	cancelVideo: (id) => call('DELETE', `/api/videos/${id}`),
 	/** @returns {Promise<Talk[]>} */
 	talks: () => call('GET', '/api/talks'),
 	/** @param {number} id @returns {Promise<TalkDetail>} */

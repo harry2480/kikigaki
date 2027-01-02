@@ -11,6 +11,17 @@ export function knownText({ name, addedAt, talkId }) {
 	return `「${name}」と同じ音声です${notes.length > 0 ? `（${notes.join('、')}）` : ''}`;
 }
 
+/**
+ * 裏で進める取り込みの、進み具合のほかに伝える文。
+ * @param {{title: string, talkId?: number, problem?: string}} item
+ */
+export function resultText({ title, talkId, problem }) {
+	if (problem !== undefined) return `「${title}」を取り込めませんでした。${problem}`;
+	return talkId === undefined
+		? '前に終わらなかったので、続きから進めています'
+		: `「${title}」を取り込みました`;
+}
+
 /** 取り込むファイルの名前から決める講演名。 @param {string} fileName */
 export function talkName(fileName) {
 	return fileName

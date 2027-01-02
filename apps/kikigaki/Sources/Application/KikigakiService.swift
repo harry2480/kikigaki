@@ -31,10 +31,10 @@ public struct LiveState: Equatable, Sendable {
   public let works: [WorkProgress]
   /// 処理が終わるまでの、およその時間。見積もれるものだけ。
   public let remaining: [RemainingWork]
-  /// 取り込みや文字起こしのし直しの準備。していなければnil。
+  /// 画面が待っている、ファイルの取り込みや文字起こしのし直しの準備。していなければnil。
   public let preparation: PreparationProgress?
-  /// 一番新しい、動画の取り込み。
-  public let video: VideoImport?
+  /// 裏で進めている取り込みと、その結果。始めた順。
+  public let imports: [BackgroundImport]
   /// 録音だけを続け、ほかの処理を後回しにしている。
   public let isSuspended: Bool
 }
@@ -42,10 +42,14 @@ public struct LiveState: Equatable, Sendable {
 /// 音声を、文字起こしできる形に整えている間の進み具合。
 public struct PreparationProgress: Equatable, Sendable {
   public enum Step: String, Sendable, Codable {
+    /// ほかの動画を受け取り終えるのを待っている。
+    case queued
     /// インターネットにつながるのを待っている。
     case waiting
     /// YouTubeから音を受け取っている。
     case downloading
+    /// 受け取り終え、ほかの音声の準備が終わるのを待っている。
+    case received
     /// 録音と同じ形の音に変えている。
     case converting
     /// 話している所を探して、区切っている。
@@ -210,10 +214,18 @@ public actor KikigakiService {
   let question: QuestionWorker
   private let preflight: Preflight
 
-  /// 音声の取り込みか、文字起こしし直しの準備をしている。
+  /// 音声の形を変えるか、区切っている。機械に重いので、1つずつ行う。
   var isPreparing = false
-  /// 今の取り込みをやめさせる。
+  /// 画面が待っている取り込みがある。
+  var isImporting = false
+  /// 画面が待っている取り込みをやめさせる。
   var stopImport: (@Sendable () -> Void)?
+  /// 裏で進めている取り込み。
+  var backgroundImports: [PendingImport.ID: Task<Void, Never>] = [:]
+  /// 取り込んでいる動画。
+  var activeVideos: Set<VideoLink> = []
+  /// まだ受け取り終えていない動画。始めた順。
+  var receiving: [PendingImport.ID] = []
   /// アプリを終えている。止まった取り込みは、次の起動で続きから進める。
   var isEnding = false
   /// 動画を受け取るプログラムを更新している。
@@ -393,7 +405,7 @@ public actor KikigakiService {
     parts.log.record("起動")
     if let imports {
       discardLeftovers(except: imports)
-      if !imports.isEmpty { resumeImports(imports) }
+      await resumeImports(imports)
     } else {
       // 続きに使うものが分からないので、何も消さない
       parts.log.record("途中の取り込みを読めない")
@@ -404,6 +416,7 @@ public actor KikigakiService {
   public func shutdown(timeout: Duration = .seconds(5)) async {
     isEnding = true
     stopImport?()
+    for task in backgroundImports.values { task.cancel() }
     await monitor.stop()
     if await recorder.snapshot().state != .stopped {
       do { try await recorder.stop() } catch { parts.log.record("終了時に録音を閉じられない") }
@@ -414,7 +427,7 @@ public actor KikigakiService {
       try? await Task.sleep(for: .milliseconds(20))
     }
     // 受け取るプログラムを残すと、次の起動で同じファイルに2つが書く
-    while isReceivingVideo, ContinuousClock.now < deadline {
+    while !receiving.isEmpty, ContinuousClock.now < deadline {
       try? await Task.sleep(for: .milliseconds(20))
     }
     await releaseTranscriber(timeout: timeout)
@@ -509,7 +522,7 @@ public actor KikigakiService {
       unfinishedTranslations: translations.reduce(0) { $0 + $1.unfinished },
       unfinishedNotes: (try? await parts.notes.countUnfinished()) ?? 0,
       works: works, remaining: await remaining(works),
-      preparation: board.preparation, video: board.video,
+      preparation: board.preparation, imports: board.imports,
       isSuspended: isSuspended)
   }
 

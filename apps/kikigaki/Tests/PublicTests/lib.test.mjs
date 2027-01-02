@@ -57,6 +57,7 @@ import {
 	fileSize,
 	knownText,
 	moved,
+	resultText,
 	talkName,
 } from '../../Sources/Web/Public/lib/imports.js';
 import { isJapanese, isMostlyForeign } from '../../Sources/Web/Public/lib/japanese.js';
@@ -367,6 +368,15 @@ test('取り込み済みの音を、日付と、講演が残っているかを�
 	assert.equal(
 		knownText({ name: '型の話', addedAt }),
 		'「型の話」と同じ音声です（2027年1月2日に取り込み済み、講演は削除済み）',
+	);
+});
+
+test('裏で進める取り込みの、結果か続きであることを伝える', () => {
+	assert.equal(resultText({ title: '型の話' }), '前に終わらなかったので、続きから進めています');
+	assert.equal(resultText({ title: '型の話', talkId: 3 }), '「型の話」を取り込みました');
+	assert.equal(
+		resultText({ title: '型の話', problem: '音を読み取れませんでした' }),
+		'「型の話」を取り込めませんでした。音を読み取れませんでした',
 	);
 });
 
@@ -828,6 +838,7 @@ test('音声の準備の割合は、3つの段階を通して増える', () => {
 		total: 300,
 	});
 	assert.equal(preparationProgress('downloading', 45).done, 45);
+	assert.equal(preparationProgress('received').done, 100);
 	assert.equal(preparationProgress('cutting', 100).done, 300);
 });
 

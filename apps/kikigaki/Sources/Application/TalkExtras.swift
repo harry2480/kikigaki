@@ -119,7 +119,7 @@ extension KikigakiService {
 
   /// 受け取ったファイルを書く場所。`importAudio` に渡さないなら `discardUpload` を呼ぶ。
   public func makeUpload(fileName: String, bytes: Int64) async throws -> URL {
-    try await checkCanPrepare()
+    try await checkCanImport()
     try checkFreeSpace(for: bytes)
     return try parts.importer.makeUpload(fileName: fileName)
   }
@@ -142,12 +142,16 @@ extension KikigakiService {
     _ uploads: [URL], _ info: TalkInfo, firstEndedAt: Date, hasManyTalks: Bool = false,
     keys: [SourceKey] = [], isAgain: Bool = false
   ) async throws -> Talk {
-    do { try await checkCanPrepare() } catch {
+    do { try await checkCanImport() } catch {
       uploads.forEach(discardUpload)
       throw error
     }
-    isPreparing = true
-    defer { finishPreparing() }
+    isImporting = true
+    defer {
+      isImporting = false
+      stopImport = nil
+      board.preparation = nil
+    }
     let pending: PendingImport
     do {
       pending = try await parts.imports.add(
@@ -160,7 +164,8 @@ extension KikigakiService {
       throw error
     }
     // 送った画面が閉じられても、最後まで進める
-    let task = Task { try await runImport(pending) }
+    let board = board
+    let task = Task { try await runImport(pending) { board.preparation = $0 } }
     stopImport = { task.cancel() }
     return try await task.value
   }
@@ -181,7 +186,9 @@ extension KikigakiService {
       pauses: try await parts.pauses.all(sessionID: session.id))
     let (parts, board) = (parts, board)
     let created = try await Task.detached(priority: .utility) {
-      let ranges = try await Self.cut(session.audioFile, from: talk.start, to: end, parts, board)
+      let ranges = try await Self.cut(session.audioFile, from: talk.start, to: end, parts) {
+        board.preparation = $0
+      }
       return try await parts.talks.add(
         sessionID: session.id, name: "\(talk.displayName) (再処理)", language: language,
         start: talk.start, end: end, startedAt: talk.startedAt,
@@ -195,27 +202,38 @@ extension KikigakiService {
 
   static func cut(
     _ file: String, from start: AudioPosition, to end: AudioPosition, _ parts: Dependencies,
-    _ board: ActivityBoard
+    onProgress: @escaping @Sendable (PreparationProgress) -> Void
   ) async throws -> [AudioRange] {
     var ranges: [AudioRange] = []
-    board.preparation = .init(step: .cutting, fraction: 0)
+    onProgress(.init(step: .cutting, fraction: 0))
     try await SpeechCutter.cutFile(
       file, from: start, to: end, in: parts.audio, detector: try? await parts.makeDetector(),
-      onProgress: { board.preparation = .init(step: .cutting, fraction: $0) },
+      onProgress: { onProgress(.init(step: .cutting, fraction: $0)) },
       { ranges.append($0) })
     return ranges
   }
 
   func finishPreparing() {
     isPreparing = false
-    stopImport = nil
     board.preparation = nil
   }
 
-  func checkCanPrepare() async throws {
+  func checkIsNotRecording() async throws {
     guard await recorder.snapshot().state == .stopped else {
       throw ServiceError.busy("録音中はできません。停止してからやり直してください")
     }
+  }
+
+  /// 裏の取り込みとは重なってよい。順番が来るまで待つ。
+  private func checkCanImport() async throws {
+    try await checkIsNotRecording()
+    guard !isImporting else {
+      throw ServiceError.busy("ほかの音声を取り込んでいます。終わってからやり直してください")
+    }
+  }
+
+  func checkCanPrepare() async throws {
+    try await checkIsNotRecording()
     guard !isPreparing else {
       throw ServiceError.busy("ほかの音声を準備しています。終わってからやり直してください")
     }

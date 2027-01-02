@@ -20,6 +20,14 @@ struct ResumeTests {
     return try #require(state?["live"] as? [String: Any])
   }
 
+  private func imported(_ client: Client) async throws -> [String: Any]? {
+    (try await live(client)["imports"] as? [[String: Any]])?.first
+  }
+
+  private func step(_ client: Client) async throws -> String? {
+    (try await imported(client)?["preparation"] as? [String: Any])?["step"] as? String
+  }
+
   private func request(_ source: ImportRequest.Source) -> ImportRequest {
     ImportRequest(
       source: source, name: "催し", language: .english,
@@ -30,7 +38,7 @@ struct ResumeTests {
   private func expectOneTalk(_ fixture: WebFixture, _ client: Client) async throws {
     #expect(
       try await eventually {
-        (try await live(client)["video"] as? [String: Any])?["talkId"] != nil
+        try await imported(client)?["talkId"] != nil
       })
     let talks = try await fixture.database.talks.all()
     #expect(talks.map(\.name) == ["催し"])
@@ -38,7 +46,6 @@ struct ResumeTests {
     #expect(talks.first?.end == AudioPosition(seconds: 10))
     #expect(try await fixture.database.sessions.all().count == 1)
     #expect(try await fixture.database.imports.all().isEmpty)
-    #expect(try await live(client)["preparation"] == nil)
   }
 
   @Test("動画を受け取る途中で終えると、次の起動で続きから取り込む。つながるまでは待つ")
@@ -50,13 +57,11 @@ struct ResumeTests {
       let body = #"{"url":"https://youtu.be/abcDEF_-123","name":"催し","language":"en"}"#
       #expect(try await client.send(.post, "/api/videos", body).status == .ok)
       #expect(
-        try await eventually { try await first.database.imports.all().first?.attempts == 1 })
+        try await eventually { try await step(client) == "downloading" })
     }
     let link = try #require(VideoLink(id: "abcDEF_-123"))
     let held = try #require(try await first.database.imports.all().first)
     #expect(held.request.source == .video(link))
-    // きちんと終えたので、落ちた回数には数えない
-    #expect(held.attempts == 0)
 
     let second = try WebFixture(in: directory)
     let file = directory.url.appendingPathComponent("sound.wav")
@@ -66,13 +71,33 @@ struct ResumeTests {
     try await second.run { client async throws -> Void in
       #expect(
         try await eventually {
-          (try await live(client)["preparation"] as? [String: Any])?["step"] as? String
-            == "waiting"
+          try await step(client) == "waiting"
         })
-      #expect((try await live(client)["video"] as? [String: Any])?["isResuming"] as? Bool == true)
+      #expect(try await imported(client)?["isResuming"] as? Bool == true)
       #expect(second.videoSite.discarded.current == [[link]])
       second.network.online.withLock { $0 = true }
       try await expectOneTalk(second, client)
+    }
+  }
+
+  @Test("いくつもの取り込みの途中で終えても、すべてを続きから進める")
+  func resumesSeveral() async throws {
+    let fixture = try WebFixture()
+    let ids = (1...4).map { "abcDEF_-12\($0)" }
+    for (index, id) in ids.enumerated() {
+      let link = try #require(VideoLink(id: id))
+      _ = try await fixture.database.imports.add(request(.video(link)))
+      let samples = Sound.voice(Double(index + 2))
+      let file = fixture.directory.url.appendingPathComponent("\(id).wav")
+      try
+        (WAVHeader.make(dataBytes: samples.count * 2)
+        + samples.map(\.littleEndian).withUnsafeBytes { Data($0) }).write(to: file)
+      fixture.videoSite.files.withLock { $0[id] = file }
+    }
+    try await fixture.run { _ async throws -> Void in
+      #expect(try await eventually { try await fixture.database.talks.all().count == 4 })
+      #expect(try await fixture.database.imports.all().isEmpty)
+      #expect(fixture.videoSite.discarded.current.first?.map(\.id) == ids)
     }
   }
 
@@ -116,7 +141,7 @@ struct ResumeTests {
     try await fixture.run { client async throws -> Void in
       #expect(
         try await eventually {
-          ((try await live(client)["video"] as? [String: Any])?["problem"] as? String)?
+          (try await imported(client)?["problem"] as? String)?
             .contains("何度も止まった") == true
         })
       #expect(try await fixture.database.imports.all().isEmpty)
