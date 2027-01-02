@@ -31,16 +31,19 @@ struct LiveResponse: Encodable, Equatable {
     let percent: Int?
   }
 
-  /// 一番新しい、動画の取り込み。
+  /// 一番新しい、裏で進める取り込み。
   struct Video: Encodable, Equatable {
     let title: String
     /// できた講演。
     let talkId: Int64?
     /// 取り込めなかった理由。
     let problem: String?
+    /// 前の起動の続きを、今進めている。
+    let isResuming: Bool
 
     init(_ video: VideoImport) {
       title = video.title
+      isResuming = video.isResumed && video.state == .running
       if case .done(let id) = video.state { talkId = id } else { talkId = nil }
       if case .failed(let reason) = video.state { problem = reason } else { problem = nil }
     }

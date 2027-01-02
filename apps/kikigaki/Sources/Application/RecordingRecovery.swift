@@ -21,14 +21,14 @@ public struct RecordingRecovery: Sendable {
   }
 
   /// 途中でまた落ちても、もう一度実行すれば続きから直せる。録音を始める前に呼ぶ。
-  public func run() async throws {
+  public func run(except importing: Set<String> = []) async throws {
     try await interruptedWork.requeueInterrupted()
     let files = try store.repairAll()
     let sessions = try await repositories.sessions.all()
     let known = Dictionary(uniqueKeysWithValues: sessions.map { ($0.audioFile, $0) })
     let talks = Dictionary(grouping: try await repositories.talks.all(), by: \.sessionID)
 
-    for file in files where file.length > .zero {
+    for file in files where file.length > .zero && !importing.contains(file.name) {
       if let session = known[file.name] {
         guard session.endedAt == nil else { continue }
         try await finish(session, file: file, talks: talks[session.id] ?? [])

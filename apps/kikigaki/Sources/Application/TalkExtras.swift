@@ -117,7 +117,7 @@ extension KikigakiService {
 
   // MARK: 音声ファイルの取り込み
 
-  /// 受け取ったファイルを書く場所。使い終わったら `discardUpload` を呼ぶ。
+  /// 受け取ったファイルを書く場所。`importAudio` に渡さないなら `discardUpload` を呼ぶ。
   public func makeUpload(fileName: String, bytes: Int64) async throws -> URL {
     try await checkCanPrepare()
     try checkFreeSpace(for: bytes)
@@ -133,44 +133,33 @@ extension KikigakiService {
 
   public nonisolated func discardUpload(_ upload: URL) { parts.importer.discard(upload) }
 
-  /// 録音と同じ形に変え、順につないで1つの講演として加える。
+  /// 録音と同じ形に変え、順につないで1つの講演として加える。受け取ったファイルの後片付けも行う。
+  /// 途中でアプリを終えると、次の起動で続きから進める。
   /// `firstEndedAt` は、初めのファイルの音の最後の時刻。
   /// `hasManyTalks` なら、文字にした後で講演の区切りを探す。
   public func importAudio(
     _ uploads: [URL], _ info: TalkInfo, firstEndedAt: Date, hasManyTalks: Bool = false
   ) async throws -> Talk {
-    try await checkCanPrepare()
+    do { try await checkCanPrepare() } catch {
+      uploads.forEach(discardUpload)
+      throw error
+    }
     isPreparing = true
     defer { finishPreparing() }
-    return try await addTalk(
-      uploads, info, firstEndedAt: firstEndedAt, hasManyTalks: hasManyTalks)
-  }
-
-  func addTalk(
-    _ uploads: [URL], _ info: TalkInfo, firstEndedAt: Date, hasManyTalks: Bool
-  ) async throws -> Talk {
-    let (parts, board) = (parts, board)
-    let talk = try await Task.detached(priority: .utility) {
-      let file = try parts.importer.adopt(
-        uploads, firstEndedAt: firstEndedAt, now: parts.now()
-      ) { board.preparation = .init(step: .converting, fraction: $0) }
-      let startedAt = file.modifiedAt.addingTimeInterval(-file.length.seconds)
-      // ここから後で落ちても、次の起動で録音と同じように直せる
-      let session = try await parts.sessions.create(
-        startedAt: startedAt, microphone: "取り込み", audioFile: file.name)
-      let ranges = try await Self.cut(
-        file.name, from: .zero, to: file.length, parts, board)
-      let talk = try await parts.talks.add(
-        sessionID: session.id, name: info.name, language: info.language,
-        start: .zero, end: file.length, startedAt: startedAt,
-        segments: ranges.map { ($0, startedAt.addingTimeInterval($0.start.seconds)) },
-        hasManyTalks: hasManyTalks)
-      try await parts.sessions.end(session.id, at: file.modifiedAt)
-      return talk
-    }.value
-    announce(talk)
-    parts.log.record("音声を取り込み: 講演\(talk.id)")
-    return talk
+    let pending: PendingImport
+    do {
+      pending = try await parts.imports.add(
+        .init(
+          source: .files(uploads.map(\.lastPathComponent)), name: info.name,
+          language: info.language, firstEndedAt: firstEndedAt, hasManyTalks: hasManyTalks))
+    } catch {
+      uploads.forEach(discardUpload)
+      throw error
+    }
+    // 送った画面が閉じられても、最後まで進める
+    let task = Task { try await runImport(pending) }
+    stopImport = { task.cancel() }
+    return try await task.value
   }
 
   // MARK: 文字起こしし直す
@@ -201,7 +190,7 @@ extension KikigakiService {
     return created
   }
 
-  private static func cut(
+  static func cut(
     _ file: String, from start: AudioPosition, to end: AudioPosition, _ parts: Dependencies,
     _ board: ActivityBoard
   ) async throws -> [AudioRange] {
@@ -216,6 +205,7 @@ extension KikigakiService {
 
   func finishPreparing() {
     isPreparing = false
+    stopImport = nil
     board.preparation = nil
   }
 
@@ -228,7 +218,7 @@ extension KikigakiService {
     }
   }
 
-  private func announce(_ talk: Talk) {
+  func announce(_ talk: Talk) {
     board.add(.talk(talk.id))
     transcription.wake()
   }

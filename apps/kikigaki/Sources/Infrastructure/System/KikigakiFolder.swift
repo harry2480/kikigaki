@@ -20,6 +20,8 @@ public struct KikigakiFolder: Sendable {
   public var notes: URL { root.appendingPathComponent("notes") }
   public var photos: URL { root.appendingPathComponent("photos") }
   public var models: URL { root.appendingPathComponent("models") }
+  /// YouTubeから受け取っている途中の音。取り込み終えると消す。
+  public var videos: URL { root.appendingPathComponent("videos") }
   public var logs: URL { root.appendingPathComponent("logs") }
   public var database: URL { root.appendingPathComponent("data.sqlite") }
   public var transcriptionModel: URL {

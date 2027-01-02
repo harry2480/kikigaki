@@ -42,6 +42,8 @@ public struct LiveState: Equatable, Sendable {
 /// 音声を、文字起こしできる形に整えている間の進み具合。
 public struct PreparationProgress: Equatable, Sendable {
   public enum Step: String, Sendable, Codable {
+    /// インターネットにつながるのを待っている。
+    case waiting
     /// YouTubeから音を受け取っている。
     case downloading
     /// 録音と同じ形の音に変えている。
@@ -114,6 +116,7 @@ public actor KikigakiService {
     public var doubts: any DoubtRepository
     public var divisions: any DivisionRepository
     public var terms: any TermRepository
+    public var imports: any ImportRepository
     public var notes: any NoteRepository
     public var translations: any TranslationRepository
     public var digests: any DigestRepository
@@ -136,7 +139,8 @@ public actor KikigakiService {
       sessions: any SessionRepository, talks: any TalkRepository,
       segments: any SegmentRepository, pauses: any PauseRepository,
       speakers: any SpeakerRepository, doubts: any DoubtRepository,
-      divisions: any DivisionRepository, terms: any TermRepository, notes: any NoteRepository,
+      divisions: any DivisionRepository, terms: any TermRepository,
+      imports: any ImportRepository, notes: any NoteRepository,
       translations: any TranslationRepository, digests: any DigestRepository,
       questions: any QuestionRepository, photos: any PhotoRepository,
       photoStore: any PhotoStore, discarder: any FileDiscarder,
@@ -167,6 +171,7 @@ public actor KikigakiService {
       self.doubts = doubts
       self.divisions = divisions
       self.terms = terms
+      self.imports = imports
       self.notes = notes
       self.translations = translations
       self.digests = digests
@@ -203,8 +208,10 @@ public actor KikigakiService {
 
   /// 音声の取り込みか、文字起こしし直しの準備をしている。
   var isPreparing = false
-  /// 裏で動画を取り込む処理。
-  var videoTask: Task<Void, Never>?
+  /// 今の取り込みをやめさせる。
+  var stopImport: (@Sendable () -> Void)?
+  /// アプリを終えている。止まった取り込みは、次の起動で続きから進める。
+  var isEnding = false
   /// 動画を受け取るプログラムを更新している。
   var isUpdatingVideoTool = false
   var videoToolProblem: String?
@@ -348,8 +355,10 @@ public actor KikigakiService {
         sessions: parts.sessions, talks: parts.talks, segments: parts.segments,
         pauses: parts.pauses),
       interruptedWork: parts.interruptedWork, makeDetector: parts.makeDetector)
+    let imports = try? await parts.imports.all()
     do {
-      try await recovery.run()
+      // 取り込みの途中の音は、録音として直さない
+      try await recovery.run(except: Set((imports ?? []).compactMap { $0.audio?.name }))
     } catch {
       // 直せなくても音声は残っている。新しい録音は始められるようにする
       parts.log.record("前の録音を直せない: \(describeWithoutContent(error))")
@@ -374,11 +383,19 @@ public actor KikigakiService {
       Task(priority: .utility) { [question] in await question.run() },
     ]
     parts.log.record("起動")
+    if let imports {
+      discardLeftovers(except: imports)
+      if !imports.isEmpty { resumeImports(imports) }
+    } else {
+      // 続きに使うものが分からないので、何も消さない
+      parts.log.record("途中の取り込みを読めない")
+    }
   }
 
   /// 録音中なら止め、記録を書き終える。長くは待たない。書き残しは次の起動で直す。
   public func shutdown(timeout: Duration = .seconds(5)) async {
-    videoTask?.cancel()
+    isEnding = true
+    stopImport?()
     await monitor.stop()
     if await recorder.snapshot().state != .stopped {
       do { try await recorder.stop() } catch { parts.log.record("終了時に録音を閉じられない") }
@@ -388,8 +405,15 @@ public actor KikigakiService {
     while board.currentTalkID != nil, ContinuousClock.now < deadline {
       try? await Task.sleep(for: .milliseconds(20))
     }
+    // 受け取るプログラムを残すと、次の起動で同じファイルに2つが書く
+    while isReceivingVideo, ContinuousClock.now < deadline {
+      try? await Task.sleep(for: .milliseconds(20))
+    }
     await releaseTranscriber(timeout: timeout)
     for task in tasks { task.cancel() }
+    do { try await parts.interruptedWork.prepareToQuit() } catch {
+      parts.log.record("終了時に途中の処理を順番待ちに戻せない")
+    }
     parts.log.record("終了")
   }
 

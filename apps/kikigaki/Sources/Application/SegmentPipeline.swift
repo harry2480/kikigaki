@@ -171,6 +171,7 @@ struct SpeechCutter {
     var cutter = SpeechCutter(detector: detector)
     var position = start
     while position < end {
+      try Task.checkCancellation()
       let next = min(end, AudioPosition(seconds: position.seconds + 10))
       guard let range = AudioRange(start: position, end: next) else { break }
       let samples = try store.read(name, range: range)

@@ -264,13 +264,17 @@ struct ExtrasRoutes {
     }
 
     var uploads: [URL] = []
-    defer { uploads.forEach(service.discardUpload) }
-    for index in sizes.indices {
-      uploads.append(
-        try await service.makeUpload(
-          fileName: names.isEmpty ? "" : String(names[index]), bytes: length))
+    do {
+      for index in sizes.indices {
+        uploads.append(
+          try await service.makeUpload(
+            fileName: names.isEmpty ? "" : String(names[index]), bytes: length))
+      }
+      try await Self.receive(request.body, into: Array(zip(uploads, sizes)))
+    } catch {
+      uploads.forEach(service.discardUpload)
+      throw error
     }
-    try await Self.receive(request.body, into: Array(zip(uploads, sizes)))
     return try json(
       TalkResponse(
         try await service.importAudio(

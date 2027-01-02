@@ -94,6 +94,9 @@ public protocol InterruptedWorkRepository: Sendable {
   /// 起動時に「処理中」をすべて「順番待ち」へ戻す。話者の判定だけは「失敗」にする。
   /// 判定の部品が落ちたのが原因なら、戻すと起動のたびに落ちて、録音できなくなるため。
   func requeueInterrupted() async throws
+  /// アプリをきちんと終える前に呼ぶ。話者の判定を順番待ちへ戻し、取り込みを始めた回数を0にする。
+  /// 呼ばれないまま終わったら、部品が落ちたとみなす。
+  func prepareToQuit() async throws
 }
 
 extension SegmentRepository {

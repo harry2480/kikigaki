@@ -19,6 +19,7 @@ public struct AppDatabase: Sendable {
   public var doubts: some DoubtRepository { GRDBDoubtRepository(writer: writer) }
   public var divisions: some DivisionRepository { GRDBDivisionRepository(writer: writer) }
   public var terms: some TermRepository { GRDBTermRepository(writer: writer) }
+  public var imports: some ImportRepository { GRDBImportRepository(writer: writer) }
   public var notes: some NoteRepository { GRDBNoteRepository(writer: writer) }
   public var digests: some DigestRepository { GRDBDigestRepository(writer: writer) }
   public var questions: some QuestionRepository { GRDBQuestionRepository(writer: writer) }
@@ -191,6 +192,24 @@ public struct AppDatabase: Sendable {
         t.add(column: "originId", .integer)
       }
       try db.create(index: "talks_originId", on: "talks", columns: ["originId"])
+    }
+    migrator.registerMigration("v10") { db in
+      // 終わっていない取り込みだけがある。終わると行を消す
+      try db.create(table: "imports") { t in
+        t.autoIncrementedPrimaryKey("id")
+        // 受け取り終えたファイルの名前を、JSONの配列で持つ。YouTubeなら空
+        t.column("files", .text).notNull()
+        t.column("videoId", .text)
+        t.column("name", .text).notNull()
+        t.column("language", .text).notNull()
+        t.column("firstEndedAt", .datetime).notNull()
+        t.column("hasManyTalks", .boolean).notNull()
+        // 録音と同じ形に変え終えた音
+        t.column("audioFile", .text)
+        t.column("audioFrames", .integer)
+        t.column("audioEndedAt", .datetime)
+        t.column("attempts", .integer).notNull().defaults(to: 0)
+      }
     }
     return migrator
   }

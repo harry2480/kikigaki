@@ -106,7 +106,11 @@ public enum AudioImportError: Error, Equatable {
 public protocol AudioImporter: Sendable {
   /// 受け取ったファイルを一時的に置く場所。`fileName` は形式を知るためだけに使う。
   func makeUpload(fileName: String) throws -> URL
+  /// `makeUpload` で作ったファイル。`name` はその場所の最後の部分。
+  func upload(named name: String) -> URL
   func discard(_ upload: URL)
+  /// 前の起動で残ったもののうち、`names` のほかを消す。
+  func discardUploads(except names: Set<String>)
   /// 録音と同じ形に変え、順につないで1つの音声ファイルとして置き場所に加える。
   /// 途中で失敗したら何も加えない。
   ///
