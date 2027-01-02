@@ -8,6 +8,7 @@ public actor DivisionWorker {
   private let gate: LanguageModelGate
   private let log: any ActivityLog
   private let now: @Sendable () -> Date
+  private let clock: WorkClock
   /// 候補ができたか、分けないと決まったときにも呼ぶ。
   private let onChange: @Sendable (Talk.ID) -> Void
 
@@ -19,6 +20,7 @@ public actor DivisionWorker {
   public init(
     divisions: any DivisionRepository, segments: any SegmentRepository, gate: LanguageModelGate,
     log: any ActivityLog, now: @escaping @Sendable () -> Date = { Date() },
+    clock: WorkClock = .init(),
     onChange: @escaping @Sendable (Talk.ID) -> Void = { _ in }
   ) {
     self.divisions = divisions
@@ -26,6 +28,7 @@ public actor DivisionWorker {
     self.gate = gate
     self.log = log
     self.now = now
+    self.clock = clock
     self.onChange = onChange
   }
 
@@ -71,8 +74,13 @@ public actor DivisionWorker {
   }
 
   private func process(_ talk: Talk) async -> Bool {
+    var isDone = false
+    clock.start(.division, talk, at: now())
     onChange(talk.id)
-    defer { onChange(talk.id) }
+    defer {
+      clock.stop(.division, isDone: isDone, at: now())
+      onChange(talk.id)
+    }
     do {
       let parts = try await find(in: talk)
       if parts.count <= 1, talk.noteStatus == .pending {
@@ -83,6 +91,7 @@ public actor DivisionWorker {
       }
       retries.clear(talk.id)
       log.record("講演の区切りを確認: 講演\(talk.id)、\(parts.count)件")
+      isDone = true
       return true
     } catch  where Task.isCancelled {
       // 分けずに使うと決めたか、消された。アプリの終了なら、次の起動で探し直す

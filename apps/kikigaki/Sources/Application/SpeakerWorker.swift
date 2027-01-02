@@ -10,6 +10,7 @@ public actor SpeakerWorker {
   private let diarizer: any SpeakerDiarizer
   private let log: any ActivityLog
   private let now: @Sendable () -> Date
+  private let clock: WorkClock
   /// 判定を始めたときと、終わったときに呼ぶ。
   private let onChange: @Sendable (Talk.ID) -> Void
 
@@ -21,6 +22,7 @@ public actor SpeakerWorker {
     speakers: any SpeakerRepository, segments: any SegmentRepository,
     sessions: any SessionRepository, store: any AudioFileStore, diarizer: any SpeakerDiarizer,
     log: any ActivityLog, now: @escaping @Sendable () -> Date = { Date() },
+    clock: WorkClock = .init(),
     onChange: @escaping @Sendable (Talk.ID) -> Void = { _ in }
   ) {
     self.speakers = speakers
@@ -30,6 +32,7 @@ public actor SpeakerWorker {
     self.diarizer = diarizer
     self.log = log
     self.now = now
+    self.clock = clock
     self.onChange = onChange
   }
 
@@ -57,8 +60,13 @@ public actor SpeakerWorker {
   }
 
   private func process(_ talk: Talk) async -> Bool {
+    var isDone = false
+    clock.start(.speakers, talk, at: now())
     onChange(talk.id)
-    defer { onChange(talk.id) }
+    defer {
+      clock.stop(.speakers, isDone: isDone, at: now())
+      onChange(talk.id)
+    }
     let startedAt = now()
     do {
       let numbers = SpeakerRules.assign(
@@ -66,6 +74,7 @@ public actor SpeakerWorker {
       try await speakers.complete(talkID: talk.id, numbers: numbers)
       let seconds = Int(now().timeIntervalSince(startedAt))
       log.record("話者を判定: 講演\(talk.id)、\(Set(numbers.values).count)人、\(seconds)秒")
+      isDone = true
       return true
     } catch  where running.isDiscarded(talk.id) {
       return true

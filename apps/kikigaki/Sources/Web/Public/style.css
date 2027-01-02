@@ -228,6 +228,9 @@ progress {
 	color: var(--color-muted);
 	font-size: 13px;
 	font-variant-numeric: tabular-nums;
+	/* 数と単位の間で折り返さない */
+	word-break: keep-all;
+	overflow-wrap: anywhere;
 }
 
 .progress.waiting progress {

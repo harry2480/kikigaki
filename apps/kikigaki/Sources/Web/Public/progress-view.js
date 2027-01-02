@@ -1,4 +1,5 @@
 import { actionButton, element } from './dom.js';
+import { preparationProgress, stepTimer } from './lib/progress.js';
 
 /** 待っている間に出す、回る印と言葉。 @param {string} [text] */
 export function loading(text = '読み込んでいます') {
@@ -30,6 +31,21 @@ export function progressBar(label) {
 			}
 			bar.max = total;
 			bar.value = done;
+		},
+	};
+}
+
+/** 音声を整えている間の言葉と棒。割合の増え方から、残り時間も出す。 */
+export function preparationBar() {
+	const bar = progressBar('音声の準備の進み具合');
+	const timer = stepTimer();
+	return {
+		node: bar.node,
+		/** @param {Parameters<typeof preparationProgress>[0]} step @param {number} [percent] */
+		show(step, percent) {
+			const minutes = timer(step, percent, performance.now());
+			const { text, done, total } = preparationProgress(step, percent, minutes);
+			bar.show(text, done, total);
 		},
 	};
 }

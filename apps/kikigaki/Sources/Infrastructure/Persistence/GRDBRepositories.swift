@@ -275,6 +275,23 @@ struct GRDBTalkRepository: TalkRepository {
         Talk.init(row:))
     }
   }
+
+  func unfinished() async throws -> [Talk] {
+    try await writer.read { db in
+      try Row.fetchAll(
+        db,
+        sql: """
+          SELECT * FROM talks
+          WHERE endFrame IS NOT NULL AND divisionStatus IS NOT 'applied' AND (
+            speakerStatus IN ('pending', 'processing')
+            OR divisionStatus IN ('pending', 'processing')
+            OR doubtStatus IN ('pending', 'processing')
+            OR noteStatus IN ('pending', 'processing'))
+          ORDER BY id
+          """
+      ).map(Talk.init(row:))
+    }
+  }
 }
 
 struct GRDBSegmentRepository: SegmentRepository {

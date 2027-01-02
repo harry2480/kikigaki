@@ -58,6 +58,9 @@ public protocol TalkRepository: Sendable {
   ) async throws
   /// 新しい順。
   func all() async throws -> [Talk]
+  /// 終わった講演のうち、話者の判定、区切り探し、怪しい所の確認、ノート作成のどれかが残っているもの。
+  /// 分けた後の元の講演は、処理を進めないので含まない。
+  func unfinished() async throws -> [Talk]
 }
 
 public protocol SegmentRepository: Sendable {

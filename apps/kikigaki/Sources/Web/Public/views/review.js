@@ -66,7 +66,10 @@ export class Review {
 		const isAnyChecked = this.view
 			?.segments()
 			.some(({ doubts }) => doubts.some((doubt) => doubt.isChecked));
-		const isFinding = talk?.doubtStatus === 'pending' || talk?.doubtStatus === 'processing';
+		// 分け方が決まるまで、探し始めない
+		const isFinding =
+			talk?.doubtStatus === 'processing' ||
+			(talk?.doubtStatus === 'pending' && talk.divisionStatus === undefined);
 		const state = !talk
 			? ''
 			: count > 0

@@ -29,6 +29,8 @@ public struct LiveState: Equatable, Sendable {
   public let unfinishedNotes: Int
   /// 途中の処理の進み具合。数えられるものだけ。
   public let works: [WorkProgress]
+  /// 処理が終わるまでの、およその時間。見積もれるものだけ。
+  public let remaining: [RemainingWork]
   /// 取り込みや文字起こしのし直しの準備。していなければnil。
   public let preparation: PreparationProgress?
   /// 一番新しい、動画の取り込み。
@@ -182,6 +184,7 @@ public actor KikigakiService {
 
   let parts: Dependencies
   let board = ActivityBoard()
+  private let clock: WorkClock
   let recorder: Recorder
   private let ledger: RecordLedger
   private let pipeline: SegmentPipeline
@@ -216,28 +219,32 @@ public actor KikigakiService {
   public init(_ parts: Dependencies) {
     self.parts = parts
     let board = board
+    let clock = WorkClock()
+    self.clock = clock
     gate = LanguageModelGate(base: parts.languageModel, network: parts.network, now: parts.now)
     let translation = TranslationWorker(
       translations: parts.translations, talks: parts.talks, terms: parts.terms, gate: gate,
       log: parts.log, now: parts.now
     ) { ids, _ in
+      // 録音中は発言を待つ時間が入り、速さが分からない
+      if board.currentTalkID == nil { clock.count(.translation, ids.count, at: parts.now()) }
       for id in ids { board.add(.segment(id)) }
     }
     let note = NoteWorker(
       notes: parts.notes, talks: parts.talks, segments: parts.segments,
       speakers: parts.speakers, terms: parts.terms, store: parts.noteStore, gate: gate,
-      log: parts.log, now: parts.now
+      log: parts.log, now: parts.now, clock: clock
     ) { board.add(.talk($0)) }
     let doubt = DoubtWorker(
       doubts: parts.doubts, segments: parts.segments, terms: parts.terms, gate: gate,
-      log: parts.log, now: parts.now
+      log: parts.log, now: parts.now, clock: clock
     ) { talkID, segmentIDs in
       board.add(.talk(talkID))
       for id in segmentIDs { board.add(.segment(id)) }
     }
     let division = DivisionWorker(
       divisions: parts.divisions, segments: parts.segments, gate: gate, log: parts.log,
-      now: parts.now
+      now: parts.now, clock: clock
     ) {
       board.add(.talk($0))
       // 分けないと決まった講演は、止めていた処理に進む
@@ -246,7 +253,7 @@ public actor KikigakiService {
     }
     let speaker = SpeakerWorker(
       speakers: parts.speakers, segments: parts.segments, sessions: parts.sessions,
-      store: parts.audio, diarizer: parts.diarizer, log: parts.log, now: parts.now
+      store: parts.audio, diarizer: parts.diarizer, log: parts.log, now: parts.now, clock: clock
     ) {
       board.add(.talk($0))
       division.wake()
@@ -258,6 +265,7 @@ public actor KikigakiService {
     ) { change in
       switch change {
       case .transcribed(let id, _):
+        if board.currentTalkID == nil { clock.count(.transcription, 1, at: parts.now()) }
         board.add(.segment(id))
         translation.wake()
         speaker.wake()
@@ -459,6 +467,7 @@ public actor KikigakiService {
     let segments = (try? await parts.segments.progress()) ?? []
     let translations = (try? await parts.translations.progress()) ?? []
     let others = [await note.progress, await doubt.progress].compactMap { $0 }
+    let works = segments + translations + others
     return LiveState(
       recorder: snapshot,
       talkID: snapshot.state == .stopped ? nil : board.currentTalkID,
@@ -467,9 +476,22 @@ public actor KikigakiService {
       unfinishedSegments: segments.reduce(0) { $0 + $1.unfinished },
       unfinishedTranslations: translations.reduce(0) { $0 + $1.unfinished },
       unfinishedNotes: (try? await parts.notes.countUnfinished()) ?? 0,
-      works: segments + translations + others,
+      works: works, remaining: await remaining(works),
       preparation: board.preparation, video: board.video,
       isSuspended: isSuspended)
+  }
+
+  private func remaining(_ works: [WorkProgress]) async -> [RemainingWork] {
+    guard !isSuspended, let talks = try? await parts.talks.unfinished(),
+      !(talks.isEmpty && works.isEmpty)
+    else { return [] }
+    var (running, pace) = clock.snapshot(at: parts.now())
+    if board.isTranscriptionUnavailable { pace.secondsPerItem[.transcription] = nil }
+    let remaining = RemainingRules.estimate(
+      talks: talks, works: works, running: running, pace: pace)
+    // 通信が切れたか利用上限の間は、いつ進むか分からない
+    return await gate.isOpen
+      ? remaining : remaining.filter { [.transcription, .speakers].contains($0.kind) }
   }
 
   private func warnings(_ snapshot: RecorderSnapshot) async -> [ServiceWarning] {

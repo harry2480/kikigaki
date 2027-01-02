@@ -17,6 +17,14 @@ struct LiveResponse: Encodable, Equatable {
     let total: Int
   }
 
+  /// 処理が終わるまでの、およその時間。
+  struct Remaining: Encodable, Equatable {
+    let talkId: Int64
+    let kind: WorkProgress.Kind
+    /// 切り上げた分。何度も送り直さないよう、秒は送らない。
+    let minutes: Int
+  }
+
   struct Preparation: Encodable, Equatable {
     let step: PreparationProgress.Step
     /// 分からなければnil。
@@ -62,6 +70,8 @@ struct LiveResponse: Encodable, Equatable {
   let unfinishedTranslations: Int
   let unfinishedNotes: Int
   let works: [Work]
+  /// 見積もれるものだけ。
+  let remaining: [Remaining]
   /// 取り込みや文字起こしのし直しの準備。していなければnil。
   let preparation: Preparation?
   let video: Video?
@@ -89,6 +99,10 @@ struct LiveResponse: Encodable, Equatable {
     unfinishedNotes = live.unfinishedNotes
     works = live.works.map {
       .init(talkId: $0.talkID, kind: $0.kind, done: $0.done, total: $0.total)
+    }
+    remaining = live.remaining.map {
+      .init(
+        talkId: $0.talkID, kind: $0.kind, minutes: max(1, Int(($0.seconds / 60).rounded(.up))))
     }
     preparation = live.preparation.map {
       .init(step: $0.step, percent: $0.fraction.map { Int(min(1, max(0, $0)) * 100) })

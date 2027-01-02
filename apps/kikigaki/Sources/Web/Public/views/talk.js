@@ -5,7 +5,7 @@ import { questionAbout } from '../lib/chat.js';
 import { audioFileName, dateTime, duration, time } from '../lib/format.js';
 import { isMostlyForeign } from '../lib/japanese.js';
 import { isNone, items, leftDoubts, sections, starterQuestions } from '../lib/note.js';
-import { talkWorks, workText } from '../lib/progress.js';
+import { dividedWork, talkWorks, workText } from '../lib/progress.js';
 import { speakerMessage } from '../lib/speakers.js';
 import { noteMessage } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
@@ -504,7 +504,14 @@ export function talkView(state, id, onDeleted, onTab) {
 
 	/** 終わっていない処理を、どのタブからも見える所に出す。 */
 	function showProgress() {
-		const current = detail ? talkWorks(detail.talk, state.live) : [];
+		if (!detail) return;
+		const divided = dividedWork(detail.divided, state.live);
+		const current =
+			detail.talk.divisionStatus === 'applied'
+				? divided
+					? [divided]
+					: []
+				: talkWorks(detail.talk, state.live);
 		works.hidden = current.length === 0;
 		const nodes = current.map((work) => {
 			const bar = bars.get(work.label) ?? progressBar(`${work.label}の進み具合`);
@@ -713,10 +720,14 @@ export function talkView(state, id, onDeleted, onTab) {
 				const byId = new Map([...detail.segments, ...added].map((item) => [item.id, item]));
 				detail.segments = [...byId.values()].sort((a, b) => a.position - b.position);
 			}
+			// 分けた講演の進み具合も、この画面に出す
+			detail.divided = detail.divided.map(
+				(item) => updates.talks.find(({ id }) => id === item.id) ?? item,
+			);
 			if (talk) {
 				detail.talk = talk;
 				showNote();
-			}
+			} else showProgress();
 			showTalk();
 			view?.add(added, talk);
 			showReview();
