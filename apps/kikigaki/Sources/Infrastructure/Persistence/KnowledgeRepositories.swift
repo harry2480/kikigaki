@@ -57,6 +57,7 @@ struct GRDBNoteRepository: NoteRepository {
               SELECT 1 FROM segments
               WHERE talkId = talks.id AND status IN ('pending', 'processing'))
               AND COALESCE(speakerStatus, 'done') NOT IN ('pending', 'processing')
+              AND COALESCE(doubtStatus, 'done') NOT IN ('pending', 'processing')
             ORDER BY id LIMIT 1)
           RETURNING *
           """,

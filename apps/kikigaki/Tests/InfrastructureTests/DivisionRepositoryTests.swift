@@ -70,8 +70,12 @@ struct DivisionRepositoryTests {
 
     try await database.divisions.dismiss(talkID: talk.id)
     #expect(try await database.divisions.parts(talkID: talk.id).isEmpty)
-    #expect(try await database.notes.claimNext(excluding: [])?.id == talk.id)
+    // 聞き間違いを直してから、ノートを作る
+    #expect(try await database.notes.claimNext(excluding: []) == nil)
     #expect(try await database.doubts.claimNext(excluding: [])?.id == talk.id)
+    #expect(try await database.notes.claimNext(excluding: []) == nil)
+    _ = try await database.doubts.complete(talkID: talk.id, doubts: [])
+    #expect(try await database.notes.claimNext(excluding: [])?.id == talk.id)
   }
 
   @Test("文、直した文、訳、怪しい所を写して分け、元の講演は変えない")
@@ -99,6 +103,7 @@ struct DivisionRepositoryTests {
     #expect(try await database.talks.find(talk.id)?.divisionStatus == .applied)
     #expect(try await database.divisions.divided(from: talk.id).map(\.id) == made.map(\.id))
     // 元の録音のノートは作らず、分けた講演のノートだけを作る
+    for _ in made { try await database.doubts.skipNext() }
     #expect(try await database.notes.claimNext(excluding: [])?.id == made[0].id)
     #expect(try await database.notes.claimNext(excluding: [])?.id == made[1].id)
     #expect(try await database.notes.claimNext(excluding: []) == nil)

@@ -2301,6 +2301,41 @@ button.add {
 
 /* 語句の置き換え */
 
+.fixes details {
+	border-top: 1px solid var(--color-line);
+}
+
+.fixes summary {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	justify-content: space-between;
+	overflow-wrap: anywhere;
+}
+
+.fixes summary .hint {
+	flex: none;
+}
+
+.fixes ul {
+	margin: 0 0 8px;
+	padding: 0;
+	list-style: none;
+}
+
+.fixes li {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	font-size: 14px;
+}
+
+.fixes li > span {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
 .matches-head {
 	display: flex;
 	flex-wrap: wrap;

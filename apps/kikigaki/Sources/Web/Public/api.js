@@ -20,7 +20,8 @@
  * @typedef {{id: number, talkId: number, position: number, seconds: number, at: string, text: string | undefined,
  *   original: string | undefined, speaker: number | undefined, status: Status, translation: string | undefined, translationStatus: Status | undefined,
  *   doubts: Doubt[]}} Segment
- * @typedef {{id: number, phrase: string, candidates: string[], reason: string, isChecked: boolean}} Doubt
+ * @typedef {{id: number, phrase: string, candidates: string[], reason: string, isChecked: boolean,
+ *   isAutomatic: boolean}} Doubt `isAutomatic` は、アプリが自動で直した所
  * @typedef {{id: number, position: number, pausedAt: string, resumedAt: string | undefined}} Pause
  * @typedef {{id: number, position: number, takenAt: string}} Photo
  * @typedef {{number: number, name: string, displayName: string}} Speaker
@@ -167,6 +168,8 @@ export const api = {
 	deleteSegment: (id, base) => call('DELETE', `/api/segments/${id}`, { base }),
 	/** 聞き取りが怪しい所を探す。 @param {number} id */
 	findDoubts: (id) => call('POST', `/api/talks/${id}/doubts`),
+	/** 自動の直しを戻す。戻せた数を返す。 @param {number} id @param {number[]} ids @returns {Promise<{undone: number}>} */
+	undoFixes: (id, ids) => call('POST', `/api/talks/${id}/doubts/undo`, { ids }),
 	/**
 	 * いくつかの文と、怪しい所を確かめた印を、まとめて変える。1つでもできなければ、何も変えない。
 	 * @param {number} id

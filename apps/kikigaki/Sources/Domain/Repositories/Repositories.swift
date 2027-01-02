@@ -125,7 +125,17 @@ public protocol DoubtRepository: Sendable {
   func setStatus(_ status: ProcessingStatus, talkID: Talk.ID) async throws
   /// まだ確かめていない所を、見つけた所に入れ替えて「完了」にし、印が変わった文の番号を返す。
   /// 確かめ終えた所は残し、もう一度見つかっても加えない。
-  func complete(talkID: Talk.ID, doubts: [Doubt.Content]) async throws -> Set<Segment.ID>
+  /// `sure` の語句は、同じ書き込みの中で文も直す。本人が直した文と、前に戻した語句は直さない。
+  func complete(
+    talkID: Talk.ID, doubts: [Doubt.Content], sure: Set<String>,
+    isTranslationNeeded: @escaping @Sendable (String) -> Bool
+  ) async throws -> Set<Segment.ID>
+  /// 自動の直しを戻して確かめていない所にし、戻した所と、変わった文の番号を返す。
+  /// 自動で直した後に本人が直した文は、変えずに残す。戻した語句は、もう自動では直さない。
+  func undoFixes(
+    _ ids: Set<Doubt.ID>, talkID: Talk.ID,
+    isTranslationNeeded: @escaping @Sendable (String) -> Bool
+  ) async throws -> (undone: Set<Doubt.ID>, changed: Set<Segment.ID>)
   /// 終わった講演を順番待ちにする。すでに順番待ちか処理中なら `notAllowed` で失敗する。
   func request(talkID: Talk.ID) async throws
   func all(talkID: Talk.ID) async throws -> [Doubt]

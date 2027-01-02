@@ -18,13 +18,16 @@ public struct Doubt: Identifiable, Equatable, Sendable {
 
   public let id: Int64
   public let content: Content
-  /// 本人が、直したか、このままでよいと決めた。
+  /// 直したか、本人がこのままでよいと決めた。
   public let isChecked: Bool
+  /// 確実だったので、アプリが自動で直した。本人が戻すとfalseになる。
+  public let isAutomatic: Bool
 
-  public init(id: Int64, content: Content, isChecked: Bool) {
+  public init(id: Int64, content: Content, isChecked: Bool, isAutomatic: Bool = false) {
     self.id = id
     self.content = content
     self.isChecked = isChecked
+    self.isAutomatic = isAutomatic
   }
 }
 

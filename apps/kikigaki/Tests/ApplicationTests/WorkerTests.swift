@@ -25,9 +25,10 @@ private struct WorkerFixture {
     store = MarkdownNoteStore(directory: directory.url)
   }
 
-  /// `waitsForSpeakers` がfalseなら、話者を判定できなかったことにする。
+  /// `waitsForSpeakers` と `waitsForDoubts` がfalseなら、話者の判定と怪しい所の確認は失敗したことにする。
   func makeTalk(
-    _ texts: [String], spacing: Double = 10, isEnded: Bool = true, waitsForSpeakers: Bool = false
+    _ texts: [String], spacing: Double = 10, isEnded: Bool = true, waitsForSpeakers: Bool = false,
+    waitsForDoubts: Bool = false
   ) async throws -> Talk {
     let session = try await database.sessions.create(
       startedAt: clock.current, microphone: "m", audioFile: UUID().uuidString)
@@ -45,6 +46,7 @@ private struct WorkerFixture {
     if isEnded {
       try await database.talks.end(talk.id, at: .init(seconds: Double(texts.count) * spacing))
       if !waitsForSpeakers { try await database.speakers.skipNext() }
+      if !waitsForDoubts { try await database.doubts.skipNext() }
     }
     return talk
   }
@@ -341,7 +343,7 @@ struct DoubtWorkerTests {
       let content = try #require(Term.Content(heard: heard, written: written, note: ""))
       _ = try await fixture.database.terms.create(content)
     }
-    let talk = try await fixture.makeTalk(["クロードの話"])
+    let talk = try await fixture.makeTalk(["クロードの話"], waitsForDoubts: true)
     let input = Prompts.doubtsInput(
       try await fixture.database.segments.all(talkID: talk.id), title: "題",
       terms: try await fixture.database.terms.all(), found: [])
@@ -351,7 +353,8 @@ struct DoubtWorkerTests {
   @Test("失敗したらやり直し、済んだ15分ぶんはもう一度送らない")
   func retriesOnlyFailedPart() async throws {
     let fixture = try WorkerFixture()
-    let talk = try await fixture.makeTalk(["clawed one", "clawed two"], spacing: 900)
+    let talk = try await fixture.makeTalk(
+      ["clawed one", "clawed two"], spacing: 900, waitsForDoubts: true)
     let model = SecondCallFails()
     model.base.doubts.withLock { $0 = ["clawed": ["Claude"]] }
     let worker = fixture.doubtWorker(model: model)
@@ -372,7 +375,8 @@ struct DoubtWorkerTests {
   @Test("講演名と、前の部分で見つけた誤りを渡す")
   func passesTitleAndEarlierDoubts() async throws {
     let fixture = try WorkerFixture()
-    let talk = try await fixture.makeTalk(["a <clawed", "clawed two"], spacing: 900)
+    let talk = try await fixture.makeTalk(
+      ["a <clawed", "clawed two"], spacing: 900, waitsForDoubts: true)
     fixture.model.doubts.withLock { $0 = ["clawed": ["Claude", "cloud"]] }
     await fixture.doubtWorker().processAll()
     let inputs = fixture.model.requests.current.map(\.input)
@@ -385,7 +389,7 @@ struct DoubtWorkerTests {
   @Test("利用上限の間は、失敗に数えず順番待ちのまま残す")
   func waitsForUsageLimit() async throws {
     let fixture = try WorkerFixture()
-    let talk = try await fixture.makeTalk(["clawed"])
+    let talk = try await fixture.makeTalk(["clawed"], waitsForDoubts: true)
     fixture.model.error.withLock { $0 = .usageLimit }
     await fixture.doubtWorker().processAll()
     #expect(try await fixture.database.talks.find(talk.id)?.doubtStatus == .pending)

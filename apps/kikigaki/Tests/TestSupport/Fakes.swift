@@ -227,6 +227,8 @@ public final class FakeLanguageModel: LanguageModel {
   public let isHeld = Locked(false)
   /// 聞き取りが怪しい所として挙げる語句と候補。
   public let doubts = Locked<[String: [String]]>([:])
+  /// `doubts` のうち、確実だと答える語句。
+  public let sureDoubts = Locked<Set<String>>([])
   /// 講演の区切りを頼まれたとき、いくつの文ごとに1つの講演とするか。0なら、全体で1つの講演とする。
   public let talkLength = Locked(0)
 
@@ -249,7 +251,7 @@ public final class FakeLanguageModel: LanguageModel {
       let items = doubts.current.sorted { $0.key < $1.key }.map { phrase, candidates in
         let ids = segments.filter { $0.2.contains(phrase) }.compactMap { Int64($0.1) }
         return
-          #"{"phrase":"\#(phrase)","candidates":\#(candidates),"reason":"\#(phrase)の理由","ids":\#(ids)}"#
+          #"{"phrase":"\#(phrase)","candidates":\#(candidates),"reason":"\#(phrase)の理由","ids":\#(ids),"sure":\#(sureDoubts.current.contains(phrase))}"#
       }
       return #"{"doubts":[\#(items.joined(separator: ","))]}"#
     }
@@ -307,4 +309,17 @@ public final class FakeLog: ActivityLog {
   public let messages = Locked<[String]>([])
   public init() {}
   public func record(_ message: String) { messages.withLock { $0.append(message) } }
+}
+
+extension DoubtRepository {
+  /// 一番古い講演の怪しい所を、探せなかったことにする。ノートだけを試すときに使う。
+  public func skipNext() async throws {
+    guard let talk = try await claimNext(excluding: []) else { return }
+    try await setStatus(.failed, talkID: talk.id)
+  }
+
+  /// 自動では直さずに、見つけた所を保存する。
+  public func complete(talkID: Talk.ID, doubts: [Doubt.Content]) async throws -> Set<Segment.ID> {
+    try await complete(talkID: talkID, doubts: doubts, sure: [], isTranslationNeeded: { _ in true })
+  }
 }

@@ -38,8 +38,10 @@ struct DoubtRepositoryTests {
       try await database.segments.complete(segment.id, text: "clawed code")
     }
     try await database.speakers.skipNext()
+    try await database.doubts.skipNext()
     let note = try #require(try await database.notes.claimNext(excluding: []))
     try await database.notes.complete(talkID: note.id, file: "a.md")
+    try await database.doubts.request(talkID: talk.id)
     return (talk, segments)
   }
 
@@ -154,5 +156,95 @@ struct DoubtRepositoryTests {
     #expect(try await upgraded.doubts.claimNext(excluding: []) == nil)
     try await upgraded.doubts.request(talkID: 1)
     #expect(try await upgraded.doubts.claimNext(excluding: [])?.id == 1)
+  }
+
+  /// 探し終えたことにし、`sure` の語句を自動で直す。
+  private func find(
+    _ talk: Talk, _ doubts: [Doubt.Content], sure: Set<String>
+  ) async throws -> Set<Segment.ID> {
+    if try await database.talks.find(talk.id)?.doubtStatus == .done {
+      try await database.doubts.request(talkID: talk.id)
+    }
+    #expect(try await database.doubts.claimNext(excluding: [])?.id == talk.id)
+    return try await database.doubts.complete(
+      talkID: talk.id, doubts: doubts, sure: sure,
+      isTranslationNeeded: TranslationRules.isNeeded)
+  }
+
+  private func fix(_ segment: Segment, _ phrase: String, _ value: String) -> Doubt.Content {
+    .init(segmentID: segment.id, phrase: phrase, candidates: [value], reason: "誤り")
+  }
+
+  private func texts(_ talk: Talk) async throws -> [String?] {
+    try await database.segments.all(talkID: talk.id).map(\.editedText)
+  }
+
+  @Test("確実な語句だけを直し、1つずつ戻せる。戻した語句は、探し直しても直さない")
+  func fixesAndUndoes() async throws {
+    let (talk, segments) = try await makeTalk(2)
+    let all = [
+      fix(segments[0], "code", "cord"), fix(segments[0], "clawed", "Claude"),
+      fix(segments[1], "clawed", "Claude"), fix(segments[1], "code", "cord"),
+    ]
+    let changed = try await find(talk, all, sure: ["clawed", "code"])
+    #expect(changed == Set(segments.map(\.id)))
+    #expect(try await texts(talk) == ["Claude cord", "Claude cord"])
+    #expect(try await database.talks.find(talk.id)?.isEditedSinceNote == true)
+    var doubts = try await database.doubts.all(talkID: talk.id)
+    #expect(doubts.allSatisfy { $0.isChecked && $0.isAutomatic })
+
+    // 先に直した語句だけを戻しても、後の直しは残る
+    let first = try #require(
+      doubts.first { $0.content.segmentID == segments[0].id && $0.content.phrase == "clawed" })
+    let result = try await database.doubts.undoFixes(
+      [first.id, 999], talkID: talk.id, isTranslationNeeded: TranslationRules.isNeeded)
+    #expect(result.undone == [first.id] && result.changed == [segments[0].id])
+    #expect(try await texts(talk) == ["clawed cord", "Claude cord"])
+    doubts = try await database.doubts.all(talkID: talk.id)
+    #expect(doubts.filter { !$0.isChecked }.map(\.id) == [first.id])
+
+    // 戻した語句は、確かめる所に残り、ほかの文でも自動では直さない
+    _ = try await find(talk, all, sure: ["clawed", "code"])
+    #expect(try await texts(talk) == ["clawed cord", "Claude cord"])
+    doubts = try await database.doubts.all(talkID: talk.id)
+    #expect(doubts.filter { !$0.isChecked }.map(\.id) == [first.id])
+
+    // すべて戻すと、機械の文に戻る
+    _ = try await database.doubts.undoFixes(
+      Set(doubts.map(\.id)), talkID: talk.id, isTranslationNeeded: TranslationRules.isNeeded)
+    #expect(try await texts(talk) == [nil, nil])
+  }
+
+  @Test("確実でない語句と、本人が直した文は変えない。直した後に本人が直した文は戻さない")
+  func keepsOwnEdits() async throws {
+    let (talk, segments) = try await makeTalk(3)
+    _ = try await database.segments.edit(
+      segments[0].id, text: "my clawed code", base: "clawed code",
+      isTranslationNeeded: TranslationRules.isNeeded)
+    _ = try await find(
+      talk, segments.map { fix($0, "clawed", "Claude") } + [fix(segments[1], "code", "cord")],
+      sure: ["clawed"])
+    #expect(try await texts(talk) == ["my clawed code", "Claude code", "Claude code"])
+    let doubts = try await database.doubts.all(talkID: talk.id)
+    #expect(doubts.filter { !$0.isChecked }.count == 2)
+
+    _ = try await database.segments.edit(
+      segments[1].id, text: "Claude code!", base: "Claude code",
+      isTranslationNeeded: TranslationRules.isNeeded)
+    let result = try await database.doubts.undoFixes(
+      Set(doubts.map(\.id)), talkID: talk.id, isTranslationNeeded: TranslationRules.isNeeded)
+    #expect(result.changed == [segments[2].id])
+    #expect(try await texts(talk) == ["my clawed code", "Claude code!", nil])
+  }
+
+  @Test("ほかの講演の直しは戻せない")
+  func undoesOnlyOwnTalk() async throws {
+    let (talk, segments) = try await makeTalk(1)
+    _ = try await find(talk, [fix(segments[0], "clawed", "Claude")], sure: ["clawed"])
+    let ids = Set(try await database.doubts.all(talkID: talk.id).map(\.id))
+    let result = try await database.doubts.undoFixes(
+      ids, talkID: 999, isTranslationNeeded: TranslationRules.isNeeded)
+    #expect(result.undone.isEmpty && result.changed.isEmpty)
+    #expect(try await texts(talk) == ["Claude code"])
   }
 }

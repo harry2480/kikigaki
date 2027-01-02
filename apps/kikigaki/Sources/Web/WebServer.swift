@@ -254,6 +254,16 @@ public struct WebServer: Sendable {
       try await service.findDoubts(try id(context))
       return Response(status: .noContent)
     }
+    router.post("/api/talks/:id/doubts/undo") { [service] request, context in
+      struct Body: Decodable {
+        let ids: [Int64]
+      }
+      struct Result: Encodable {
+        let undone: Int
+      }
+      let body = try await request.decode(as: Body.self, context: context)
+      return try json(Result(undone: try await service.undoFixes(try id(context), Set(body.ids))))
+    }
     router.patch("/api/talks/:id/segments") { [service] request, context in
       struct Body: Decodable {
         struct Edit: Decodable {

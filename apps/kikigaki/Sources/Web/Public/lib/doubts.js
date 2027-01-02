@@ -110,3 +110,23 @@ export function nextPhrase(list, phrase) {
 export function placeFrom(list, position) {
 	return list.find(({ segment }) => segment.position >= position) ?? list[0];
 }
+
+/** 自動で直した語句と、直した所。 @typedef {{phrase: string, value: string, reason: string, places: {id: number, segment: Segment, at: number}[]}} Fix */
+
+/** 自動で直した所を、語句ごとに、多い順に並べる。直した語句がもう文に無ければ含めない。 @param {Segment[]} segments @returns {Fix[]} */
+export function fixes(segments) {
+	/** @type {Map<string, Fix>} */
+	const groups = new Map();
+	for (const segment of segments) {
+		for (const { id, phrase, candidates, reason, isAutomatic } of segment.doubts) {
+			const value = candidates[0];
+			const at = isAutomatic && value ? (segment.text ?? '').indexOf(value) : -1;
+			if (at < 0) continue;
+			const key = `${phrase}\n${value}`;
+			const group = groups.get(key) ?? { phrase, value, reason, places: [] };
+			group.places.push({ id, segment, at });
+			groups.set(key, group);
+		}
+	}
+	return [...groups.values()].sort((a, b) => b.places.length - a.places.length);
+}

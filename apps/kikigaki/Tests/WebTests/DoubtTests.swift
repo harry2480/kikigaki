@@ -120,4 +120,33 @@ struct DoubtTests {
       #expect(try await client.send(.post, "/api/talks/9/doubts").status == .notFound)
     }
   }
+
+  @Test("確実なものは自動で直してからノートを作り、後から戻せる")
+  func fixesAutomatically() async throws {
+    let fixture = try WebFixture()
+    fixture.model.sureDoubts.withLock { $0 = ["world"] }
+    try await fixture.run { client async throws -> Void in
+      try await record(client, fixture)
+      let fixed = "Hello <b>word</b>."
+      let after = try await detail(client)
+      #expect(after.segments.map { $0["text"] as? String } == [fixed, fixed])
+      #expect(after.segments.map { $0["original"] as? String } == [base, base])
+      // 直した後の文からノートを作るので、作り直しは要らない
+      #expect(after.talk["isNoteOutdated"] as? Bool == false)
+      let doubts = after.segments.compactMap { ($0["doubts"] as? [[String: Any]])?.first }
+      #expect(doubts.allSatisfy { $0["isAutomatic"] as? Bool == true })
+      let id = try #require(doubts.first?["id"] as? Int64)
+
+      let undo = try await client.send(
+        .post, "/api/talks/1/doubts/undo", #"{"ids":[\#(id),999]}"#)
+      #expect((undo.json as? [String: Any])?["undone"] as? Int == 1)
+      let restored = try await detail(client)
+      #expect(restored.segments.map { $0["text"] as? String } == [base, fixed])
+      #expect(
+        try await client.send(.post, "/api/talks/9/doubts/undo", #"{"ids":[1]}"#).status
+          == .notFound)
+      #expect(
+        try await eventually { try await fixture.database.translations.countUnfinished() == 0 })
+    }
+  }
 }

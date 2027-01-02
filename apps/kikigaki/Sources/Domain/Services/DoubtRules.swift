@@ -12,12 +12,18 @@ public enum DoubtRules {
     public let candidates: [String]
     public let reason: String
     public let segmentIDs: [Segment.ID]
+    /// 人が確かめなくても直してよいほど、確実か。
+    public let isSure: Bool
 
-    public init(phrase: String, candidates: [String], reason: String, segmentIDs: [Segment.ID]) {
+    public init(
+      phrase: String, candidates: [String], reason: String, segmentIDs: [Segment.ID],
+      isSure: Bool = false
+    ) {
       self.phrase = phrase
       self.candidates = candidates
       self.reason = reason
       self.segmentIDs = segmentIDs
+      self.isSure = isSure
     }
   }
 
@@ -36,7 +42,7 @@ public enum DoubtRules {
         content: .init(
           segmentID: content.segmentID, phrase: phrase, candidates: candidates,
           reason: content.reason),
-        isChecked: doubt.isChecked)
+        isChecked: doubt.isChecked, isAutomatic: doubt.isAutomatic)
     }
   }
 
@@ -47,7 +53,9 @@ public enum DoubtRules {
       let phrase = item.phrase.trimmingCharacters(in: .whitespacesAndNewlines)
       guard !phrase.isEmpty, phrase.count <= maximumPhraseLength else { return [] }
       var candidates: [String] = []
+      // 候補も、文と同じつづりにそろえる
       for candidate in item.candidates.compactMap(TranscriptEdit.singleLine)
+        .map(ProductNames.spell)
       where candidate != phrase && candidate.count <= maximumPhraseLength
         && !candidates.contains(candidate)
       {

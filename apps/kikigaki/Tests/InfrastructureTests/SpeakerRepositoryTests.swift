@@ -55,6 +55,8 @@ struct SpeakerRepositoryTests {
     try await database.speakers.complete(talkID: id, numbers: [segments[0].id: 1])
     #expect(try await database.speakers.all(talkID: id) == [.init(number: 1, name: "")])
     #expect(try await database.segments.all(talkID: id).map(\.speaker) == [1, nil])
+    #expect(try await database.notes.claimNext(excluding: []) == nil)
+    try await database.doubts.skipNext()
     // 初めてのノートには、話者が入っている
     #expect(try await database.notes.claimNext(excluding: [])?.isEditedSinceNote == false)
   }
@@ -66,6 +68,7 @@ struct SpeakerRepositoryTests {
     _ = try await database.speakers.claimNext()
     try await database.speakers.complete(
       talkID: id, numbers: [segments[0].id: 1, segments[1].id: 2])
+    try await database.doubts.skipNext()
     _ = try await database.notes.claimNext(excluding: [])
     try await database.notes.complete(talkID: id, file: "a.md")
     #expect(try await talk(id).isEditedSinceNote == false)
