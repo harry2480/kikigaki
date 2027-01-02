@@ -6,12 +6,13 @@ import Testing
 struct RemainingRulesTests {
   private func talk(
     _ id: Int64, minutes: Double = 30, note: ProcessingStatus = .pending,
-    speaker: ProcessingStatus = .done, division: DivisionStatus? = nil
+    speaker: ProcessingStatus = .done, doubt: ProcessingStatus = .done,
+    division: DivisionStatus? = nil
   ) -> Talk {
     Talk(
       id: id, sessionID: 1, name: "", language: .english, start: .zero,
       end: AudioPosition(seconds: minutes * 60), startedAt: Date(timeIntervalSince1970: 0),
-      noteStatus: note, noteFile: nil, speakerStatus: speaker, doubtStatus: .done,
+      noteStatus: note, noteFile: nil, speakerStatus: speaker, doubtStatus: doubt,
       divisionStatus: division)
   }
 
@@ -60,6 +61,15 @@ struct RemainingRulesTests {
     #expect(seconds(known, 1, .speakers) == speakers)
     #expect(seconds(known, 1) == speakers + note)
     #expect(seconds(known, 2) == note)
+  }
+
+  @Test("ノートは、怪しい所の確認が終わるのを待つ")
+  func waitsForDoubts() {
+    let result = RemainingRules.estimate(
+      talks: [talk(1, doubt: .pending)], works: [], running: [], pace: WorkPace())
+    let doubts = RemainingRules.expected(.doubts, minutes: 30)
+    #expect(seconds(result, 1, .doubts) == doubts)
+    #expect(seconds(result, 1) == doubts + note)
   }
 
   @Test("分け方を決めるのを待っている講演は、ノートの時間を言わず、列にも入れない")

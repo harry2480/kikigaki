@@ -211,6 +211,13 @@ public struct AppDatabase: Sendable {
         t.column("attempts", .integer).notNull().defaults(to: 0)
       }
     }
+    migrator.registerMigration("v11") { db in
+      try db.alter(table: "doubts") { t in
+        t.add(column: "isAutomatic", .boolean).notNull().defaults(to: false)
+        // 自動の直しを本人が戻した。同じ講演では、その語句をもう自動で直さない
+        t.add(column: "isDeclined", .boolean).notNull().defaults(to: false)
+      }
+    }
     return migrator
   }
 }

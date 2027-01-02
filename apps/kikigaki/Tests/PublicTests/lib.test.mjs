@@ -29,6 +29,7 @@ import {
 	withStart,
 } from '../../Sources/Web/Public/lib/division.js';
 import {
+	fixes,
 	marks,
 	nextPhrase,
 	normalize,
@@ -220,6 +221,29 @@ test('ノートの怪しい所から、直した語句だけを除く', () => {
 	];
 	assert.deepEqual(leftDoubts(texts, segments), [texts[1], texts[3], texts[4]]);
 	assert.deepEqual(leftDoubts(['なし'], segments), ['なし']);
+});
+
+test('自動で直した所を、語句ごとに多い順で並べる', () => {
+	const doubt = (id, phrase, value, isAutomatic = true) => ({
+		id,
+		phrase,
+		candidates: [value],
+		reason: '',
+		isAutomatic,
+	});
+	const segments = [
+		{ text: '再帰とZod', doubts: [doubt(1, '再起', '再帰'), doubt(2, 'ゾッド', 'Zod')] },
+		// 本人が直した所と、もう文に無い所は出さない
+		{ text: 'Zodと型', doubts: [doubt(3, 'ゾッド', 'Zod'), doubt(4, '方', '型', false)] },
+		{ text: '消した', doubts: [doubt(5, '再起', '再帰')] },
+	];
+	assert.deepEqual(
+		fixes(segments).map(({ phrase, value, places }) => [phrase, value, places.map(({ id }) => id)]),
+		[
+			['ゾッド', 'Zod', [2, 3]],
+			['再起', '再帰', [1]],
+		],
+	);
 });
 
 test('分けた講演を、元の録音の下に始まりの順でまとめる', () => {

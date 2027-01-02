@@ -85,6 +85,8 @@ let model = FakeLanguageModel()
 model.doubts.withLock {
   $0 = ["evaluation": ["observability", "validation"], "agents": ["agencies"], "質問": ["設問"]]
 }
+// 自動で直した所も見られるようにする
+model.sureDoubts.withLock { $0 = ["agents"] }
 model.talkLength.withLock { $0 = 4 }
 let audio = try WAVFileStore(directory: folder.audio)
 let service = KikigakiService(

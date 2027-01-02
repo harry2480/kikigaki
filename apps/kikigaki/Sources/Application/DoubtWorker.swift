@@ -1,7 +1,7 @@
 import Domain
 import Foundation
 
-/// 終わった講演から、聞き取りを誤っていそうな所を探す。録音とノートを待たせず、文は変えない。
+/// 終わった講演から、聞き取りを誤っていそうな所を探し、確実なものだけを直す。録音は待たせない。
 public actor DoubtWorker {
   private let doubts: any DoubtRepository
   private let segments: any SegmentRepository
@@ -89,7 +89,10 @@ public actor DoubtWorker {
       // 探している間に直された文には、印を付けない
       let texts = Self.texts(try await segments.all(talkID: talk.id))
       let contents = DoubtRules.match(found, texts: texts)
-      changed = try await doubts.complete(talkID: talk.id, doubts: contents)
+      let sure = AutoFix.phrases(in: found)
+      changed = try await doubts.complete(
+        talkID: talk.id, doubts: contents, sure: sure,
+        isTranslationNeeded: TranslationRules.isNeeded)
       retries.clear(talk.id)
       answered[talk.id] = nil
       log.record("怪しい所を確認: 講演\(talk.id)、\(contents.count)か所")
@@ -143,13 +146,17 @@ public actor DoubtWorker {
         let candidates: [String]
         let reason: String
         let ids: [Int64]
+        /// 省かれたら、人が確かめる。
+        let sure: Bool?
       }
       let doubts: [Item]
     }
     guard let decoded = try? JSONDecoder().decode(Response.self, from: Data(response.utf8))
     else { throw LanguageModelError.failed("怪しい所の形が決まりと違います") }
     return decoded.doubts.map {
-      .init(phrase: $0.phrase, candidates: $0.candidates, reason: $0.reason, segmentIDs: $0.ids)
+      .init(
+        phrase: $0.phrase, candidates: $0.candidates, reason: $0.reason, segmentIDs: $0.ids,
+        isSure: $0.sure ?? false)
     }
   }
 

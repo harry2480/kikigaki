@@ -252,6 +252,9 @@ public actor KikigakiService {
     ) { talkID, segmentIDs in
       board.add(.talk(talkID))
       for id in segmentIDs { board.add(.segment(id)) }
+      // 自動で直した文を訳し直し、待たせていたノートに進む
+      if !segmentIDs.isEmpty { translation.wake() }
+      note.wake()
     }
     let division = DivisionWorker(
       divisions: parts.divisions, segments: parts.segments, gate: gate, log: parts.log,
@@ -805,6 +808,17 @@ public actor KikigakiService {
     for id in changed { board.add(.segment(id)) }
     board.add(.talk(id))
     for edit in edits { await translation.edited(edit.segmentID) }
+  }
+
+  /// 自動の直しを戻し、戻せた数を返す。自動で直した後に本人が直した文は変えない。
+  public func undoFixes(_ id: Talk.ID, _ doubtIDs: Set<Doubt.ID>) async throws -> Int {
+    guard try await parts.talks.find(id) != nil else { throw RepositoryError.notFound }
+    let (undone, changed) = try await parts.doubts.undoFixes(
+      doubtIDs, talkID: id, isTranslationNeeded: TranslationRules.isNeeded)
+    for id in changed { board.add(.segment(id)) }
+    board.add(.talk(id))
+    for id in changed { await translation.edited(id) }
+    return undone.count
   }
 
   // MARK: 話者

@@ -15,6 +15,7 @@ import { SelectionBar } from '../selection-bar.js';
 import { Toast } from '../toast.js';
 import { confirmDelete } from './delete.js';
 import { divisionBar, openDivision, seriesBar } from './division.js';
+import { openFixes } from './fixes.js';
 import { openReprocess } from './import.js';
 import { questionsView } from './questions.js';
 import { openRename } from './rename.js';
@@ -82,6 +83,16 @@ export function talkView(state, id, onDeleted, onTab) {
 		play: listen,
 		showOriginal: () => go('original'),
 		replace,
+		showFixes: () =>
+			openFixes(id, {
+				segments: () => view?.segments() ?? [],
+				reload: load,
+				show: (segmentId) => {
+					go('original');
+					view?.cite(segmentId);
+				},
+				toast,
+			}),
 		changed: showDoubts,
 	});
 	const selection = new SelectionBar((range) => view?.locate(range) ?? null, {
@@ -398,7 +409,7 @@ export function talkView(state, id, onDeleted, onTab) {
 	const findAgain = actionButton('怪しい所を探し直す', async () =>
 		confirmSheet(
 			'怪しい所を探し直しますか',
-			'まだ確かめていない候補を、新しく見つけたものに入れ替えます。直した文と、確かめ終わった所は変わりません。',
+			'確実な聞き間違いは自動で直し、迷うものは候補を出します。自動で直した所は、後から戻せます。自分で直した文と、確かめ終わった所は変わりません。',
 			{ yes: '探し直す', no: '戻る' },
 			async () => {
 				await api.findDoubts(id);

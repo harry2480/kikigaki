@@ -137,8 +137,11 @@ public enum RemainingRules {
       after: ready)
     // 分け方が決まるまで、順番が来ない
     let decided = talks.filter { $0.divisionStatus == nil }
-    _ = jobs(.doubts, decided.filter { isLeft($0.doubtStatus) }, after: transcribed)
-    _ = jobs(.note, decided.filter { isLeft($0.noteStatus) }, after: ready)
+    let fixed = jobs(.doubts, decided.filter { isLeft($0.doubtStatus) }, after: transcribed)
+    // 聞き間違いを直してから、ノートを作る
+    _ = jobs(
+      .note, decided.filter { isLeft($0.noteStatus) },
+      after: ready.merging(fixed, uniquingKeysWith: max))
     return result.filter { $0.seconds.isFinite }
       .sorted { ($0.talkID, $0.kind.rawValue) < ($1.talkID, $1.kind.rawValue) }
   }

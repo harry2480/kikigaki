@@ -58,6 +58,7 @@ func realClaude() async throws {
   #expect(translations[1].text?.contains("AcmeQueue") == true)
 
   try await database.speakers.skipNext()
+  try await database.doubts.skipNext()
   await NoteWorker(
     notes: database.notes, talks: database.talks, segments: database.segments,
     speakers: database.speakers, terms: database.terms, store: store, gate: gate, log: log
@@ -149,6 +150,10 @@ func realClaudeFindsDoubts() async throws {
   #expect(
     doubts.contains { $0.phrase.contains("佐東") && $0.candidates.first?.contains("佐藤") == true })
   #expect(!doubts.contains { $0.segmentID == saved[3].id })
+  // 広く知られた名前は自動で直し、人名は本人に任せる
+  let fixed = try await database.segments.all(talkID: talk.id).compactMap(\.currentText)
+  #expect(fixed[0].contains("Kubernetes") && fixed[0].contains("佐東"))
+  #expect(fixed[2].contains("Kubernetes"))
 }
 
 @Test(
@@ -239,6 +244,7 @@ func realClaudeSpellsNames() async throws {
   }
 
   try await database.speakers.skipNext()
+  try await database.doubts.skipNext()
   await NoteWorker(
     notes: database.notes, talks: database.talks, segments: database.segments,
     speakers: database.speakers, terms: database.terms, store: store, gate: gate, log: FakeLog()

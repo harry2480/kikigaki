@@ -160,6 +160,8 @@ struct DoubtResponse: Encodable {
   let candidates: [String]
   let reason: String
   let isChecked: Bool
+  /// 自動で直した所。
+  let isAutomatic: Bool
 
   init(_ doubt: Doubt) {
     id = doubt.id
@@ -167,6 +169,7 @@ struct DoubtResponse: Encodable {
     candidates = doubt.content.candidates
     reason = doubt.content.reason
     isChecked = doubt.isChecked
+    isAutomatic = doubt.isAutomatic
   }
 }
 

@@ -159,8 +159,10 @@ struct GRDBDivisionRepository: DivisionRepository {
         arguments: [copied, segment.id])
       try db.execute(
         sql: """
-          INSERT INTO doubts (segmentId, phrase, candidates, reason, isChecked)
-          SELECT ?, phrase, candidates, reason, isChecked FROM doubts WHERE segmentId = ?
+          INSERT INTO doubts
+            (segmentId, phrase, candidates, reason, isChecked, isAutomatic, isDeclined)
+          SELECT ?, phrase, candidates, reason, isChecked, isAutomatic, isDeclined
+          FROM doubts WHERE segmentId = ? ORDER BY id
           """,
         arguments: [copied, segment.id])
     }

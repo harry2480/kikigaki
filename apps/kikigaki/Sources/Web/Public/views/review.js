@@ -1,6 +1,7 @@
 import { api } from '../api.js';
 import { actionButton, element, run } from '../dom.js';
 import {
+	fixes,
 	nextPhrase,
 	normalize,
 	occurrences,
@@ -20,9 +21,10 @@ export class Review {
 	/**
 	 * @param {number} talkId @param {import("../toast.js").Toast} toast
 	 * @param {{play?: (position: number) => void, showOriginal: () => void,
-	 *   replace: (phrase: string, value: string) => void, changed: () => void}} options
+	 *   replace: (phrase: string, value: string) => void, showFixes: () => void,
+	 *   changed: () => void}} options
 	 *   `play` は音を聞けるときだけ渡す。`showOriginal` は原文の一覧を出す。
-	 *   `replace` は、語句が出てくる所を並べて選ばせる。`changed` は、残りが変わりうるたびに呼ぶ
+	 *   `replace` は、語句が出てくる所を並べて選ばせる。`showFixes` は、自動で直した所を並べる。`changed` は、残りが変わりうるたびに呼ぶ
 	 */
 	constructor(talkId, toast, options) {
 		this.node = element('div', { className: 'review-bar', hidden: true });
@@ -66,6 +68,7 @@ export class Review {
 		const isAnyChecked = this.view
 			?.segments()
 			.some(({ doubts }) => doubts.some((doubt) => doubt.isChecked));
+		const fixed = fixes(this.view?.segments() ?? []).length;
 		// 分け方が決まるまで、探し始めない
 		const isFinding =
 			talk?.doubtStatus === 'processing' ||
@@ -84,13 +87,25 @@ export class Review {
 								: 'new'
 							: talk.isNoteOutdated && isAnyChecked
 								? 'done'
-								: '';
+								: fixed > 0
+									? 'fixed'
+									: '';
 		// 押したボタンが、更新のたびに作り直されないようにする
-		if (state === this.shown) return;
-		this.shown = state;
+		const shown = `${state} ${fixed}`;
+		if (shown === this.shown) return;
+		this.shown = shown;
 		this.node.hidden = state === '';
 		this.node.classList.toggle('left', count > 0);
 		this.node.replaceChildren(...this.#bar(state, count));
+		if (fixed > 0 && state !== '' && state !== 'finding') {
+			const open = element(
+				'button',
+				{ type: 'button', className: 'plain' },
+				`自動で直した${fixed}件を見る`,
+			);
+			open.addEventListener('click', () => this.options.showFixes());
+			this.node.append(open);
+		}
 	}
 
 	/** @param {string} state @param {number} count @returns {Node[]} */
@@ -114,13 +129,15 @@ export class Review {
 				return [
 					text(
 						'聞き取りが怪しい所',
-						'誤っていそうな語句と、直す候補をClaudeが挙げます。文は変えません',
+						'誤っていそうな語句をClaudeが探します。確実なものは直し、迷うものは候補を出します',
 					),
 					button('怪しい所を探す', find),
 				];
+			case 'fixed':
+				return [text('聞き取りの誤りを、自動で直しました', '違っていれば、1つずつでも戻せます')];
 			case 'done':
 				return [
-					text('怪しい所は、すべて確かめました', '直した文は、作り直すとノートに入ります'),
+					text('残っている怪しい所はありません', '直した文は、作り直すとノートに入ります'),
 					button('ノートを作り直す', async () => {
 						await api.retry(this.talkId, true);
 						this.toast.show('ノートの順番待ちに入れました');

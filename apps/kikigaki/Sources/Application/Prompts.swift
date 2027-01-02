@@ -171,6 +171,10 @@ enum Prompts {
     - candidates には、正しいと思う語句を、確かな順に3個まで挙げる。phrase とそのまま置き換えて、\
     文がつながる形にする。見当が付かなければ空にする
     - reason には、誤りと考えた理由を、日本語の短い1文で書く
+    - sure には、人が確かめずに直してよいほど確実ならtrue、少しでも迷えばfalseを入れる。trueにするのは、\
+    正しい語が文脈から1つに決まり、candidates が1個で、ids のどの文でも置き換えるだけで文が正しくなるときだけ。\
+    人名、数字、<title> にも <terms> にもほかの文にも正しい書き方が出てこず広く知られてもいない名前、\
+    足りない言葉を補う直し、言い回しを組み立て直す直しは、必ずfalseにする
     - 挙げるのは、別の語に聞き誤ったものだけ。名前、専門用語、数字の誤りと、意味が通らない語句が当たる
     - 読めば同じ語だと分かるものは挙げない。カタカナと英字の違い（「クロードコード」と「Claude Code」）、\
     大文字と小文字、空白の違いは誤りではない。言いよどみ、句読点、言い回しの好みも挙げない
@@ -188,7 +192,8 @@ enum Prompts {
     {"type":"object","properties":{"doubts":{"type":"array","items":{"type":"object",\
     "properties":{"phrase":{"type":"string"},"candidates":{"type":"array",\
     "items":{"type":"string"}},"reason":{"type":"string"},"ids":{"type":"array",\
-    "items":{"type":"integer"}}},"required":["phrase","candidates","reason","ids"],\
+    "items":{"type":"integer"}},"sure":{"type":"boolean"}},\
+    "required":["phrase","candidates","reason","ids","sure"],\
     "additionalProperties":false}}},"required":["doubts"],"additionalProperties":false}
     """
 
