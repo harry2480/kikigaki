@@ -19,12 +19,13 @@
  *   isOwnerRegistered: boolean, host: string, isLocal: boolean, pageVersion: string}} State
  * @typedef {{id: number, talkId: number, position: number, seconds: number, at: string, text: string | undefined,
  *   original: string | undefined, speaker: number | undefined, status: Status, translation: string | undefined, translationStatus: Status | undefined,
- *   doubts: Doubt[]}} Segment
+ *   whole: number | undefined, doubts: Doubt[]}} Segment `whole` は、分けた文の、分ける前の始まり
  * @typedef {{id: number, phrase: string, candidates: string[], reason: string, isChecked: boolean,
  *   isAutomatic: boolean}} Doubt `isAutomatic` は、アプリが自動で直した所
  * @typedef {{id: number, position: number, pausedAt: string, resumedAt: string | undefined}} Pause
  * @typedef {{id: number, position: number, takenAt: string}} Photo
  * @typedef {{number: number, name: string, displayName: string}} Speaker
+ * @typedef {{number: number} | {name: string}} SpeakerChoice 今いる話者か、名前で足す話者
  * @typedef {{id: string, name: string, kind: 'builtInMicrophone' | 'microphone' | 'app' | 'system' | 'broadcast' | 'broadcastFromStart'}} AudioSource
  * @typedef {{id: number, text: string, answer: string | undefined, isStopped: boolean,
  *   suggestions: string[], createdAt: string, status: Status}} Question
@@ -36,7 +37,7 @@
  * @typedef {{first: number, last: number, name: string, isRepeated: boolean, isSure: boolean}} DivisionPart 1つの講演の、初めと終わりの文の番号
  * @typedef {{talk: Talk, segments: Segment[], note: string | undefined, divisionParts: DivisionPart[], divided: Talk[], origin: Talk | undefined, siblings: Talk[], videoUrl: string | undefined}} TalkDetail
  * @typedef {{questionId: number, talkId: number, text: string}} Answer 作っている途中の答え
- * @typedef {{segments: Segment[], talks: Talk[], removedTalks: number[], hasDigests: boolean, questionTalks: number[]}} Updates
+ * @typedef {{segments: Segment[], removedSegments: number[], talks: Talk[], removedTalks: number[], hasDigests: boolean, questionTalks: number[]}} Updates
  * @typedef {{id: number, heard: string, written: string, note: string}} Term
  * @typedef {{id: number, talkIds: number[], body: string | undefined, createdAt: string,
  *   status: Status, statusLabel: string}} Digest
@@ -172,6 +173,21 @@ export const api = {
 	editSegment: (id, input) => call('PATCH', `/api/segments/${id}`, input),
 	/** 文を消す。戻すには `editSegment` を使う。 @param {number} id @param {string} base 今の文 */
 	deleteSegment: (id, base) => call('DELETE', `/api/segments/${id}`, { base }),
+	/** 見積もった位置に近い、声の切れ目。 @param {number} id @param {number} at @returns {Promise<{at: number}>} */
+	quietPoint: (id, at) => call('GET', `/api/segments/${id}/quiet?at=${at}`),
+	/**
+	 * 文を2つに分け、後ろの文の番号を返す。
+	 * @param {number} id @param {{first: string, base: string, at: number}} input `first` は前に残す文
+	 * @returns {Promise<{id: number}>}
+	 */
+	splitSegment: (id, input) => call('POST', `/api/segments/${id}/split`, input),
+	/** 分けた文の始まりを動かす。 @param {number} id @param {number} at */
+	moveSegmentStart: (id, at) => call('PATCH', `/api/segments/${id}/start`, { at }),
+	/** 分けた文を、前の文につないで戻す。 @param {number} id */
+	joinSegment: (id) => call('POST', `/api/segments/${id}/join`),
+	/** 文の話者を替える。 @param {number} id @param {number[]} segmentIds @param {SpeakerChoice} choice */
+	assignSpeaker: (id, segmentIds, choice) =>
+		call('PUT', `/api/talks/${id}/segments/speaker`, { segmentIds, ...choice }),
 	/** 聞き取りが怪しい所を探す。 @param {number} id */
 	findDoubts: (id) => call('POST', `/api/talks/${id}/doubts`),
 	/** 自動の直しを戻す。戻せた数を返す。 @param {number} id @param {number[]} ids @returns {Promise<{undone: number}>} */

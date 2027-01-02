@@ -2356,6 +2356,8 @@ button.add {
 	left: 0;
 	z-index: 4;
 	display: flex;
+	flex-wrap: wrap;
+	max-width: calc(100vw - 16px);
 	color: var(--color-on-solid);
 	background: var(--color-text);
 	border-radius: 10px;
@@ -2367,6 +2369,48 @@ button.add {
 	color: inherit;
 	font-size: 14px;
 	font-weight: 700;
+}
+
+/* 1つの文を分け、話者を付け直す */
+
+.split-text {
+	max-height: 20dvh;
+	margin: 0;
+	padding: 10px 12px;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	background: var(--color-background);
+	border-radius: 10px;
+	font-size: 15px;
+}
+
+.split-point {
+	padding: 10px 0;
+	border-block: 1px dashed var(--color-muted);
+}
+
+.split-point .review-choices {
+	margin: 8px 0 0;
+}
+
+.split-point strong {
+	color: var(--color-text);
+	font-variant-numeric: tabular-nums;
+}
+
+.speaker-field {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 14px;
+}
+
+.speaker-field label {
+	flex: 1 1 200px;
+	min-width: 0;
+}
+
+.split-edit {
+	font-size: 13px;
 }
 
 /* 複数の講演を分ける */

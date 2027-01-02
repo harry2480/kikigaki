@@ -89,7 +89,12 @@ import {
 	sourceHint,
 	sourceLabel,
 } from '../../Sources/Web/Public/lib/sources.js';
-import { speakerChange, speakerMessage } from '../../Sources/Web/Public/lib/speakers.js';
+import {
+	speakerChange,
+	speakerMessage,
+	speakerRun,
+} from '../../Sources/Web/Public/lib/speakers.js';
+import { halves, previousPart, splitPoint, within } from '../../Sources/Web/Public/lib/split.js';
 import {
 	byDay,
 	deleteMessage,
@@ -459,6 +464,45 @@ test('話者は、変わる所にだけ出す', () => {
 	assert.equal(speakerChange(speakers, said(1), said(undefined, '')), null);
 	// 話者を付けていない講演
 	assert.equal(speakerChange([], undefined, said(undefined)), null);
+});
+
+test('続く同じ話者の文は、別の人の文の前までにする', () => {
+	const segments = [1, 2, 2, 3, 2].map((speaker, index) => ({
+		id: index + 1,
+		speaker,
+		// 隠している文は数えない
+		text: index === 3 ? '' : 'a',
+	}));
+	const ids = (id) => speakerRun(segments, id).map((segment) => segment.id);
+	assert.deepEqual(ids(1), [1]);
+	assert.deepEqual(ids(2), [2, 3, 5]);
+	assert.deepEqual(ids(5), [5]);
+});
+
+test('文を分ける所', () => {
+	assert.deepEqual(halves('お願いします。はい。', 7), {
+		first: 'お願いします。',
+		second: 'はい。',
+	});
+	assert.equal(halves('はい。', 0), null);
+	assert.equal(halves(' はい。', 1), null);
+	assert.equal(halves('はい。 ', 3), null);
+	const segment = { position: 100, seconds: 20 };
+	assert.equal(splitPoint(segment, 5, 20), 105);
+	assert.equal(splitPoint(segment, 20, 20), 119.8);
+	assert.equal(within(90, 100, 120), 100.2);
+});
+
+test('1つに戻せるのは、同じ文から分けた、続きの文だけ', () => {
+	const segments = [
+		{ id: 1 },
+		{ id: 2, whole: 10 },
+		{ id: 3, whole: 10 },
+		{ id: 4, whole: 20 },
+		{ id: 5 },
+	];
+	assert.equal(previousPart(segments, 3).id, 2);
+	for (const id of [1, 2, 4, 5, 9]) assert.equal(previousPart(segments, id), undefined);
 });
 
 test('話者の判定の様子', () => {

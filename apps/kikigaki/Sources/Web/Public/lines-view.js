@@ -18,13 +18,13 @@ export class LinesView {
 	 *   listen?: (position: number) => void,
 	 *   replace?: (phrase: string) => void,
 	 *   speakers?: import("./api.js").Speaker[],
-	 *   nameSpeaker?: (speaker: import("./api.js").Speaker) => void,
+	 *   nameSpeaker?: (speaker: import("./api.js").Speaker | undefined, segment: import("./api.js").Segment) => void,
 	 *   deletePhoto?: (photo: import("./api.js").Photo) => void}} [options]
 	 *   `extra` は各行に足すもの。`toast` があれば、文を押すとその場で直せる。`review` があれば、
 	 *   怪しい所に印を付ける。`released` は、直し終えて行を作り直せるようになったときに呼ぶ。`play` があれば、時刻を押すとその位置を渡す。
 	 *   `listen` があれば、直している間に、その文の音を聞ける。
 	 *   `replace` があれば、直している間に選んだ語句を渡す。`speakers` があれば、話者が変わる所に
-	 *   名前を出し、押すと `nameSpeaker` に渡す
+	 *   名前を出し、押すと `nameSpeaker` に渡す。分からない話者は、undefinedで渡す
 	 */
 	constructor(language, options = {}) {
 		this.node = element('ol', { className: 'lines' });
@@ -227,8 +227,11 @@ export class LinesView {
 					: this.#segmentRow(value, index);
 		if (isNew) this.node.insertBefore(row, this.node.children[index] ?? null);
 		else this.#replace(index, row);
-		// 文が消えたり戻ったりすると、話者の名前を出す行が変わる
-		if (before && kind === 'segment' && (before.text === '') !== (value.text === '')) {
+		// 文が増えたり消えたりするか、話者が替わると、次の行に話者の名前を出すかも変わる
+		if (
+			kind === 'segment' &&
+			(isNew || (before.text === '') !== (value.text === '') || before.speaker !== value.speaker)
+		) {
 			const next = this.lines.items.slice(index + 1).find((line) => line.value.text);
 			if (next && !this.#isHeld(next.id)) this.refresh(next.id);
 		}
@@ -334,13 +337,17 @@ export class LinesView {
 		const change = speakerChange(speakers, before?.value, segment);
 		if (!change) return null;
 		const { label, speaker } = change;
-		if (!speaker || !nameSpeaker) return element('p', { className: 'speaker' }, label);
+		if (!nameSpeaker) return element('p', { className: 'speaker' }, label);
 		const button = element(
 			'button',
-			{ type: 'button', className: 'text', 'aria-label': `${label}の名前を変更` },
+			{
+				type: 'button',
+				className: 'text',
+				'aria-label': speaker ? `${label}の名前を変更` : '話者を選ぶ',
+			},
 			label,
 		);
-		button.addEventListener('click', () => nameSpeaker(speaker));
+		button.addEventListener('click', () => nameSpeaker(speaker, segment));
 		return element('p', { className: 'speaker' }, button);
 	}
 

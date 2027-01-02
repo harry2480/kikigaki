@@ -7,6 +7,7 @@ import { isMostlyForeign } from '../lib/japanese.js';
 import { isNone, items, leftDoubts, sections, starterQuestions } from '../lib/note.js';
 import { dividedWork, talkWorks, workText } from '../lib/progress.js';
 import { speakerMessage } from '../lib/speakers.js';
+import { previousPart } from '../lib/split.js';
 import { noteMessage } from '../lib/talks.js';
 import { LinesView } from '../lines-view.js';
 import { DOUBTS, noteView } from '../note-view.js';
@@ -21,7 +22,8 @@ import { questionsView } from './questions.js';
 import { openRename } from './rename.js';
 import { openReplace } from './replace.js';
 import { Review } from './review.js';
-import { openSpeaker } from './speaker.js';
+import { openReassign, openSpeaker } from './speaker.js';
+import { openBoundary, openSplit } from './split.js';
 import { timelineView } from './timeline.js';
 
 /** @type {{id: import("../lib/cite.js").Tab, label: string}[]} */
@@ -119,6 +121,13 @@ export function talkView(state, id, onDeleted, onTab) {
 				if (!isClosed) showError(error.message);
 			});
 		},
+		split: (segment, offset) => {
+			if (detail) openSplit(detail.talk, segment, offset, splitOptions());
+		},
+		canSplit: () => detail !== null && detail.talk.divisionStatus !== 'applied',
+		reassign: (segment) => reassign(segment, false),
+		canReassign: () =>
+			detail?.talk.speakerStatus === 'done' && detail.talk.divisionStatus !== 'applied',
 	});
 	const series = seriesBar();
 	const division = divisionBar({
@@ -258,6 +267,33 @@ export function talkView(state, id, onDeleted, onTab) {
 	}
 
 	/** @param {import("../api.js").Segment} segment */
+	function rowButton(segment) {
+		const before = isSplitting ? undefined : previousPart(view?.segments() ?? [], segment.id);
+		if (!before || detail?.talk.divisionStatus === 'applied') return splitButton(segment);
+		const button = element(
+			'button',
+			{ type: 'button', className: 'plain split-edit' },
+			'分け目を直す',
+		);
+		button.addEventListener('click', () => openBoundary(before, segment, splitOptions()));
+		return button;
+	}
+
+	const splitOptions = () => ({
+		play: detail?.talk.seconds !== undefined ? listen : undefined,
+		player,
+		reload: load,
+		toast,
+	});
+
+	/** 付いている話者が違う文を直す。 @param {import("../api.js").Segment} segment @param {boolean} isRun */
+	function reassign(segment, isRun) {
+		if (!detail) return;
+		const segments = view?.segments() ?? detail.segments;
+		openReassign(detail.talk, segment, { segments, isRun, reload: load, toast });
+	}
+
+	/** @param {import("../api.js").Segment} segment */
 	function splitButton(segment) {
 		if (!isSplitting) return null;
 		return actionButton('ここから後ろを新しい講演にする', async () =>
@@ -283,7 +319,7 @@ export function talkView(state, id, onDeleted, onTab) {
 			return;
 		}
 		view = new LinesView(talk.language, {
-			extra: splitButton,
+			extra: rowButton,
 			toast,
 			review,
 			released: () => {
@@ -295,7 +331,11 @@ export function talkView(state, id, onDeleted, onTab) {
 			replace,
 			deletePhoto,
 			speakers: talk.speakers,
-			nameSpeaker: (speaker) => openSpeaker(id, speaker, load),
+			nameSpeaker: (speaker, segment) => {
+				const change = () => reassign(segment, true);
+				if (speaker) openSpeaker(id, speaker, { saved: load, reassign: change });
+				else change();
+			},
 		});
 		review.view = view;
 		view.add(detail.segments, talk);
@@ -744,6 +784,7 @@ export function talkView(state, id, onDeleted, onTab) {
 				hasNewPhotos ||
 				hasNewSpeakers ||
 				hasNewDivision ||
+				detail.segments.some((segment) => updates.removedSegments.includes(segment.id)) ||
 				(detail.segments.length === 0 && added.length > 0)
 			) {
 				reload();

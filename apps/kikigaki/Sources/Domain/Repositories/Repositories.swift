@@ -97,6 +97,21 @@ public protocol SegmentRepository: Sendable {
     _ id: Segment.ID, text: String?, base: String,
     isTranslationNeeded: @escaping @Sendable (String) -> Bool
   ) async throws -> Segment
+  /// 文を `first` とその残りの2つに分け、後ろを新しい文にする。機械の原文と音声は変えない。
+  ///
+  /// `base` は分けるときに見えていた文。訳は両方とも作り直す。分け目が合わなければ `notAllowed` で失敗する。
+  func cut(
+    _ id: Segment.ID, first: String, base: String, at position: AudioPosition,
+    isTranslationNeeded: @escaping @Sendable (String) -> Bool
+  ) async throws -> (first: Segment, second: Segment)
+  /// 分けた文と、その前の文の分け目を動かす。
+  func moveStart(
+    of id: Segment.ID, to position: AudioPosition
+  ) async throws -> (first: Segment, second: Segment)
+  /// 分けた文を前の文につなぐ。話者は前の文のものになり、`id` の文は無くなる。つないだ文を返す。
+  func joinToPrevious(
+    _ id: Segment.ID, isTranslationNeeded: @escaping @Sendable (String) -> Bool
+  ) async throws -> Segment
   /// 音声の順。
   func all(talkID: Talk.ID) async throws -> [Segment]
   func find(_ ids: [Segment.ID]) async throws -> [Segment]
@@ -126,7 +141,9 @@ public protocol SpeakerRepository: Sendable {
   func request(talkID: Talk.ID) async throws
   /// 名前を変え、作り始めたノートには入っていないことを記録する。空なら名前を付けていない状態に戻す。
   func rename(_ number: Int, talkID: Talk.ID, name: String) async throws
-  /// 番号の順。
+  /// 話者を付け終えた講演の、いくつかの文の話者を替える。1つでも替えられなければ、何も変えない。
+  func assign(_ speaker: SpeakerChoice, to ids: [Segment.ID], talkID: Talk.ID) async throws
+  /// 番号の順。文が無くなった話者も、付け直せるように残す。
   func all(talkID: Talk.ID) async throws -> [Speaker]
 }
 

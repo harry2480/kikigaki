@@ -235,6 +235,14 @@ public struct AppDatabase: Sendable {
         t.add(column: "isAgain", .boolean).notNull().defaults(to: false)
       }
     }
+    migrator.registerMigration("v13") { db in
+      try db.alter(table: "segments") { t in
+        // 1つの文を分けたとき、機械の文のうち受け持つ所。原文の列は全文のまま残す
+        t.add(column: "partText", .text)
+        // 分ける前の区間の始まり。同じ区間から分けた文を見分ける
+        t.add(column: "wholeStart", .integer)
+      }
+    }
     return migrator
   }
 }

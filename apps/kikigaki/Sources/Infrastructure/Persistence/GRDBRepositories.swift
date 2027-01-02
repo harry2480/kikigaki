@@ -441,7 +441,7 @@ struct GRDBSegmentRepository: SegmentRepository {
       sql: "UPDATE segments SET editedText = ? WHERE id = ?",
       arguments: [latest == original ? nil : latest, id])
     // 名前を英字にしただけの文を、外国語とみなさない
-    let spoken = latest == original ? segment.text ?? latest : latest
+    let spoken = latest == original ? segment.partText ?? segment.text ?? latest : latest
     let status: ProcessingStatus = isTranslationNeeded(spoken) ? .pending : .done
     try db.execute(
       sql: """

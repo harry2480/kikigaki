@@ -152,6 +152,7 @@ struct ExtrasRoutes {
         TalkResponse(try await service.reprocess(try id(context), language: body.language)))
     }
     addDivisionRoutes(router)
+    addSplitRoutes(router)
     router.post("/api/import") { [service] request, _ in try await importAudio(request, service) }
     router.post("/api/import/known") { [service] request, context in
       struct Body: Decodable { let key: String }
