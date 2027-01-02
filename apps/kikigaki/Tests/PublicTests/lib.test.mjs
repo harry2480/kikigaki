@@ -49,7 +49,6 @@ import {
 	dayWithWeekday,
 	duration,
 	meterValue,
-	preciseTime,
 	time,
 } from '../../Sources/Web/Public/lib/format.js';
 import { host } from '../../Sources/Web/Public/lib/host.js';
@@ -492,7 +491,6 @@ test('文を分ける所', () => {
 	assert.equal(splitPoint(segment, 5, 20), 105);
 	assert.equal(splitPoint(segment, 20, 20), 119.8);
 	assert.equal(within(90, 100, 120), 100.2);
-	assert.equal(preciseTime(new Date(2027, 0, 1, 9, 5, 59, 960).getTime()), '09:06:00.0');
 });
 
 test('1つに戻せるのは、同じ文から分けた、続きの文だけ', () => {

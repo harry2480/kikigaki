@@ -8,7 +8,6 @@ import {
 	sheetActions,
 	submitButton,
 } from '../dom.js';
-import { preciseTime } from '../lib/format.js';
 import { halves, STEP, splitPoint, within } from '../lib/split.js';
 import { speakerField } from './speaker.js';
 
@@ -19,14 +18,13 @@ import { speakerField } from './speaker.js';
  *   `play` は音を聞けるときだけ渡す
  */
 
-/** 分け目の時刻。音を聞きながら、前後に動かせる。 @param {Segment} first @param {number} end @param {number} at @param {Options} options */
+/** 分け目の位置。音を聞きながら、前後に動かせる。 @param {Segment} first @param {number} end @param {number} at @param {Options} options */
 function boundary(first, end, at, { play, player }) {
 	let isMoved = false;
 	let isListening = false;
 	const label = element('strong', { role: 'status' });
 	function show() {
-		const date = new Date(first.at).getTime() + (at - first.position) * 1000;
-		label.textContent = preciseTime(date);
+		label.textContent = `${(at - first.position).toFixed(1)}秒`;
 	}
 	/** @param {string} text @param {() => void} action */
 	const button = (text, action) => {
@@ -54,8 +52,8 @@ function boundary(first, end, at, { play, player }) {
 	return {
 		node: element(
 			'div',
-			{ className: 'split-point', role: 'group', 'aria-label': '分け目の時刻' },
-			element('p', {}, '分け目 ', label),
+			{ className: 'split-point', role: 'group', 'aria-label': '分け目の位置' },
+			element('p', {}, '分け目: 前の文の始まりから', label),
 			element(
 				'div',
 				{ className: 'review-choices' },
@@ -143,7 +141,7 @@ export function openSplit(talk, segment, offset, options) {
 			element(
 				'p',
 				{},
-				'時刻は、声の切れ目から見積もっています。音を聞いて、ずれていれば動かしてください。録音は変わりません。',
+				'位置は、声の切れ目から見積もっています。音を聞いて、ずれていれば動かしてください。録音は変わりません。',
 			),
 			sheetActions(submitButton('ここで分ける', 'main'), closeButton('やめる')),
 		),
@@ -151,7 +149,7 @@ export function openSplit(talk, segment, offset, options) {
 }
 
 /**
- * 分けた文の、分け目の時刻を直すか、1つに戻す。
+ * 分けた文の、分け目の位置を直すか、1つに戻す。
  * @param {Segment} first @param {Segment} second @param {Options} options
  */
 export function openBoundary(first, second, options) {
@@ -176,7 +174,7 @@ export function openBoundary(first, second, options) {
 			point.node,
 			element('blockquote', { className: 'split-text' }, second.text ?? ''),
 			element('p', {}, '1つに戻すと、話者は前の文の人になります。'),
-			sheetActions(submitButton('この時刻にする', 'main'), join, closeButton('やめる')),
+			sheetActions(submitButton('この位置にする', 'main'), join, closeButton('やめる')),
 		),
 	);
 }
