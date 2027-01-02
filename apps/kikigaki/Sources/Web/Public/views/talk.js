@@ -14,7 +14,7 @@ import { loadFailed, loading, progressBar } from '../progress-view.js';
 import { SelectionBar } from '../selection-bar.js';
 import { Toast } from '../toast.js';
 import { confirmDelete } from './delete.js';
-import { divisionBar, openDivision } from './division.js';
+import { divisionBar, openDivision, seriesBar } from './division.js';
 import { openReprocess } from './import.js';
 import { questionsView } from './questions.js';
 import { openRename } from './rename.js';
@@ -98,6 +98,7 @@ export function talkView(state, id, onDeleted, onTab) {
 			});
 		},
 	});
+	const series = seriesBar();
 	const division = divisionBar({
 		open: () => {
 			if (!detail) return;
@@ -492,6 +493,7 @@ export function talkView(state, id, onDeleted, onTab) {
 		split.hidden = !isEnded || isUndecided || segments.length < 2;
 		divide.hidden = split.hidden;
 		division.show(detail);
+		series.show(detail);
 		retry.hidden =
 			isDivided ||
 			(!questions.hasFailed &&
@@ -644,6 +646,7 @@ export function talkView(state, id, onDeleted, onTab) {
 				),
 				actions,
 			),
+			series.node,
 			waiting,
 			division.node,
 			works,
@@ -704,7 +707,7 @@ export function talkView(state, id, onDeleted, onTab) {
 				JSON.stringify([item.speakerStatus === 'done', item.speakers]);
 			const hasNewDivision =
 				(talk !== undefined && talk.divisionStatus !== detail.talk.divisionStatus) ||
-				detail.divided.some(({ id }) => updates.removedTalks.includes(id));
+				[...detail.divided, ...detail.siblings].some(({ id }) => updates.removedTalks.includes(id));
 			const hasNewSpeakers = talk !== undefined && speakers(talk) !== speakers(detail.talk);
 			if (
 				isNoteReady ||

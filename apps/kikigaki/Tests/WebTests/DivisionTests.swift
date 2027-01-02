@@ -74,6 +74,12 @@ struct DivisionTests {
       #expect(made.count == detail.divisionParts.count)
       let updates = try #require(try await fixture.service.updates(after: cursor))
       #expect(Set(updates.talks.map(\.id)).isSuperset(of: made + [id]))
+      // 分けた講演の画面から、元の録音と隣の講演へ移れる
+      let part = try await client.send(.get, "/api/talks/\(made[1])").json as? [String: Any]
+      #expect((part?["origin"] as? [String: Any])?["id"] as? Int64 == id)
+      #expect((part?["siblings"] as? [[String: Any]])?.compactMap { $0["id"] as? Int64 } == made)
+      let whole = try await fixture.service.talk(id)
+      #expect(whole.origin == nil && whole.siblings.isEmpty)
       try await waitForNotes(fixture, made)
       #expect(try await fixture.database.talks.find(id)?.noteStatus == .pending)
       // 元の録音は順番を待っているように見えるが、残っている処理には数えない

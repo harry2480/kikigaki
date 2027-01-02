@@ -63,6 +63,24 @@ export function byDay(talks) {
 	return groups;
 }
 
+/**
+ * 分けた講演を、分ける前の録音の下にまとめる。録音が消えていれば、ほかの講演と同じに並べる。
+ * @param {Talk[]} talks @returns {{tops: Talk[], parts: Map<number, Talk[]>}} `parts` は録音の番号ごとの、始まりの順の講演
+ */
+export function groupParts(talks) {
+	const ids = new Set(talks.map(({ id }) => id));
+	/** @type {Talk[]} */
+	const tops = [];
+	/** @type {Map<number, Talk[]>} */
+	const parts = new Map();
+	for (const talk of talks) {
+		if (talk.originId === undefined || !ids.has(talk.originId)) tops.push(talk);
+		else parts.set(talk.originId, [...(parts.get(talk.originId) ?? []), talk]);
+	}
+	for (const group of parts.values()) group.sort((a, b) => a.start - b.start || a.id - b.id);
+	return { tops, parts };
+}
+
 /** 消す前の確認の文。 @param {Talk[]} talks */
 export function deleteMessage(talks) {
 	const title =

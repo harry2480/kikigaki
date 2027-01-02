@@ -348,6 +348,10 @@ struct TalkDetailResponse: Encodable {
   let divisionParts: [Part]
   /// この録音を分けてできた講演。
   let divided: [TalkResponse]
+  /// 分ける前の録音。
+  let origin: TalkResponse?
+  /// 同じ録音を分けてできた講演。この講演も含む。
+  let siblings: [TalkResponse]
 
   init(_ detail: TalkDetail) {
     talk = TalkResponse(
@@ -362,6 +366,8 @@ struct TalkDetailResponse: Encodable {
         isSure: $0.isSure)
     }
     divided = detail.divided.map { TalkResponse($0) }
+    origin = detail.origin.map { TalkResponse($0) }
+    siblings = detail.siblings.map { TalkResponse($0) }
   }
 }
 

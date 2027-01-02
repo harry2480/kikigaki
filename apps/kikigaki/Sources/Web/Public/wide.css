@@ -672,6 +672,19 @@
 		background: var(--color-line);
 	}
 
+	.talk-parts > summary {
+		padding-left: 20px;
+	}
+
+	.talk-parts > .talk-rows {
+		margin-left: 20px;
+		padding-left: 0;
+	}
+
+	.talk-parts .talk-rows a {
+		padding-left: 14px;
+	}
+
 	.talk-rows strong {
 		font-size: 15px;
 	}
