@@ -18,7 +18,7 @@ public struct DiscardedFiles: Equatable, Sendable {
   public var notes: [String] = []
   public var photos: [String] = []
 
-  public init() {}
+  public init(audio: [String] = []) { self.audio = audio }
 }
 
 public protocol SessionRepository: Sendable {

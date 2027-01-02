@@ -1,4 +1,4 @@
-import { api } from '../api.js';
+import { ApiError, api } from '../api.js';
 import {
 	actionButton,
 	actionForm,
@@ -12,14 +12,16 @@ import {
 	submitButton,
 	textField,
 } from '../dom.js';
-import { byName, fileSize, moved, talkName } from '../lib/imports.js';
+import { fileKey } from '../lib/fingerprint.js';
+import { byName, fileSize, knownText, moved, talkName } from '../lib/imports.js';
 import { preparationBar } from '../progress-view.js';
 
 /**
- * 取り込む1つのファイル。
- * @typedef {{file: File, state: "waiting" | "sending" | "done" | "failed", node: HTMLLIElement,
+ * 取り込む1つのファイル。`known` は取り込み済みで、選ばれるまで送らない。`looked` は調べ終わり。
+ * @typedef {{file: File, state: "waiting" | "sending" | "done" | "failed" | "known", node: HTMLLIElement,
  *   name: HTMLInputElement, up: HTMLButtonElement, down: HTMLButtonElement,
- *   handle: HTMLElement, remove: HTMLButtonElement, status: HTMLElement}} Item
+ *   handle: HTMLElement, remove: HTMLButtonElement, status: HTMLElement,
+ *   key: Promise<string | undefined>, looked: Promise<void>, isAgain: boolean}} Item
  */
 
 /** すべてのファイルに使う指定。 @typedef {{language: string, manyTalks: boolean}} Input */
@@ -201,7 +203,11 @@ export function openImport(state, first = []) {
 			remove,
 		);
 		/** @type {Item} */
-		const item = { file, state: 'waiting', node, name, up, down, handle, remove, status };
+		const item = {
+			...{ file, state: 'waiting', node, name, up, down, handle, remove, status },
+			...{ key: fileKey(file), looked: Promise.resolve(), isAgain: false },
+		};
+		item.looked = look(item);
 		up.addEventListener('click', () => step(item, -1));
 		down.addEventListener('click', () => step(item, 1));
 		remove.addEventListener('click', () => {
@@ -239,6 +245,39 @@ export function openImport(state, first = []) {
 		return item;
 	}
 
+	/** 取り込み済みなら、送る前に知らせる。調べられなくても、送った後に分かる。 @param {Item} item */
+	async function look(item) {
+		try {
+			const key = await item.key;
+			if (key === undefined) return;
+			const { known } = await api.knownFile(key);
+			if (known && item.state === 'waiting' && !item.isAgain) showKnown(item, known);
+		} catch {}
+	}
+
+	/** @param {Item} item @param {import("../lib/imports.js").Known} known */
+	function showKnown(item, known) {
+		item.state = 'known';
+		const again = element('button', { type: 'button', className: 'plain' }, 'それでも取り込む');
+		again.setAttribute('aria-label', `${item.file.name}を、それでも取り込む`);
+		again.addEventListener('click', () => {
+			item.isAgain = true;
+			item.state = 'waiting';
+			draw();
+			item.name.focus();
+		});
+		item.status.replaceChildren(
+			knownText(known),
+			element(
+				'span',
+				{ className: 'known-actions' },
+				known.talkId === undefined ? null : knownLink(known.talkId),
+				again,
+			),
+		);
+		draw();
+	}
+
 	/** まだ送っていないものだけを動かせる。 @param {Item | undefined} item */
 	const isMovable = (item) => item?.state === 'waiting' || item?.state === 'failed';
 
@@ -261,12 +300,12 @@ export function openImport(state, first = []) {
 			const canMove = isMovable(item);
 			item.up.disabled = !canMove || !isMovable(items[index - 1]);
 			item.down.disabled = !canMove || !isMovable(items[index + 1]);
-			item.remove.disabled = !canMove;
+			item.remove.disabled = !canMove && item.state !== 'known';
 			item.name.disabled = !canMove;
 			item.name.hidden = isOne;
 			item.handle.draggable = canMove;
 			item.node.dataset.state = item.state;
-			if (item.state !== 'failed') {
+			if (item.state !== 'failed' && item.state !== 'known') {
 				const size = `${item.file.name} ・ ${fileSize(item.file.size)}`;
 				item.status.textContent =
 					item.state === 'sending'
@@ -309,22 +348,38 @@ export function openImport(state, first = []) {
 
 	/** 全部を1回で送る。1つでも読めなければ、何も加わらない。 @param {Input} input */
 	async function sendJoined(input) {
+		const before = items.filter(isMovable);
+		await Promise.all(before.map(({ looked }) => looked));
 		const group = items.filter(isMovable);
+		if (group.length < before.length) {
+			throw new Error(
+				'取り込み済みのファイルがあります。外すか、「それでも取り込む」を押してください',
+			);
+		}
 		isSending = true;
 		isJoining = true;
 		for (const item of group) item.state = 'sending';
 		draw();
+		const keys = await Promise.all(group.map(({ key }) => key));
 		try {
 			await bar.during('sending', () =>
 				api.importAudio(
 					group.map(({ file }) => file),
-					{ name: joinedName.value.trim(), ...input },
+					{
+						name: joinedName.value.trim(),
+						...input,
+						again: group.some(({ isAgain }) => isAgain),
+					},
+					keys,
 					bar.sent,
 				),
 			);
 			for (const item of group) item.state = 'done';
 		} catch (error) {
-			for (const item of group) item.state = 'waiting';
+			for (const item of group) {
+				item.state = 'waiting';
+				if (error instanceof ApiError && error.known) showKnown(item, error.known);
+			}
 			throw error;
 		} finally {
 			isSending = false;
@@ -335,7 +390,7 @@ export function openImport(state, first = []) {
 
 	/** 残りが無ければ閉じ、講演の一覧を出す。 */
 	function finish() {
-		if (items.some(isMovable)) return;
+		if (items.some((item) => isMovable(item) || item.state === 'known')) return;
 		dialog.close();
 		if (!location.hash.startsWith('#/talks')) location.hash = '#/talks';
 	}
@@ -350,14 +405,27 @@ export function openImport(state, first = []) {
 				// 送っている間に足したり並べ替えたりしたものも、今の順で送る
 				const item = items.find(({ state }) => state === 'waiting');
 				if (!item) break;
+				await item.looked;
+				// 待つ間に、取り込み済みと分かるか、外されることがある
+				if (item.state !== 'waiting' || !items.includes(item)) continue;
 				item.state = 'sending';
 				draw();
+				const key = await item.key;
 				try {
 					await bar.during('sending', () =>
-						api.importAudio([item.file], { name: item.name.value.trim(), ...input }, bar.sent),
+						api.importAudio(
+							[item.file],
+							{ name: item.name.value.trim(), ...input, again: item.isAgain },
+							[key],
+							bar.sent,
+						),
 					);
 					item.state = 'done';
 				} catch (error) {
+					if (error instanceof ApiError && error.known) {
+						showKnown(item, error.known);
+						continue;
+					}
 					item.state = 'failed';
 					item.status.textContent = error instanceof Error ? error.message : '取り込めませんでした';
 				}
@@ -426,6 +494,15 @@ export function openImport(state, first = []) {
 	addEventListener('beforeunload', warn);
 	addToOpen = add;
 	add(first);
+}
+
+/** 前の講演を、選びかけのものを残したまま、別のタブで開く。 @param {number} talkId */
+export function knownLink(talkId) {
+	return element(
+		'a',
+		{ href: `#/talks/${talkId}`, target: '_blank', rel: 'noopener' },
+		'その講演を開く',
+	);
 }
 
 /** 名前を決めるEnterで、取り込みを始めない。 @param {KeyboardEvent} event */

@@ -1,4 +1,4 @@
-import { api } from '../api.js';
+import { ApiError, api } from '../api.js';
 import {
 	actionButton,
 	actionForm,
@@ -11,7 +11,9 @@ import {
 	submitButton,
 } from '../dom.js';
 import { host } from '../lib/host.js';
+import { knownText } from '../lib/imports.js';
 import { infoText, toolText } from '../lib/video.js';
+import { knownLink } from './import.js';
 
 const FROM = [
 	{ id: 'start', label: '配信の最初から' },
@@ -30,7 +32,21 @@ export function openVideo(state) {
 	});
 	const name = element('input', { name: 'name', maxLength: 200, autocomplete: 'off' });
 	const info = element('p', { className: 'hint', role: 'status', hidden: true });
-	fillTitle(url, name, info);
+	const known = element('p', { className: 'known', role: 'status', hidden: true });
+	const submit = submitButton('始める', 'main');
+	/** 取り込み済みだと知らせたURL。それでも始めるときだけ、もう一度取り込む。 */
+	let told = '';
+	/** @param {import("../lib/imports.js").Known | undefined} source */
+	const showKnown = (source) => {
+		told = source ? url.value.trim() : '';
+		known.hidden = source === undefined;
+		known.replaceChildren(
+			...(source ? [knownText(source)] : []),
+			...(source?.talkId === undefined ? [] : [knownLink(source.talkId)]),
+		);
+		submit.textContent = source ? 'それでも取り込む' : '始める';
+	};
+	fillTitle(url, name, info, showKnown);
 	const dialog = openSheet(
 		'YouTubeから文字起こしする',
 		{ isKept: () => url.value !== '' },
@@ -41,12 +57,15 @@ export function openVideo(state) {
 		),
 		actionForm(
 			async ({ url, name, language, from, manyTalks }) => {
-				const { started } = await api.openVideo({
-					url,
-					name,
-					language,
+				const input = {
+					...{ url, name, language },
 					fromStart: from === 'start',
 					manyTalks: manyTalks === 'true',
+					again: told !== '' && told === url.trim(),
+				};
+				const { started } = await api.openVideo(input).catch((error) => {
+					if (error instanceof ApiError && error.known) showKnown(error.known);
+					throw error;
 				});
 				dialog.close();
 				// 取り込みの進み具合は一覧に、録音は録音の画面に出る
@@ -54,6 +73,7 @@ export function openVideo(state) {
 			},
 			element('label', {}, 'YouTubeのURL', url),
 			info,
+			known,
 			element('label', {}, '講演名（空欄なら動画の題名）', name),
 			selectField('言語', 'language', state.languages, 'auto'),
 			selectField('配信中のとき', 'from', FROM, 'start'),
@@ -62,7 +82,7 @@ export function openVideo(state) {
 				'manyTalks',
 				'文字にした後で、講演の区切りを探します。配信中なら、終わった後に講演の画面から探せます。',
 			),
-			sheetActions(submitButton('始める', 'main'), closeButton('戻る')),
+			sheetActions(submit, closeButton('戻る')),
 		),
 		element(
 			'p',
@@ -77,8 +97,9 @@ export function openVideo(state) {
 /**
  * URLを入れると題名を調べ、講演名に入れる。本人が書いた講演名は変えない。
  * @param {HTMLInputElement} url @param {HTMLInputElement} name @param {HTMLElement} info
+ * @param {(known: import("../lib/imports.js").Known | undefined) => void} showKnown 取り込み済みなら知らせる
  */
-function fillTitle(url, name, info) {
+function fillTitle(url, name, info, showKnown) {
 	let filled = '';
 	let asked = '';
 	let timer = 0;
@@ -91,6 +112,7 @@ function fillTitle(url, name, info) {
 		if (name.value === filled) name.value = '';
 		filled = '';
 		info.hidden = true;
+		showKnown(undefined);
 		// 打っている途中では調べない
 		if (text !== '' && url.validity.valid) timer = setTimeout(() => look(text), 500);
 	});
@@ -104,6 +126,7 @@ function fillTitle(url, name, info) {
 			// 待つ間にURLが変わっていれば、捨てる
 			if (text !== asked) return;
 			info.textContent = infoText(found);
+			if (found.state === 'finished') showKnown(found.known);
 			if (name.value !== '') return;
 			filled = found.title;
 			name.value = filled;

@@ -42,6 +42,14 @@ public struct WAVFileStore: AudioFileStore {
     }
   }
 
+  public func length(of name: String) throws -> AudioPosition {
+    let url = directory.appendingPathComponent(name)
+    guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+      let bytes = WAVHeader.dataBytes(fileSize: size)
+    else { throw AudioStoreError.incomplete }
+    return AudioPosition(frames: Int64(bytes / WAVHeader.bytesPerFrame))
+  }
+
   public func repairAll() throws -> [StoredAudioFile] {
     let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
     let urls = try FileManager.default

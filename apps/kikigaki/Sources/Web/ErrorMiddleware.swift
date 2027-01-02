@@ -20,6 +20,13 @@ struct ErrorMiddleware: RouterMiddleware {
       }
     } catch let error as ServiceError {
       return try Self.response(error)
+    } catch let error as KnownSourceError {
+      struct Answer: Encodable {
+        let message: String
+        let known: KnownSourceResponse
+      }
+      return try json(
+        Answer(message: "取り込み済みの音声です", known: .init(error.source)), status: .conflict)
     } catch let error as CaptureError {
       return try errorResponse(.serviceUnavailable, Self.message(error))
     } catch let error as AudioImportError {

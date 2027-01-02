@@ -1603,6 +1603,22 @@ body.dropping::after {
 	color: var(--color-recording);
 }
 
+.import-files [data-state="known"] .hint,
+.sheet p.known {
+	color: var(--color-warning);
+}
+
+.known-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 16px;
+	align-items: center;
+}
+
+.known a {
+	margin-left: 8px;
+}
+
 .handle {
 	display: none;
 	padding: 8px;

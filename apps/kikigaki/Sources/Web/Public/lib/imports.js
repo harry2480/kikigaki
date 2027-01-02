@@ -1,3 +1,16 @@
+import { day } from './format.js';
+
+/** 前に取り込んだか、録音した音。 @typedef {{name: string, addedAt?: string, talkId?: number}} Known */
+
+/** 取り込み済みの音だと知らせる文。 @param {Known} known */
+export function knownText({ name, addedAt, talkId }) {
+	const notes = [
+		addedAt === undefined ? '' : `${day(new Date(addedAt))}に取り込み済み`,
+		talkId === undefined ? '講演は削除済み' : '',
+	].filter((text) => text !== '');
+	return `「${name}」と同じ音声です${notes.length > 0 ? `（${notes.join('、')}）` : ''}`;
+}
+
 /** 取り込むファイルの名前から決める講演名。 @param {string} fileName */
 export function talkName(fileName) {
 	return fileName

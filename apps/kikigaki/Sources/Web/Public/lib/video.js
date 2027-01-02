@@ -22,7 +22,7 @@ export function toolText({ version, problem }, before) {
 		: `yt-dlpを${version}に更新しました`;
 }
 
-/** @typedef {{title: string, state: "upcoming" | "live" | "finished", seconds: number | undefined}} VideoInfo */
+/** @typedef {{title: string, state: "upcoming" | "live" | "finished", seconds: number | undefined, known?: import("./imports.js").Known}} VideoInfo */
 
 /** URLの欄の下に出す、動画の中身。 @param {VideoInfo} info */
 export function infoText({ title, state, seconds }) {

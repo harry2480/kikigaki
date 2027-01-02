@@ -26,7 +26,7 @@ struct DeleteTests {
       WAVHeader.make(dataBytes: samples.count * 2)
       + samples.map(\.littleEndian).withUnsafeBytes { Data($0) }
     let result = try await client.upload(
-      "/api/import?name=a&language=en&file=a.wav&endedAt=\(endedAt)000", data)
+      "/api/import?name=a&language=en&file=a.wav&endedAt=\(endedAt)000&again=true", data)
     return try #require((result.json as? [String: Any])?["id"] as? Int64)
   }
 

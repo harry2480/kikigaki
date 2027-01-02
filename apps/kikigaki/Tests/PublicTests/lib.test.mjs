@@ -41,6 +41,7 @@ import {
 	replacePhrase,
 	singleLine,
 } from '../../Sources/Web/Public/lib/doubts.js';
+import { fileKey, spots } from '../../Sources/Web/Public/lib/fingerprint.js';
 import {
 	audioFileName,
 	clock,
@@ -51,7 +52,13 @@ import {
 	time,
 } from '../../Sources/Web/Public/lib/format.js';
 import { host } from '../../Sources/Web/Public/lib/host.js';
-import { byName, fileSize, moved, talkName } from '../../Sources/Web/Public/lib/imports.js';
+import {
+	byName,
+	fileSize,
+	knownText,
+	moved,
+	talkName,
+} from '../../Sources/Web/Public/lib/imports.js';
 import { isJapanese, isMostlyForeign } from '../../Sources/Web/Public/lib/japanese.js';
 import { draftLabel, isAtBottom, isDraftShown, Lines } from '../../Sources/Web/Public/lib/lines.js';
 import { soundAt } from '../../Sources/Web/Public/lib/listen.js';
@@ -320,6 +327,32 @@ test('講演の始まりと終わりの言葉を、文の切れ目で出す', ()
 	// 範囲の外の文は入れない
 	const three = [{ text: '前。' }, { text: '中。' }, { text: '後。' }];
 	assert.equal(edgeText(three, { first: 1, last: 1 }, 'first'), '中。');
+});
+
+test('ファイルの見分けは、中身が同じなら同じで、名前には関わらない', async () => {
+	const body = new Uint8Array(3_000_000).map((_, at) => at % 251);
+	const changed = body.slice();
+	changed[changed.length - 1] ^= 1;
+	const key = await fileKey(new File([body], 'a.mp4'));
+	assert.match(key ?? '', /^[0-9a-f]{64}$/);
+	assert.equal(await fileKey(new File([body], 'b.mp4')), key);
+	assert.notEqual(await fileKey(new File([changed], 'a.mp4')), key);
+	assert.notEqual(await fileKey(new File([body, '0'], 'a.mp4')), key);
+	assert.deepEqual(spots(10), [0]);
+	assert.equal(spots(1e10).length, 16);
+});
+
+test('取り込み済みの音を、日付と、講演が残っているかを添えて知らせる', () => {
+	const addedAt = new Date(2027, 0, 2).toISOString();
+	assert.equal(
+		knownText({ name: '型の話', addedAt, talkId: 1 }),
+		'「型の話」と同じ音声です（2027年1月2日に取り込み済み）',
+	);
+	assert.equal(knownText({ name: '型の話', talkId: 1 }), '「型の話」と同じ音声です');
+	assert.equal(
+		knownText({ name: '型の話', addedAt }),
+		'「型の話」と同じ音声です（2027年1月2日に取り込み済み、講演は削除済み）',
+	);
 });
 
 test('選んだ所に記号を付け、もう一度押すと外す', () => {

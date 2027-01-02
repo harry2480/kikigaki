@@ -21,7 +21,8 @@ struct ExtrasTests {
   private func importTalk(_ client: Client, _ data: Data? = nil) async throws -> Int64 {
     let data = data ?? wav(Sound.voice(6) + Sound.silence(1) + Sound.voice(3))
     let result = try await client.upload(
-      "/api/import?name=%E5%8F%96%E8%BE%BC&language=en&file=a.wav&endedAt=1700000000000", data)
+      "/api/import?name=%E5%8F%96%E8%BE%BC&language=en&file=a.wav&endedAt=1700000000000&again=true",
+      data)
     #expect(result.status == .ok)
     return try #require((result.json as? [String: Any])?["id"] as? Int64)
   }

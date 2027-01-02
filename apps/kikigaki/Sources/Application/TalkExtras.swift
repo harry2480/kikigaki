@@ -137,8 +137,10 @@ extension KikigakiService {
   /// 途中でアプリを終えると、次の起動で続きから進める。
   /// `firstEndedAt` は、初めのファイルの音の最後の時刻。
   /// `hasManyTalks` なら、文字にした後で講演の区切りを探す。
+  /// 取り込み済みの音なら `KnownSourceError` を投げる。`isAgain` なら調べずに取り込む。
   public func importAudio(
-    _ uploads: [URL], _ info: TalkInfo, firstEndedAt: Date, hasManyTalks: Bool = false
+    _ uploads: [URL], _ info: TalkInfo, firstEndedAt: Date, hasManyTalks: Bool = false,
+    keys: [SourceKey] = [], isAgain: Bool = false
   ) async throws -> Talk {
     do { try await checkCanPrepare() } catch {
       uploads.forEach(discardUpload)
@@ -151,7 +153,8 @@ extension KikigakiService {
       pending = try await parts.imports.add(
         .init(
           source: .files(uploads.map(\.lastPathComponent)), name: info.name,
-          language: info.language, firstEndedAt: firstEndedAt, hasManyTalks: hasManyTalks))
+          language: info.language, firstEndedAt: firstEndedAt, hasManyTalks: hasManyTalks,
+          fileKeys: keys, isAgain: isAgain))
     } catch {
       uploads.forEach(discardUpload)
       throw error
