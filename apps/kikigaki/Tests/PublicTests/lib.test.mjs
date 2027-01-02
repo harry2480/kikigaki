@@ -95,6 +95,7 @@ import {
 	groupParts,
 	noteStatus,
 } from '../../Sources/Web/Public/lib/talks.js';
+import { spokenLength, turns } from '../../Sources/Web/Public/lib/timeline.js';
 import { behindText, infoText, toolText } from '../../Sources/Web/Public/lib/video.js';
 
 test('止める質問は、答えている途中のものが先', () => {
@@ -327,6 +328,20 @@ test('講演の始まりと終わりの言葉を、文の切れ目で出す', ()
 	// 範囲の外の文は入れない
 	const three = [{ text: '前。' }, { text: '中。' }, { text: '後。' }];
 	assert.equal(edgeText(three, { first: 1, last: 1 }, 'first'), '中。');
+});
+
+test('発言の流れは、話した人が替わる所で区切り、次の人までを長さにする', () => {
+	const at = (id, position, speaker, text = '話') => ({ id, position, speaker, text, seconds: 5 });
+	const segments = [at(1, 103, 1), at(2, 110, 1), at(3, 130, 2), at(4, 140, 1, ''), at(5, 150, 2)];
+	assert.deepEqual(turns({ start: 100, seconds: 80 }, segments), [
+		{ speaker: 1, segmentId: 1, start: 0, length: 30 },
+		{ speaker: 2, segmentId: 3, start: 30, length: 50 },
+	]);
+	// 分からない話者も1人分として区切り、講演の長さが無ければ最後の文まで
+	const unknown = turns({ start: 0, seconds: undefined }, [at(1, 0, 1), at(2, 10, undefined)]);
+	assert.deepEqual(unknown[1], { speaker: undefined, segmentId: 2, start: 10, length: 5 });
+	assert.deepEqual(turns({ start: 0, seconds: 10 }, []), []);
+	assert.deepEqual([4, 59.7, 90, 600].map(spokenLength), ['4秒', '1分', '2分', '10分']);
 });
 
 test('ファイルの見分けは、中身が同じなら同じで、名前には関わらない', async () => {

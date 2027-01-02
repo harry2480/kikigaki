@@ -893,4 +893,13 @@
 		min-height: 44px;
 		font-size: 15px;
 	}
+
+	/* 広い画面では、発言の一覧を初めから出す */
+	.timeline-list {
+		display: grid;
+	}
+
+	.timeline-more {
+		display: none;
+	}
 }

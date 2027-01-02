@@ -22,6 +22,7 @@ import { openRename } from './rename.js';
 import { openReplace } from './replace.js';
 import { Review } from './review.js';
 import { openSpeaker } from './speaker.js';
+import { timelineView } from './timeline.js';
 
 /** @type {{id: import("../lib/cite.js").Tab, label: string}[]} */
 const TABS = [
@@ -136,6 +137,10 @@ export function talkView(state, id, onDeleted, onTab) {
 					await load();
 				},
 			),
+	});
+	const timeline = timelineView((segmentId) => {
+		go('original');
+		view?.cite(segmentId);
 	});
 	const speakerState = element('p', { className: 'hint', role: 'status', hidden: true });
 
@@ -504,6 +509,7 @@ export function talkView(state, id, onDeleted, onTab) {
 		split.hidden = !isEnded || isUndecided || segments.length < 2;
 		divide.hidden = split.hidden;
 		division.show(detail);
+		timeline.show(talk, segments);
 		series.show(detail);
 		retry.hidden =
 			isDivided ||
@@ -661,6 +667,7 @@ export function talkView(state, id, onDeleted, onTab) {
 			waiting,
 			division.node,
 			works,
+			timeline.node,
 			element('div', { className: 'tabs' }, ...tabs),
 			review.node,
 			element(
