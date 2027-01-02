@@ -78,6 +78,8 @@ public struct TalkDetail: Sendable {
   public let origin: Talk?
   /// 同じ録音を分けてできた講演。この講演も含み、始まりの順に並ぶ。
   public let siblings: [Talk]
+  /// YouTubeの元の動画。分けた講演なら、その始まりの所。
+  public let videoURL: String?
 }
 
 /// 画面に送る変化の中身。
@@ -726,7 +728,9 @@ public actor KikigakiService {
       note: talk.noteFile.flatMap { try? parts.noteStore.read($0) },
       divisionParts: talk.divisionStatus == nil ? [] : try await parts.divisions.parts(talkID: id),
       divided: try await parts.divisions.divided(from: id),
-      origin: origin, siblings: siblings)
+      origin: origin, siblings: siblings,
+      videoURL: try await parts.imports.videoKey(sessionID: talk.sessionID)?
+        .videoURL(at: talk.start.seconds))
   }
 
   public func rename(_ id: Talk.ID, _ info: TalkInfo) async throws {

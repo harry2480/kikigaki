@@ -331,10 +331,12 @@ struct FlakySessions: SessionRepository {
 
   init(base: any SessionRepository) { self.base = base }
 
-  func create(startedAt: Date, microphone: String, audioFile: String) async throws -> Session {
+  func create(
+    startedAt: Date, microphone: String, audioFile: String, broadcast: VideoLink?
+  ) async throws -> Session {
     if isBroken.current { throw CaptureError.failed("DB") }
     return try await base.create(
-      startedAt: startedAt, microphone: microphone, audioFile: audioFile)
+      startedAt: startedAt, microphone: microphone, audioFile: audioFile, broadcast: broadcast)
   }
   func end(_ id: Session.ID, at date: Date) async throws { try await base.end(id, at: date) }
   func find(_ id: Session.ID) async throws -> Session? { try await base.find(id) }

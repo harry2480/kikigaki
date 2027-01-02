@@ -39,4 +39,14 @@ struct SourceKeyTests {
       #expect(SourceKey(fileDigest: text) == nil)
     }
   }
+
+  @Test("YouTubeの音なら元の動画を開ける。分けた講演では、その始まりの所を開く")
+  func videoURL() throws {
+    let link = try #require(VideoLink(id: "abcDEF_-123"))
+    #expect(SourceKey(link).videoURL(at: 0) == link.url)
+    #expect(SourceKey(link).videoURL(at: 3_725.6) == "\(link.url)&t=3725s")
+    #expect(SourceKey(broadcast: link).videoURL(at: 3_725.6) == link.url)
+    #expect(SourceKey(rawValue: "file:abcDEF_-123").videoURL(at: 0) == nil)
+    #expect(SourceKey(rawValue: "youtube:x").videoURL(at: 0) == nil)
+  }
 }

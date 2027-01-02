@@ -40,6 +40,13 @@ struct VideoTests {
     }
   }
 
+  /// 一番新しい講演の、元の動画。
+  private func videoURL(_ fixture: WebFixture, _ client: Client) async throws -> String? {
+    let talk = try #require(try await fixture.database.talks.all().max { $0.id < $1.id })
+    let detail = try await client.send(.get, "/api/talks/\(talk.id)").json as? [String: Any]
+    return try #require(detail)["videoUrl"] as? String
+  }
+
   private func makeSound(_ fixture: WebFixture, seconds: Double = 6) throws -> URL {
     let samples = Sound.voice(seconds) + Sound.silence(1) + Sound.voice(3)
     let url = fixture.directory.url.appendingPathComponent("sound\(seconds).wav")
@@ -73,6 +80,8 @@ struct VideoTests {
       #expect(talk.name == "公開の講演")
       #expect(talk.startedAt == Date(timeIntervalSince1970: 1_700_000_000))
       #expect(talk.language == .english)
+      #expect(
+        try await videoURL(fixture, client) == "https://www.youtube.com/watch?v=abcDEF_-123")
       #expect(try await steps(client).isEmpty)
       #expect(try await eventually { fixture.videoSite.discarded.current.last == [] })
       #expect(try await fixture.database.imports.all().isEmpty)
@@ -212,6 +221,22 @@ struct VideoTests {
         try await eventually {
           try await fixture.database.talks.all().first?.end == AudioPosition(seconds: 3)
         })
+      #expect(
+        try await videoURL(fixture, client) == "https://www.youtube.com/watch?v=abcDEF_-123")
+
+      // 録音した配信でも、終わった後の動画は断らずに取り込む
+      let file = try makeSound(fixture)
+      fixture.videoSite.file.withLock { $0 = file }
+      fixture.videoSite.video.withLock {
+        $0 = Video(title: "終わった配信", state: .finished, startedAt: nil, seconds: 10)
+      }
+      #expect(try await open(client, link) == 200)
+      #expect(try await eventually { try await fixture.database.talks.all().count == 2 })
+
+      // マイクの録音には出さない
+      _ = try await client.send(.post, "/api/record/start", Client.startBody)
+      #expect(try await eventually { try await fixture.database.talks.all().count == 3 })
+      #expect(try await videoURL(fixture, client) == nil)
     }
   }
 

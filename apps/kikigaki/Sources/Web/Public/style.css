@@ -1717,6 +1717,15 @@ body.dropping::after {
 	flex: none;
 }
 
+/* 元の動画。鉛筆の右に置く */
+.talk-head .video-link {
+	display: grid;
+}
+
+.talk-head .video-link[hidden] {
+	display: none;
+}
+
 .talk-actions {
 	display: flex;
 	flex-wrap: wrap;

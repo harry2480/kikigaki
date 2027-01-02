@@ -103,6 +103,20 @@ struct GRDBImportRepository: ImportRepository {
     }
   }
 
+  func videoKey(sessionID: Session.ID) async throws -> SourceKey? {
+    try await writer.read { db in
+      try String.fetchOne(
+        db,
+        sql: """
+          SELECT key FROM sources
+          WHERE sessionId = ? AND (key LIKE 'youtube:%' OR key LIKE 'broadcast:%')
+          ORDER BY id LIMIT 1
+          """,
+        arguments: [sessionID]
+      ).map(SourceKey.init(rawValue:))
+    }
+  }
+
   func remember(_ keys: [SourceKey], as source: KnownSource) async throws {
     try await writer.write { db in
       try Self.insert(
@@ -125,7 +139,7 @@ struct GRDBImportRepository: ImportRepository {
     }
   }
 
-  private static func insert(
+  static func insert(
     _ keys: [SourceKey], name: String, addedAt: Date?, sessionID: Session.ID, _ db: Database
   ) throws {
     for key in keys {

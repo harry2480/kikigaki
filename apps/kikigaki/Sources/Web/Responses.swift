@@ -367,6 +367,8 @@ struct TalkDetailResponse: Encodable {
   let origin: TalkResponse?
   /// 同じ録音を分けてできた講演。この講演も含む。
   let siblings: [TalkResponse]
+  /// YouTubeの元の動画。
+  let videoUrl: String?
 
   init(_ detail: TalkDetail) {
     talk = TalkResponse(
@@ -383,6 +385,7 @@ struct TalkDetailResponse: Encodable {
     divided = detail.divided.map { TalkResponse($0) }
     origin = detail.origin.map { TalkResponse($0) }
     siblings = detail.siblings.map { TalkResponse($0) }
+    videoUrl = detail.videoURL
   }
 }
 

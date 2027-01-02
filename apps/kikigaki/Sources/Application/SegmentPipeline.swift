@@ -48,13 +48,15 @@ public actor SegmentPipeline {
 
   func handle(_ event: RecordingEvent) async {
     switch event {
-    case .started(let talk, let microphone, let audioFile, let date):
+    case .started(let talk, let microphone, let audioFile, let date, let broadcast):
       cutter = SpeechCutter(detector: try? await makeDetector())
       timeline = RecordingTimeline()
       silence = SilenceMonitor()
       mark = nil
       held = []
-      ledger.record(.session(startedAt: date, microphone: microphone, audioFile: audioFile))
+      ledger.record(
+        .session(
+          startedAt: date, microphone: microphone, audioFile: audioFile, broadcast: broadcast))
       ledger.record(.talk(talk, start: .zero, startedAt: date))
     case .audio(let samples, let position, let date):
       guard var cutter else { return }

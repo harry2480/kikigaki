@@ -22,10 +22,22 @@ public struct DiscardedFiles: Equatable, Sendable {
 }
 
 public protocol SessionRepository: Sendable {
-  func create(startedAt: Date, microphone: String, audioFile: String) async throws -> Session
+  /// `broadcast` は、録音しているYouTubeの配信。
+  func create(
+    startedAt: Date, microphone: String, audioFile: String, broadcast: VideoLink?
+  ) async throws -> Session
   func end(_ id: Session.ID, at date: Date) async throws
   func find(_ id: Session.ID) async throws -> Session?
   func all() async throws -> [Session]
+}
+
+extension SessionRepository {
+  public func create(
+    startedAt: Date, microphone: String, audioFile: String
+  ) async throws -> Session {
+    try await create(
+      startedAt: startedAt, microphone: microphone, audioFile: audioFile, broadcast: nil)
+  }
 }
 
 public protocol TalkRepository: Sendable {
