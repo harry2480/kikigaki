@@ -859,7 +859,8 @@ public actor KikigakiService {
     guard let name = Speaker.normalize(name) else {
       throw ServiceError.invalid("話者の名前は\(Speaker.maximumNameLength)文字までです")
     }
-    try await parts.speakers.rename(number, talkID: id, name: name)
+    let moved = try await parts.speakers.rename(number, talkID: id, name: name)
+    for segmentID in moved { board.add(.segment(segmentID)) }
     board.add(.talk(id))
   }
 

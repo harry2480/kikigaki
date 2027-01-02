@@ -82,6 +82,65 @@ struct SpeakerRepositoryTests {
     }
   }
 
+  @Test("同じ名前にした話者は、先にいた人にまとめる")
+  func joinsSameName() async throws {
+    let segments = try await makeTalk(["a", "b", "c", "d"])
+    let (id, ids) = (segments[0].talkID, segments.map(\.id))
+    _ = try await database.speakers.claimNext()
+    try await database.speakers.complete(
+      talkID: id, numbers: [ids[0]: 1, ids[1]: 2, ids[2]: 3, ids[3]: 2])
+    #expect(try await database.speakers.rename(1, talkID: id, name: "司会") == [])
+    #expect(try await database.speakers.rename(1, talkID: id, name: "司会") == [])
+    #expect(Set(try await database.speakers.rename(2, talkID: id, name: "司会")) == [ids[1], ids[3]])
+    #expect(try await database.segments.all(talkID: id).map(\.speaker) == [1, 1, 3, 1])
+    #expect(
+      try await database.speakers.all(talkID: id)
+        == [.init(number: 1, name: "司会"), .init(number: 3, name: "")])
+
+    // 名前を付けていない人の、画面での呼び名とも重ねない
+    try await database.speakers.assign(.named("話者3"), to: [ids[0]], talkID: id)
+    #expect(try await database.speakers.all(talkID: id).count == 2)
+    // 名前を付けていない人どうしは、別の人のまま
+    try await database.speakers.rename(1, talkID: id, name: "")
+    #expect(try await database.speakers.all(talkID: id).map(\.number) == [1, 3])
+  }
+
+  @Test("前の版で重なった同じ名前の話者を、講演ごとに1人にまとめる")
+  func joinsOldData() async throws {
+    let path = directory.path("old.sqlite")
+    let old = try DatabaseQueue(path: path)
+    try AppDatabase.migrator.migrate(old, upTo: "v13")
+    try await old.write { [date] db in
+      try db.execute(
+        sql: "INSERT INTO sessions (startedAt, microphone, audioFile) VALUES (?, 'm', 'a.wav')",
+        arguments: [date])
+      for talk in 1...2 {
+        try db.execute(
+          sql: """
+            INSERT INTO talks (sessionId, name, language, startFrame, endFrame, startedAt)
+            VALUES (1, '講演', 'en', 0, 160000, ?)
+            """, arguments: [date])
+        let speakers = talk == 1 ? [(2, ""), (3, ""), (9, "山田"), (10, "山田")] : [(10, "山田")]
+        for (number, name) in speakers {
+          try db.execute(
+            sql: "INSERT INTO speakers (talkId, number, name) VALUES (?, ?, ?)",
+            arguments: [talk, number, name])
+          try db.execute(
+            sql: """
+              INSERT INTO segments (talkId, startFrame, endFrame, startedAt, text, status, speaker)
+              VALUES (?, ?, ?, ?, 'a', 'done', ?)
+              """, arguments: [talk, number * 1000, number * 1000 + 1000, date, number])
+        }
+      }
+    }
+    try old.close()
+    let upgraded = try AppDatabase(path: path)
+    #expect(try await upgraded.segments.all(talkID: 1).map(\.speaker) == [2, 3, 9, 9])
+    #expect(try await upgraded.speakers.all(talkID: 1).map(\.number) == [2, 3, 9])
+    #expect(try await upgraded.segments.all(talkID: 2).map(\.speaker) == [10])
+    #expect(try await upgraded.speakers.all(talkID: 2).map(\.number) == [10])
+  }
+
   @Test("分けた講演は話者と名前を引き継ぎ、出てこない話者は持たない")
   func split() async throws {
     let segments = try await makeTalk(["a", "b", "c"])
