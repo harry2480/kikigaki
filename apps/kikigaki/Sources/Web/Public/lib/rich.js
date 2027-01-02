@@ -3,7 +3,7 @@
  * HTMLは文字のまま扱う。
  * @typedef {"bold" | "italic" | "strike" | "code"} Style
  * @typedef {{text: string, at: number, styles: Style[], href?: string}} Piece
- * @typedef {{pieces: Piece[], depth: number, number?: number}} Row
+ * @typedef {{pieces: Piece[], depth: number, number?: number, isDone?: boolean}} Row `isDone` は、チェックリストの行にだけある
  * @typedef {{type: "heading" | "bullets" | "numbers" | "quote" | "code" | "paragraph", level: number, rows: Row[]}} Block
  */
 
@@ -70,11 +70,15 @@ export function rich(source) {
 			add('paragraph', { pieces: inline(line, start), depth: 0 });
 			continue;
 		}
-		const pieces = inline(text, start + space.length + mark.length);
+		const head = space.length + mark.length;
+		const task = /^[-*+]/.test(mark) ? /^\[([ xX])\]\s+(?=\S)/.exec(text) : null;
+		const skip = task?.[0].length ?? 0;
+		const pieces = inline(text.slice(skip), start + head + skip);
 		const depth = Math.min(3, Math.floor(space.replaceAll('\t', '  ').length / 2));
 		if (mark[0] === '#') add('heading', { pieces, depth: 0 }, mark.trim().length);
 		else if (mark[0] === '>') add('quote', { pieces, depth: 0 });
 		else if (/\d/.test(mark)) add('numbers', { pieces, depth, number: Number.parseInt(mark, 10) });
+		else if (task) add('bullets', { pieces, depth, isDone: task[1] !== ' ' });
 		else add('bullets', { pieces, depth });
 	}
 	return blocks;

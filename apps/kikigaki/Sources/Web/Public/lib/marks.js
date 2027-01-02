@@ -1,7 +1,7 @@
 /**
  * 直している文に、Markdownの記号を付ける、または外す規則。画面には触らない。
  * @typedef {"bold" | "italic" | "strike" | "code"} PairMark
- * @typedef {"heading" | "bullets" | "numbers" | "quote"} LineMark
+ * @typedef {"heading" | "bullets" | "numbers" | "tasks" | "quote"} LineMark
  * @typedef {PairMark | LineMark | "link"} Mark
  */
 
@@ -14,10 +14,16 @@
 const PAIRS = { bold: '**', italic: '*', strike: '~~', code: '`' };
 
 /** 行の初めの空白と、行の形を決める記号。 */
-const LINE = /^(\s*)(#{1,6}\s+|[-*+]\s+|\d{1,3}[.)]\s+|>\s?)?/;
+const LINE = /^(\s*)(#{1,6}\s+|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,3}[.)]\s+|>\s?)?/;
 
 /** @type {Record<LineMark, RegExp>} */
-const KINDS = { heading: /^#/, bullets: /^[-*+]/, numbers: /^\d/, quote: /^>/ };
+const KINDS = {
+	heading: /^#/,
+	bullets: /^[-*+]\s+$/,
+	numbers: /^\d/,
+	tasks: /^[-*+]\s+\[/,
+	quote: /^>/,
+};
 
 /** @param {string} value @param {number} start @param {number} end @param {Mark} mark @returns {Change} */
 export function decorate(value, start, end, mark) {
@@ -80,7 +86,7 @@ function lines(value, start, end, kind) {
 	const to = next < 0 ? value.length : next;
 	const old = value.slice(from, to).split('\n');
 	const isOn = old.every((line) => KINDS[kind].test(LINE.exec(line)?.[2] ?? ''));
-	const heads = { heading: '## ', bullets: '- ', quote: '> ' };
+	const heads = { heading: '## ', bullets: '- ', tasks: '- [ ] ', quote: '> ' };
 	const text = old
 		.map((line, index) => {
 			const [all, space] = LINE.exec(line) ?? ['', ''];
@@ -102,12 +108,16 @@ function lines(value, start, end, kind) {
 export function continued(value, caret) {
 	const end = caret - 1;
 	const from = end > 0 ? value.lastIndexOf('\n', end - 1) + 1 : 0;
-	const match = /^(\s*)([-*+]|\d{1,3}[.)])(\s+)(.*)$/.exec(value.slice(from, end));
+	const match = /^(\s*)([-*+]|\d{1,3}[.)])(\s+)(\[[ xX]\]\s+)?(.*)$/.exec(value.slice(from, end));
 	if (!match) return null;
-	const [, space, mark, gap, body] = match;
+	const [, space, mark, gap, task, body] = match;
 	if (body === '') return { from, to: caret, text: '', start: from, end: from };
 	const number = /^\d+/.exec(mark)?.[0];
-	const head = space + (number ? `${Number(number) + 1}${mark.slice(number.length)}` : mark) + gap;
+	const head =
+		space +
+		(number ? `${Number(number) + 1}${mark.slice(number.length)}` : mark) +
+		gap +
+		(task ? '[ ] ' : '');
 	const at = caret + head.length;
 	return { from: caret, to: caret, text: head, start: at, end: at };
 }

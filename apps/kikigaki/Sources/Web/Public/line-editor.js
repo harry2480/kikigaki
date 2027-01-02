@@ -21,17 +21,22 @@ const drafts = new Map();
 
 const touch = matchMedia('(pointer: coarse)');
 
-/** 装飾のボタン。 @type {[import("./lib/marks.js").Mark, string][]} */
+/** 装飾のボタン。区切り線で分ける組ごと。 @type {[import("./lib/marks.js").Mark, string][][]} */
 const MARKS = [
-	['bold', '太字'],
-	['italic', '斜体'],
-	['strike', '打ち消し'],
-	['heading', '見出し'],
-	['bullets', '箇条書き'],
-	['numbers', '番号'],
-	['quote', '引用'],
-	['code', 'コード'],
-	['link', 'リンク'],
+	[
+		['heading', '見出し'],
+		['bold', '太字'],
+		['italic', '斜体'],
+		['strike', '打ち消し'],
+		['quote', '引用'],
+		['code', 'コード'],
+		['link', 'リンク'],
+	],
+	[
+		['numbers', '番号'],
+		['bullets', '箇条書き'],
+		['tasks', 'チェックリスト'],
+	],
 ];
 
 /** 直した後の区間。訳はサーバーから届くまで空にする。 @param {Segment} segment @param {string} text @returns {Segment} */
@@ -75,37 +80,31 @@ export class LineEditor {
 			value: draft?.text ?? segment.text,
 			'aria-label': `${time(segment.at)}の文`,
 		});
-		const preview = element('div', { className: 'preview rich' });
+		const preview = element('div', { className: 'preview rich', tabIndex: -1, hidden: true });
+		preview.setAttribute('role', 'region');
+		preview.setAttribute('aria-label', 'プレビュー');
 		this.current = { id, input, preview, base: draft?.base ?? segment.text, isSent: false };
-		// 記号を使ったときだけ、仕上がりを下に出す
-		const show = () => {
-			const nodes = richNodes(input.value);
-			preview.replaceChildren(...nodes);
-			preview.hidden = nodes.length === 0;
-		};
-		show();
 		input.addEventListener('input', (event) => {
 			if (/** @type {InputEvent} */ (event).inputType === 'insertLineBreak') {
 				const change = continued(input.value, input.selectionStart);
 				if (change) replaceRange(input, change);
 			}
-			fit();
-			show();
+			fit(input);
+			draw(preview, input.value);
 		});
 		input.addEventListener('keydown', (event) => this.#key(event));
-		input.addEventListener('blur', () => this.#blur(input));
+		preview.addEventListener('keydown', (event) => {
+			if (event.key !== 'Escape') return;
+			this.#finish(false);
+			this.view.focus(id);
+		});
 		this.view.refresh(id);
-		fit();
+		fit(input);
 		input.focus();
 		// 画面のキーボードに隠れないようにする
 		if (touch.matches) input.scrollIntoView({ block: 'center' });
 		const at = draft ? input.value.length : (caret ?? input.value.length);
 		input.setSelectionRange(at, at);
-
-		function fit() {
-			input.style.height = 'auto';
-			input.style.height = `${input.scrollHeight}px`;
-		}
 	}
 
 	/** 直している間の中身。直していなければnull。 @param {Segment} segment */
@@ -115,14 +114,40 @@ export class LineEditor {
 		const marks = element(
 			'div',
 			{ className: 'marks', role: 'toolbar', 'aria-label': '装飾' },
-			...MARKS.map(([mark, label]) => {
-				const button = plainButton('', () => applyMark(input, mark));
-				button.append(markIcon(mark));
-				button.setAttribute('aria-label', label);
-				button.title = label;
-				return button;
-			}),
+			...MARKS.map((group) =>
+				element(
+					'div',
+					{},
+					...group.map(([mark, label]) => {
+						const button = plainButton('', () => applyMark(input, mark));
+						button.append(markIcon(mark));
+						button.setAttribute('aria-label', label);
+						button.title = label;
+						return button;
+					}),
+				),
+			),
 		);
+		const write = plainButton('編集', () => turn(false));
+		const look = plainButton('プレビュー', () => turn(true));
+		/** 欄と仕上がりを切り替える。 @param {boolean} isLooking */
+		const turn = (isLooking) => {
+			write.setAttribute('aria-pressed', String(!isLooking));
+			look.setAttribute('aria-pressed', String(isLooking));
+			if (isLooking) draw(preview, input.value);
+			// 先にカーソルを移す。欄が先に消えると、直し終えたと取り違える
+			if (isLooking) preview.hidden = false;
+			else input.hidden = false;
+			(isLooking ? preview : input).focus();
+			input.hidden = isLooking;
+			preview.hidden = !isLooking;
+			marks.hidden = isLooking;
+			if (!isLooking) fit(input);
+		};
+		const isLooking = !preview.hidden;
+		write.setAttribute('aria-pressed', String(!isLooking));
+		look.setAttribute('aria-pressed', String(isLooking));
+		marks.hidden = isLooking;
 		const save = plainButton('保存', () => this.#finish(true));
 		save.classList.add('save');
 		const cancel = plainButton('やめる', () => this.#finish(false));
@@ -136,10 +161,20 @@ export class LineEditor {
 		const editor = element(
 			'div',
 			{ className: 'editor' },
-			marks,
-			input,
+			element(
+				'div',
+				{ className: 'frame' },
+				element(
+					'div',
+					{ className: 'head' },
+					element('div', { className: 'modes', role: 'group', 'aria-label': '表示' }, write, look),
+					marks,
+				),
+				input,
+				preview,
+				element('p', { className: 'foot' }, 'Markdownが使えます'),
+			),
 			element('p', { className: 'keys' }, save, cancel),
-			preview,
 			element(
 				'p',
 				{ className: 'keys more' },
@@ -184,6 +219,12 @@ export class LineEditor {
 		// ボタンの間や仕上がりを押しても、欄からカーソルを外さない
 		editor.addEventListener('mousedown', (event) => {
 			if (event.target !== input) event.preventDefault();
+		});
+		// 欄、仕上がり、ボタンの間で移っただけなら、直し続ける
+		editor.addEventListener('focusout', (event) => {
+			if (!(event.relatedTarget instanceof Node && editor.contains(event.relatedTarget))) {
+				this.#blur(input, editor);
+			}
 		});
 		return [editor];
 	}
@@ -253,10 +294,10 @@ export class LineEditor {
 		this.open(next.id, step > 0 ? 0 : undefined);
 	}
 
-	/** @param {HTMLTextAreaElement} input */
-	#blur(input) {
+	/** @param {HTMLTextAreaElement} input @param {HTMLElement} editor */
+	#blur(input, editor) {
 		// ほかのアプリに移っただけなら、戻ってきて続けられるようにする
-		if (this.current?.input !== input || document.activeElement === input) return;
+		if (this.current?.input !== input || editor.contains(document.activeElement)) return;
 		// 削除の確認を出しただけなら、書きかけを保存しない
 		if (this.isAsking) return;
 		this.#send();
@@ -301,7 +342,8 @@ export class LineEditor {
 			() => this.#delete(),
 		).addEventListener('close', () => {
 			this.isAsking = false;
-			this.current?.input.focus();
+			if (this.current)
+				(this.current.input.hidden ? this.current.preview : this.current.input).focus();
 		});
 	}
 
@@ -362,6 +404,22 @@ export class LineEditor {
 			view.put({ ...before, translation: undefined, translationStatus: after.translationStatus });
 		});
 	}
+}
+
+/** 欄の高さを、文の長さに合わせる。隠れている間は測れない。 @param {HTMLTextAreaElement} input */
+function fit(input) {
+	if (input.hidden) return;
+	input.style.height = 'auto';
+	// 枠の分も足さないと、中が少し動いてしまう
+	input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`;
+}
+
+/** 保存したときの見え方を出す。 @param {HTMLElement} preview @param {string} text */
+function draw(preview, text) {
+	const nodes = richNodes(text);
+	preview.replaceChildren(
+		...(nodes.length > 0 ? nodes : [element('p', {}, text.trim() || '文がありません。')]),
+	);
 }
 
 /** @param {HTMLTextAreaElement} input @param {import("./lib/marks.js").Mark} mark */

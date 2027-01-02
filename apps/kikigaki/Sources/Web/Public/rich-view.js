@@ -29,6 +29,19 @@ export function richNodes(source, fill = (text) => [text]) {
 			const items = rows.map((item) => {
 				const node = element('li', {}, ...row(item));
 				if (item.number !== undefined) node.setAttribute('value', String(item.number));
+				if (item.isDone !== undefined) {
+					node.className = 'task';
+					// 印を見せるだけ。付け外しは、生の文の [ ] と [x] で行う
+					const label = item.isDone ? '済み' : '未完了';
+					node.prepend(
+						element('input', {
+							type: 'checkbox',
+							checked: item.isDone,
+							disabled: true,
+							'aria-label': label,
+						}),
+					);
+				}
 				if (item.depth > 0) node.style.marginLeft = `${item.depth * 1.2}em`;
 				return node;
 			});
