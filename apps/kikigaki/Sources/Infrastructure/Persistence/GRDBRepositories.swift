@@ -62,35 +62,46 @@ struct GRDBTalkRepository: TalkRepository {
     start: AudioPosition, end: AudioPosition, startedAt: Date,
     segments: [(range: AudioRange, startedAt: Date)], hasManyTalks: Bool
   ) async throws -> Talk {
+    try await writer.write { db in
+      try Self.insert(
+        db, sessionID: sessionID, name: name, language: language, start: start, end: end,
+        startedAt: startedAt, segments: segments, hasManyTalks: hasManyTalks)
+    }
+  }
+
+  /// 取り込みからも、ほかの書き込みと一度に行うために使う。
+  static func insert(
+    _ db: Database, sessionID: Session.ID, name: String, language: SpeechLanguage,
+    start: AudioPosition, end: AudioPosition, startedAt: Date,
+    segments: [(range: AudioRange, startedAt: Date)], hasManyTalks: Bool
+  ) throws -> Talk {
     let divisionStatus: DivisionStatus? = hasManyTalks ? .pending : nil
-    return try await writer.write { db in
+    try db.execute(
+      sql: """
+        INSERT INTO talks (
+          sessionId, name, language, startFrame, endFrame, startedAt, noteStatus, speakerStatus,
+          doubtStatus, divisionStatus)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', 'pending', 'pending', ?)
+        """,
+      arguments: [
+        sessionID, name, language.rawValue, start.frames, end.frames, startedAt,
+        divisionStatus?.rawValue,
+      ])
+    let id = db.lastInsertedRowID
+    for segment in segments {
       try db.execute(
         sql: """
-          INSERT INTO talks (
-            sessionId, name, language, startFrame, endFrame, startedAt, noteStatus, speakerStatus,
-            doubtStatus, divisionStatus)
-          VALUES (?, ?, ?, ?, ?, ?, 'pending', 'pending', 'pending', ?)
+          INSERT INTO segments (talkId, startFrame, endFrame, startedAt, status)
+          VALUES (?, ?, ?, ?, 'pending')
           """,
         arguments: [
-          sessionID, name, language.rawValue, start.frames, end.frames, startedAt,
-          divisionStatus?.rawValue,
+          id, segment.range.start.frames, segment.range.end.frames, segment.startedAt,
         ])
-      let id = db.lastInsertedRowID
-      for segment in segments {
-        try db.execute(
-          sql: """
-            INSERT INTO segments (talkId, startFrame, endFrame, startedAt, status)
-            VALUES (?, ?, ?, ?, 'pending')
-            """,
-          arguments: [
-            id, segment.range.start.frames, segment.range.end.frames, segment.startedAt,
-          ])
-      }
-      return Talk(
-        id: id, sessionID: sessionID, name: name, language: language, start: start, end: end,
-        startedAt: startedAt, noteStatus: .pending, noteFile: nil,
-        speakerStatus: .pending, doubtStatus: .pending, divisionStatus: divisionStatus)
     }
+    return Talk(
+      id: id, sessionID: sessionID, name: name, language: language, start: start, end: end,
+      startedAt: startedAt, noteStatus: .pending, noteFile: nil,
+      speakerStatus: .pending, doubtStatus: .pending, divisionStatus: divisionStatus)
   }
 
   func end(_ id: Talk.ID, at position: AudioPosition) async throws {
@@ -474,6 +485,16 @@ struct GRDBInterruptedWorkRepository: InterruptedWorkRepository {
           UPDATE translations SET status = 'pending' WHERE status = 'processing';
           UPDATE digests SET status = 'pending' WHERE status = 'processing';
           UPDATE questions SET status = 'pending' WHERE status = 'processing';
+          """)
+    }
+  }
+
+  func prepareToQuit() async throws {
+    try await writer.write { db in
+      try db.execute(
+        sql: """
+          UPDATE talks SET speakerStatus = 'pending' WHERE speakerStatus = 'processing';
+          UPDATE imports SET attempts = 0;
           """)
     }
   }

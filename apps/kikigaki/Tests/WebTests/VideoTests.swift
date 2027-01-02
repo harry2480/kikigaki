@@ -61,7 +61,8 @@ struct VideoTests {
       #expect(talk.startedAt == Date(timeIntervalSince1970: 1_700_000_000))
       #expect(talk.language == .english)
       #expect(try await live(client)["preparation"] == nil)
-      #expect(try await eventually { fixture.videoSite.discarded.current == [file] })
+      #expect(try await eventually { fixture.videoSite.discarded.current.last == [] })
+      #expect(try await fixture.database.imports.all().isEmpty)
     }
   }
 
@@ -73,8 +74,10 @@ struct VideoTests {
       #expect(
         try await eventually {
           (try await live(client)["video"] as? [String: Any])?["problem"] as? String
-            == "音を受け取れませんでした"
+            == "音を受け取れませんでした。同じURLをもう一度入れると、受け取った所から続けます"
         })
+      // 起動したときの片付けだけで、受け取った所までは消していない
+      #expect(fixture.videoSite.discarded.current.count == 1)
       fixture.videoSite.isHeld.withLock { $0 = true }
       #expect(try await open(client, link) == 200)
       #expect(try await client.send(.delete, "/api/videos").status == .noContent)
@@ -84,6 +87,9 @@ struct VideoTests {
           return state["video"] == nil && state["preparation"] == nil
         })
       #expect(try await fixture.database.talks.all().isEmpty)
+      // やめたものは、次の起動でも続けない
+      #expect(try await fixture.database.imports.all().isEmpty)
+      #expect(fixture.videoSite.discarded.current.count == 2)
       let body = #"{"name":"","language":"auto","source":"builtin"}"#
       #expect(try await client.send(.post, "/api/record/start", body).status == .ok)
     }

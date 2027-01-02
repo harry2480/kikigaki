@@ -32,8 +32,12 @@ public struct YouTube: VideoSite {
   let findPrograms: @Sendable () -> Programs
   let folder: URL
 
-  public init() {
+  /// - Parameter folder: 受け取りかけの音を置く、このためだけのフォルダ。ほかのものは消す。
+  public init(
+    folder: URL = FileManager.default.temporaryDirectory.appendingPathComponent("kikigaki-video")
+  ) {
     self.init(
+      folder: folder,
       findPrograms: {
         .init(
           ytDlp: ExecutableFinder.find(ExecutableFinder.ytDlpCandidates),
@@ -41,10 +45,7 @@ public struct YouTube: VideoSite {
       })
   }
 
-  init(
-    folder: URL = FileManager.default.temporaryDirectory.appendingPathComponent("kikigaki-video"),
-    findPrograms: @escaping @Sendable () -> Programs
-  ) {
+  init(folder: URL, findPrograms: @escaping @Sendable () -> Programs) {
     self.folder = folder
     self.findPrograms = findPrograms
   }
@@ -121,32 +122,31 @@ public struct YouTube: VideoSite {
   public func download(
     _ link: VideoLink, onProgress: @escaping @Sendable (Double?) -> Void
   ) async throws -> URL {
-    let place = folder.appendingPathComponent(UUID().uuidString)
+    // 続きから受け取れるよう、同じ動画はいつも同じ場所に置く
+    let place = folder.appendingPathComponent(link.id)
     try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
-    do {
-      let result = try await run(
-        [
-          // M4Aなら、ffmpegが無くてもmacOSで読める
-          "-f", "ba[ext=m4a]/ba/b", "--no-part", "--newline", "--progress", "--progress-template",
-          "download:\(Self.marker) %(progress.downloaded_bytes)s "
-            + "%(progress.total_bytes,progress.total_bytes_estimate)s",
-          "-o", place.path.replacingOccurrences(of: "%", with: "%%") + "/sound.%(ext)s",
-        ], link, timeout: 6 * 3_600
-      ) { data in
-        // 行の途中で切れて届いた分は、次の行で追いつく
-        for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
-          if let part = Self.progress(line) { onProgress(part) }
-        }
+    let result = try await run(
+      [
+        // M4Aなら、ffmpegが無くてもmacOSで読める
+        "-f", "ba[ext=m4a]/ba/b", "--newline", "--progress", "--progress-template",
+        "download:\(Self.marker) %(progress.downloaded_bytes)s "
+          + "%(progress.total_bytes,progress.total_bytes_estimate)s",
+        // 前と違う形が選ばれたときに、別の形の続きへ書かない
+        "-o", place.path.replacingOccurrences(of: "%", with: "%%") + "/%(format_id)s.%(ext)s",
+      ], link, timeout: 6 * 3_600
+    ) { data in
+      // 行の途中で切れて届いた分は、次の行で追いつく
+      for line in String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline) {
+        if let part = Self.progress(line) { onProgress(part) }
       }
-      try Task.checkCancellation()
-      let files = try FileManager.default.contentsOfDirectory(
-        at: place, includingPropertiesForKeys: nil)
-      guard result.exitCode == 0, files.count == 1 else { throw VideoSiteError.unavailable }
-      return files[0]
-    } catch {
-      try? FileManager.default.removeItem(at: place)
-      throw error
     }
+    try Task.checkCancellation()
+    // 受け取りかけのものには「.part」などが付く
+    let files = try FileManager.default.contentsOfDirectory(
+      at: place, includingPropertiesForKeys: nil
+    ).filter { !$0.lastPathComponent.contains(".part") && $0.pathExtension != "ytdl" }
+    guard result.exitCode == 0, files.count == 1 else { throw VideoSiteError.unavailable }
+    return files[0]
   }
 
   static func progress(_ line: some StringProtocol) -> Double? {
@@ -157,8 +157,13 @@ public struct YouTube: VideoSite {
     return min(1, max(0, done / total))
   }
 
-  public func discard(_ file: URL) {
-    try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+  public func discardDownloads(except links: [VideoLink]) {
+    let kept = Set(links.map(\.id))
+    let places = try? FileManager.default.contentsOfDirectory(
+      at: folder, includingPropertiesForKeys: nil)
+    for place in places ?? [] where !kept.contains(place.lastPathComponent) {
+      try? FileManager.default.removeItem(at: place)
+    }
   }
 
   public func version() async throws -> String {

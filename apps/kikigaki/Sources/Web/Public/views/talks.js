@@ -79,12 +79,12 @@ export function talksView(state, path) {
 	const video = element('p', { className: 'status', role: 'status', hidden: true });
 	const cancel = actionButton('受け取りをやめる', () => api.cancelVideo());
 	let shownVideo = '';
-	/** YouTubeからの取り込みの結果と、やめるボタン。 */
+	/** 裏で進める取り込みの結果と、やめるボタン。 */
 	function showVideo() {
 		const { video: latest, preparation: current } = state.live;
-		cancel.hidden = current?.step !== 'downloading';
-		const { title, talkId, problem } = latest ?? {};
-		const hasResult = problem !== undefined || talks.some(({ id }) => id === talkId);
+		cancel.hidden = current?.step !== 'downloading' && current?.step !== 'waiting';
+		const { title, talkId, problem, isResuming } = latest ?? {};
+		const hasResult = isResuming || problem !== undefined || talks.some(({ id }) => id === talkId);
 		// 読み上げを繰り返さないよう、変わったときだけ描き直す
 		const key = JSON.stringify([hasResult, latest]);
 		if (key === shownVideo) return;
@@ -92,9 +92,11 @@ export function talksView(state, path) {
 		video.hidden = !hasResult;
 		video.classList.toggle('bad', problem !== undefined);
 		video.replaceChildren(
-			problem === undefined
-				? element('a', { href: `#/talks/${talkId}` }, `「${title}」を取り込みました`)
-				: `「${title}」を取り込めませんでした。${problem}`,
+			isResuming
+				? `前に終わらなかった「${title}」の取り込みを、続きから進めています`
+				: problem === undefined
+					? element('a', { href: `#/talks/${talkId}` }, `「${title}」を取り込みました`)
+					: `「${title}」を取り込めませんでした。${problem}`,
 		);
 	}
 

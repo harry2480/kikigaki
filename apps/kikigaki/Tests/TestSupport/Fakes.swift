@@ -69,7 +69,8 @@ public final class FakeVideoSite: VideoSite {
   /// 受け取っている途中で待たせる。
   public let isHeld = Locked(false)
   public let links = Locked<[VideoLink]>([])
-  public let discarded = Locked<[URL]>([])
+  /// 片付けるたびに、残した動画。
+  public let discarded = Locked<[[VideoLink]]>([])
 
   public init() {}
 
@@ -108,7 +109,9 @@ public final class FakeVideoSite: VideoSite {
     versions.withLock { $0.append("2026.02.02") }
   }
 
-  public func discard(_ file: URL) { discarded.withLock { $0.append(file) } }
+  public func discardDownloads(except links: [VideoLink]) {
+    discarded.withLock { $0.append(links) }
+  }
 }
 
 public final class FakeSleepPreventer: SleepPreventer {

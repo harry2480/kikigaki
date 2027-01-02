@@ -8,7 +8,6 @@ public struct WAVFileStore: AudioFileStore {
   public init(directory: URL) throws {
     self.directory = directory
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    removeUnfinishedImports()
   }
 
   public func create(at date: Date) throws -> any AudioFileWriter {

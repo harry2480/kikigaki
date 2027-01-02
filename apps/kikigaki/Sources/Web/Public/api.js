@@ -9,8 +9,8 @@
  *   works: {talkId: number, kind: string, done: number, total: number}[],
  *   remaining: {talkId: number, kind: string, minutes: number}[],
  *   preparation: Preparation | undefined, video: Video | undefined, behindSeconds: number | undefined, isSuspended: boolean}} Live
- * @typedef {{step: "downloading" | "converting" | "cutting", percent: number | undefined}} Preparation
- * @typedef {{title: string, talkId: number | undefined, problem: string | undefined}} Video 一番新しい、動画の取り込み
+ * @typedef {{step: "waiting" | "downloading" | "converting" | "cutting", percent: number | undefined}} Preparation
+ * @typedef {{title: string, talkId: number | undefined, problem: string | undefined, isResuming: boolean}} Video 一番新しい、裏で進める取り込み
  * @typedef {{talkId: number, position: number, at: string, text: string}} Draft
  * @typedef {{cursor: string, live: Live,
  *   sources: AudioSource[],

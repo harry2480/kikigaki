@@ -26,7 +26,7 @@
     #endif
     return .init(
       capture: BroadcastCapture(base: capture), monitorCapture: monitorCapture,
-      audio: audio, importer: audio, videoSite: YouTube(),
+      audio: audio, importer: audio, videoSite: YouTube(folder: folder.videos),
       sleepPreventer: sleepPreventer,
       makeDetector: { try SileroSpeechDetector(modelPath: speechModel) },
       transcriber: CohereTranscriber(modelPath: folder.transcriptionModel.path),
@@ -40,7 +40,7 @@
       sessions: database.sessions, talks: database.talks, segments: database.segments,
       pauses: database.pauses, speakers: database.speakers,
       doubts: database.doubts, divisions: database.divisions, terms: database.terms,
-      notes: database.notes,
+      imports: database.imports, notes: database.notes,
       translations: database.translations, digests: database.digests,
       questions: database.questions, photos: database.photos,
       photoStore: FilePhotoStore(directory: folder.photos),

@@ -74,27 +74,34 @@ struct YouTubeTests {
         printf '%s\\n' "$@" > "\(directory.path("arguments"))"
         while [ "$1" != "-o" ]; do shift; done
         echo 'KIKIGAKI 1 4'
-        printf sound > "$(dirname "$2")/sound.m4a"
+        cd "$(dirname "$2")"
+        # 1回目は途中で失敗し、2回目はその続きを書く
+        printf so >> sound.m4a.part
+        if [ "$(wc -c < sound.m4a.part)" -lt 4 ]; then exit 1; fi
+        mv sound.m4a.part sound.m4a
         echo 'KIKIGAKI 4 4'
         """)
+    await #expect(throws: VideoSiteError.unavailable) { try await site.download(link) { _ in } }
+    #expect(try leftovers() == [link.id])
     let seen = Locked<[Double?]>([])
     let file = try await site.download(link) { part in seen.withLock { $0.append(part) } }
-    #expect(try Data(contentsOf: file) == Data("sound".utf8))
+    #expect(try Data(contentsOf: file) == Data("soso".utf8))
     #expect(file.pathExtension == "m4a")
     #expect(seen.current == [0.25, 1])
     let arguments = try String(contentsOfFile: directory.path("arguments"), encoding: .utf8)
       .split(separator: "\n").map(String.init)
     #expect(arguments.first == "--ignore-config")
     #expect(Array(arguments.suffix(2)) == ["--", link.url])
-    site.discard(file)
+    site.discardDownloads(except: [link])
+    #expect(try leftovers() == [link.id])
+    site.discardDownloads(except: [])
     #expect(try leftovers().isEmpty)
 
     let broken = try youTube(ytDlp: "exit 1")
     await #expect(throws: VideoSiteError.unavailable) {
       try await broken.download(link) { _ in }
     }
-    #expect(try leftovers().isEmpty)
-    let missing = YouTube { .init(ytDlp: nil, ffmpeg: nil) }
+    let missing = YouTube(folder: directory.url) { .init(ytDlp: nil, ffmpeg: nil) }
     await #expect(throws: VideoSiteError.notInstalled("yt-dlp")) { try await missing.find(link) }
   }
 
@@ -107,7 +114,6 @@ struct YouTubeTests {
     task.cancel()
     await #expect(throws: (any Error).self) { try await task.value }
     #expect(ContinuousClock.now - start < .seconds(5))
-    #expect(try leftovers().isEmpty)
   }
 
   private func leftovers() throws -> [String] {
@@ -252,7 +258,7 @@ struct YouTubeTests {
       at: link, withDestinationURL: cellar.appendingPathComponent("yt-dlp"))
     let brew = bin.appendingPathComponent("brew")
     try script(brew, "[ \"$*\" = 'upgrade --formula yt-dlp' ] && echo 2026.02.02 > '\(version)'")
-    let site = YouTube { .init(ytDlp: link, ffmpeg: nil) }
+    let site = YouTube(folder: directory.url) { .init(ytDlp: link, ffmpeg: nil) }
     #expect(try await site.version() == "2026.01.01")
     try await site.update()
     #expect(try await site.version() == "2026.02.02")

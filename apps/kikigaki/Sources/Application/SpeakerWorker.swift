@@ -78,7 +78,7 @@ public actor SpeakerWorker {
       return true
     } catch  where running.isDiscarded(talk.id) {
       return true
-    } catch is CancellationError {
+    } catch  where Task.isCancelled || error is CancellationError {
       // アプリの終了。次の起動でやり直す
       try? await speakers.setStatus(.pending, talkID: talk.id)
       return false

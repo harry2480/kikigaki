@@ -37,6 +37,7 @@ struct WebFixture {
   let model = FakeLanguageModel()
   let owner = FakeOwnerStore()
   let videoSite = FakeVideoSite()
+  let network = FakeNetwork()
   /// 時計を進める秒数。
   let elapsed = Locked(0.0)
   /// 入れておくと時計が止まり、`elapsed` の分だけ進む。
@@ -46,8 +47,10 @@ struct WebFixture {
   let isTrashFailing = Locked(false)
   let service: KikigakiService
 
-  init() throws {
-    directory = try TemporaryDirectory()
+  /// `directory` を渡すと、前の起動で残ったものの続きから始まる。
+  init(in directory: TemporaryDirectory? = nil) throws {
+    let directory = try directory ?? TemporaryDirectory()
+    self.directory = directory
     database = try AppDatabase(path: directory.path("data.sqlite"))
     let elapsed = elapsed
     let stoppedAt = stoppedAt
@@ -60,14 +63,14 @@ struct WebFixture {
         capture: capture, monitorCapture: FakeCapture(),
         audio: audio, importer: audio, videoSite: videoSite,
         sleepPreventer: FakeSleepPreventer(), makeDetector: { BrokenDetector() },
-        transcriber: transcriber, diarizer: diarizer, languageModel: model, network: FakeNetwork(),
+        transcriber: transcriber, diarizer: diarizer, languageModel: model, network: network,
         device: device,
         external: FakeExternalServices(), owner: owner,
         noteStore: MarkdownNoteStore(directory: folder.notes), log: FakeLog(),
         sessions: database.sessions, talks: database.talks, segments: database.segments,
         pauses: database.pauses, speakers: database.speakers,
         doubts: database.doubts, divisions: database.divisions, terms: database.terms,
-        notes: database.notes,
+        imports: database.imports, notes: database.notes,
         translations: database.translations, digests: database.digests,
         questions: database.questions, photos: database.photos,
         photoStore: FilePhotoStore(directory: folder.photos),

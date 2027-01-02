@@ -166,8 +166,19 @@ extension WAVFileStore: AudioImporter {
     return url
   }
 
+  public func upload(named name: String) -> URL {
+    // 記録された名前だけを使い、フォルダの外に触れない
+    importing.appendingPathComponent(URL(fileURLWithPath: name).lastPathComponent)
+  }
+
   public func discard(_ upload: URL) {
     try? FileManager.default.removeItem(at: upload)
+  }
+
+  public func discardUploads(except names: Set<String>) {
+    let files = try? FileManager.default.contentsOfDirectory(
+      at: importing, includingPropertiesForKeys: nil)
+    for file in files ?? [] where !names.contains(file.lastPathComponent) { discard(file) }
   }
 
   public func adopt(
@@ -259,6 +270,7 @@ extension WAVFileStore: AudioImporter {
     try file.seekToEnd()
     var bytes = 0
     try decode { samples in
+      try Task.checkCancellation()
       let data = samples.map(\.littleEndian).withUnsafeBytes { Data($0) }
       bytes += data.count
       guard offset + bytes <= Int(UInt32.max) - WAVHeader.size else {
@@ -288,10 +300,5 @@ extension WAVFileStore: AudioImporter {
     try FileManager.default.linkItem(at: upload, to: link)
     defer { try? FileManager.default.removeItem(at: link) }
     try read(link)
-  }
-
-  /// 前の起動で受け取りの途中だったものを片付ける。録音した音声は含まない。
-  func removeUnfinishedImports() {
-    try? FileManager.default.removeItem(at: importing)
   }
 }
