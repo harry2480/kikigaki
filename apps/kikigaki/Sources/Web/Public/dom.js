@@ -9,6 +9,8 @@
  */
 export function element(tag, properties = {}, ...children) {
 	const node = document.createElement(tag);
+	// 講演名などを1Passwordが氏名やログインの欄と見なし、文字の上に印を重ねるのを防ぐ
+	if (tag === 'input' || tag === 'textarea') node.setAttribute('data-1p-ignore', '');
 	for (const [name, value] of Object.entries(properties)) {
 		if (name === 'dataset') Object.assign(node.dataset, value);
 		else if (name in node) /** @type {any} */ (node)[name] = value;
