@@ -243,6 +243,23 @@ public struct AppDatabase: Sendable {
         t.add(column: "wholeStart", .integer)
       }
     }
+    migrator.registerMigration("v14") { db in
+      // 同じ名前の話者が2人いれば、番号の小さい方にまとめる
+      try db.execute(
+        sql: """
+          UPDATE segments SET speaker = (
+            SELECT MIN(same.number) FROM speakers AS mine
+            JOIN speakers AS same ON same.talkId = mine.talkId AND same.name = mine.name
+            WHERE mine.talkId = segments.talkId AND mine.number = segments.speaker)
+          WHERE EXISTS (
+            SELECT 1 FROM speakers
+            WHERE talkId = segments.talkId AND number = segments.speaker AND name <> '');
+          DELETE FROM speakers WHERE name <> '' AND EXISTS (
+            SELECT 1 FROM speakers AS same
+            WHERE same.talkId = speakers.talkId AND same.name = speakers.name
+              AND same.number < speakers.number);
+          """)
+    }
     return migrator
   }
 }

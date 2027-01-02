@@ -8,7 +8,7 @@ import {
 	submitButton,
 	textField,
 } from '../dom.js';
-import { speakerRun } from '../lib/speakers.js';
+import { sameSpeaker, speakerRun } from '../lib/speakers.js';
 
 /** @typedef {import("../api.js").Segment} Segment */
 /** @typedef {import("../api.js").Speaker} Speaker */
@@ -19,10 +19,19 @@ const NEW = 'new';
 /**
  * 話者の名前の変更。
  * @param {number} talkId @param {Speaker} speaker
- * @param {{saved: () => Promise<void>, reassign: () => void}} options
- *   `reassign` は、名前ではなく、付いている人が違うときに呼ぶ
+ * @param {{speakers: Speaker[], saved: (isJoined: boolean) => Promise<void>, reassign: () => void}} options
+ *   `speakers` は講演の話者の一覧。`saved` には、同じ名前の人とまとめたかを渡す。`reassign` は、名前ではなく、付いている人が違うときに呼ぶ
  */
-export function openSpeaker(talkId, speaker, { saved, reassign }) {
+export function openSpeaker(talkId, speaker, { speakers, saved, reassign }) {
+	const field = textField('話者の名前', 'name', speaker.name);
+	const notice = element('p', { role: 'status' });
+	const input = /** @type {HTMLInputElement} */ (field.querySelector('input'));
+	input.addEventListener('input', () => {
+		const same = sameSpeaker(speakers, speaker, input.value);
+		notice.textContent = same
+			? `「${same.displayName}」は、もう一覧にいます。保存すると、1人の話者にまとめます。`
+			: '';
+	});
 	const other = element('button', { type: 'button', className: 'text' }, 'ここは別の人の発言です');
 	other.addEventListener('click', () => {
 		dialog.close();
@@ -35,9 +44,10 @@ export function openSpeaker(talkId, speaker, { saved, reassign }) {
 			async ({ name }) => {
 				await api.renameSpeaker(talkId, speaker.number, name);
 				dialog.close();
-				await saved();
+				await saved(sameSpeaker(speakers, speaker, name) !== undefined);
 			},
-			textField('話者の名前', 'name', speaker.name),
+			field,
+			notice,
 			element(
 				'p',
 				{},

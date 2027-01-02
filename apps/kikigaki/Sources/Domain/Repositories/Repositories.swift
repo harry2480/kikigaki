@@ -140,7 +140,9 @@ public protocol SpeakerRepository: Sendable {
   /// 判定していないか、失敗した講演を順番待ちにする。
   func request(talkID: Talk.ID) async throws
   /// 名前を変え、作り始めたノートには入っていないことを記録する。空なら名前を付けていない状態に戻す。
-  func rename(_ number: Int, talkID: Talk.ID, name: String) async throws
+  /// 同じ名前の話者がいれば、その人にまとめ、話者の番号が変わった文を返す。
+  @discardableResult
+  func rename(_ number: Int, talkID: Talk.ID, name: String) async throws -> [Segment.ID]
   /// 話者を付け終えた講演の、いくつかの文の話者を替える。1つでも替えられなければ、何も変えない。
   func assign(_ speaker: SpeakerChoice, to ids: [Segment.ID], talkID: Talk.ID) async throws
   /// 番号の順。文が無くなった話者も、付け直せるように残す。

@@ -90,6 +90,7 @@ import {
 	sourceLabel,
 } from '../../Sources/Web/Public/lib/sources.js';
 import {
+	sameSpeaker,
 	speakerChange,
 	speakerMessage,
 	speakerRun,
@@ -470,6 +471,19 @@ test('話者は、変わる所にだけ出す', () => {
 	assert.equal(speakerChange(speakers, said(1), said(undefined, '')), null);
 	// 話者を付けていない講演
 	assert.equal(speakerChange([], undefined, said(undefined)), null);
+});
+
+test('名前を変えると1人にまとまる話者を見つける', () => {
+	const speakers = [
+		{ number: 1, name: '', displayName: '話者1' },
+		{ number: 2, name: '山田 花子', displayName: '山田 花子' },
+		{ number: 3, name: '司会', displayName: '司会' },
+	];
+	assert.equal(sameSpeaker(speakers, speakers[2], ' 山田  花子 ').number, 2);
+	assert.equal(sameSpeaker(speakers, speakers[2], '話者1').number, 1);
+	for (const name of ['司会', '', '別の人']) {
+		assert.equal(sameSpeaker(speakers, speakers[2], name), undefined);
+	}
 });
 
 test('続く同じ話者の文は、別の人の文の前までにする', () => {

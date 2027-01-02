@@ -34,3 +34,13 @@ export function speakerRun(segments, id) {
 	const end = from.findIndex(({ speaker }) => speaker !== from[0].speaker);
 	return end < 0 ? from : from.slice(0, end);
 }
+
+/**
+ * その名前にすると、1人にまとまる話者。サーバーと同じく、空白の違いは区別しない。
+ * @param {import("../api.js").Speaker[]} speakers
+ * @param {import("../api.js").Speaker} speaker 名前を変える話者 @param {string} name
+ */
+export function sameSpeaker(speakers, speaker, name) {
+	const shown = name.trim().replace(/\s+/g, ' ') || `話者${speaker.number}`;
+	return speakers.find((other) => other.number !== speaker.number && other.displayName === shown);
+}

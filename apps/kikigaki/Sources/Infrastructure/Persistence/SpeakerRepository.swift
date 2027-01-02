@@ -68,7 +68,8 @@ struct GRDBSpeakerRepository: SpeakerRepository {
     }
   }
 
-  func rename(_ number: Int, talkID: Talk.ID, name: String) async throws {
+  @discardableResult
+  func rename(_ number: Int, talkID: Talk.ID, name: String) async throws -> [Segment.ID] {
     try await writer.write { db in
       try db.executeExpectingChange(
         sql: "UPDATE speakers SET name = ? WHERE talkId = ? AND number = ?",
@@ -76,6 +77,21 @@ struct GRDBSpeakerRepository: SpeakerRepository {
       try db.execute(
         sql: "UPDATE talks SET isEditedSinceNote = 1 WHERE id = ? AND noteStatus IS NOT NULL",
         arguments: [talkID])
+      let shown = Speaker(number: number, name: name).displayName
+      guard
+        let same = try Self.all(talkID, db).first(where: {
+          $0.number != number && $0.displayName == shown
+        })
+      else { return [] }
+      let moved = try Int64.fetchAll(
+        db, sql: "SELECT id FROM segments WHERE talkId = ? AND speaker = ?",
+        arguments: [talkID, number])
+      try db.execute(
+        sql: "UPDATE segments SET speaker = ? WHERE talkId = ? AND speaker = ?",
+        arguments: [same.number, talkID, number])
+      try db.execute(
+        sql: "DELETE FROM speakers WHERE talkId = ? AND number = ?", arguments: [talkID, number])
+      return moved
     }
   }
 
@@ -94,15 +110,11 @@ struct GRDBSpeakerRepository: SpeakerRepository {
         else { throw RepositoryError.notFound }
         number = known
       case .named(let name):
-        if let same = try Int.fetchOne(
-          db, sql: "SELECT number FROM speakers WHERE talkId = ? AND name = ? ORDER BY number",
-          arguments: [talkID, name])
-        {
-          number = same
+        let speakers = try Self.all(talkID, db)
+        if let same = speakers.first(where: { $0.displayName == name }) {
+          number = same.number
         } else {
-          let last = try Int.fetchOne(
-            db, sql: "SELECT MAX(number) FROM speakers WHERE talkId = ?", arguments: [talkID])
-          number = (last ?? 0) + 1
+          number = (speakers.last?.number ?? 0) + 1
           try db.execute(
             sql: "INSERT INTO speakers (talkId, number, name) VALUES (?, ?, ?)",
             arguments: [talkID, number, name])
@@ -120,10 +132,12 @@ struct GRDBSpeakerRepository: SpeakerRepository {
   }
 
   func all(talkID: Talk.ID) async throws -> [Speaker] {
-    try await writer.read { db in
-      try Row.fetchAll(
-        db, sql: "SELECT * FROM speakers WHERE talkId = ? ORDER BY number", arguments: [talkID]
-      ).map { Speaker(number: $0["number"], name: $0["name"]) }
-    }
+    try await writer.read { db in try Self.all(talkID, db) }
+  }
+
+  private static func all(_ talkID: Talk.ID, _ db: Database) throws -> [Speaker] {
+    try Row.fetchAll(
+      db, sql: "SELECT * FROM speakers WHERE talkId = ? ORDER BY number", arguments: [talkID]
+    ).map { Speaker(number: $0["number"], name: $0["name"]) }
   }
 }

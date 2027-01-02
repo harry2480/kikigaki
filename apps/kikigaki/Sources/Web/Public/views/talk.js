@@ -346,8 +346,18 @@ export function talkView(state, id, onDeleted, onTab) {
 			speakers: talk.speakers,
 			nameSpeaker: (speaker, segment) => {
 				const change = () => reassign(segment, true);
-				if (speaker) openSpeaker(id, speaker, { saved: load, reassign: change });
-				else change();
+				if (!speaker) {
+					change();
+					return;
+				}
+				openSpeaker(id, speaker, {
+					speakers: detail?.talk.speakers ?? [],
+					saved: async (isJoined) => {
+						if (isJoined) toast.show('同じ名前の話者を、1人にまとめました');
+						await load();
+					},
+					reassign: change,
+				});
 			},
 		});
 		review.view = view;
