@@ -121,13 +121,10 @@ export function talkView(state, id, onDeleted, onTab) {
 				if (!isClosed) showError(error.message);
 			});
 		},
-		split: (segment, offset) => {
-			if (detail) openSplit(detail.talk, segment, offset, splitOptions());
-		},
-		canSplit: () => detail !== null && detail.talk.divisionStatus !== 'applied',
+		split: splitAt,
+		canSplit,
 		reassign: (segment) => reassign(segment, false),
-		canReassign: () =>
-			detail?.talk.speakerStatus === 'done' && detail.talk.divisionStatus !== 'applied',
+		canReassign,
 	});
 	const series = seriesBar();
 	const division = divisionBar({
@@ -286,6 +283,20 @@ export function talkView(state, id, onDeleted, onTab) {
 		toast,
 	});
 
+	// 複数の講演に分けた後の、元の録音は変えない
+	function canSplit() {
+		return detail !== null && detail.talk.divisionStatus !== 'applied';
+	}
+
+	function canReassign() {
+		return canSplit() && detail?.talk.speakerStatus === 'done';
+	}
+
+	/** @param {import("../api.js").Segment} segment @param {number} offset */
+	function splitAt(segment, offset) {
+		if (detail) openSplit(detail.talk, segment, offset, splitOptions());
+	}
+
 	/** 付いている話者が違う文を直す。 @param {import("../api.js").Segment} segment @param {boolean} isRun */
 	function reassign(segment, isRun) {
 		if (!detail) return;
@@ -329,6 +340,8 @@ export function talkView(state, id, onDeleted, onTab) {
 			play: state.isLocal && talk.seconds !== undefined ? play : undefined,
 			listen: talk.seconds !== undefined ? listen : undefined,
 			replace,
+			split: canSplit() ? splitAt : undefined,
+			reassign: canReassign() ? (segment) => reassign(segment, false) : undefined,
 			deletePhoto,
 			speakers: talk.speakers,
 			nameSpeaker: (speaker, segment) => {

@@ -17,13 +17,16 @@ export class LinesView {
 	 *   play?: (position: number) => void,
 	 *   listen?: (position: number) => void,
 	 *   replace?: (phrase: string) => void,
+	 *   split?: (segment: import("./api.js").Segment, offset: number) => void,
+	 *   reassign?: (segment: import("./api.js").Segment) => void,
 	 *   speakers?: import("./api.js").Speaker[],
 	 *   nameSpeaker?: (speaker: import("./api.js").Speaker | undefined, segment: import("./api.js").Segment) => void,
 	 *   deletePhoto?: (photo: import("./api.js").Photo) => void}} [options]
 	 *   `extra` は各行に足すもの。`toast` があれば、文を押すとその場で直せる。`review` があれば、
 	 *   怪しい所に印を付ける。`released` は、直し終えて行を作り直せるようになったときに呼ぶ。`play` があれば、時刻を押すとその位置を渡す。
 	 *   `listen` があれば、直している間に、その文の音を聞ける。
-	 *   `replace` があれば、直している間に選んだ語句を渡す。`speakers` があれば、話者が変わる所に
+	 *   `replace` があれば、直している間に選んだ語句を渡す。`split` と `reassign` があれば、
+	 *   直している間に、文を分けるか話者を替えられる。`speakers` があれば、話者が変わる所に
 	 *   名前を出し、押すと `nameSpeaker` に渡す。分からない話者は、undefinedで渡す
 	 */
 	constructor(language, options = {}) {

@@ -94,7 +94,13 @@ import {
 	speakerMessage,
 	speakerRun,
 } from '../../Sources/Web/Public/lib/speakers.js';
-import { halves, previousPart, splitPoint, within } from '../../Sources/Web/Public/lib/split.js';
+import {
+	halves,
+	previousPart,
+	savedOffset,
+	splitPoint,
+	within,
+} from '../../Sources/Web/Public/lib/split.js';
 import {
 	byDay,
 	deleteMessage,
@@ -491,6 +497,13 @@ test('文を分ける所', () => {
 	assert.equal(splitPoint(segment, 5, 20), 105);
 	assert.equal(splitPoint(segment, 20, 20), 119.8);
 	assert.equal(within(90, 100, 120), 100.2);
+});
+
+test('直している途中で分ける所を、保存した文の位置に直す', () => {
+	assert.equal(savedOffset('前です。後です。', '前です。'), 4);
+	// 行の終わりの空白は、保存すると消える
+	assert.equal(savedOffset('前です。\n後です。', '前です。  \n'), 4);
+	assert.equal(savedOffset('前', '前です。'), 1);
 });
 
 test('1つに戻せるのは、同じ文から分けた、続きの文だけ', () => {
