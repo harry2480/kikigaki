@@ -101,6 +101,48 @@ export function nearest(segments, position, side) {
 	return best;
 }
 
+/** 文末の記号まで。英語のピリオドは、後に空白があるときだけ文末とみなす。 */
+const SENTENCE = /.+?(?:[。！？!?]+[」』）)"”]*|\.+["”)]*(?=\s)|$)\s*/g;
+/** 見せる長さの目安と、切れ目の無い文を切る長さ。 */
+const USUAL = 100;
+const LONGEST = 200;
+
+/**
+ * 講演の始まりの言葉か、終わりの言葉。文の途中で切らず、短ければ隣の文も合わせる。
+ * @param {{text?: string}[]} segments @param {{first: number, last: number}} range
+ * @param {"first" | "last"} side
+ */
+export function edgeText(segments, { first, last }, side) {
+	const isStart = side === 'first';
+	let text = '';
+	for (let index = isStart ? first : last; index >= first && index <= last; ) {
+		const next = (segments[index].text ?? '').replace(/\s+/g, ' ').trim();
+		const [left, right] = isStart ? [text, next] : [next, text];
+		const isSpaced = /[!-~]$/.test(left) && /^[!-~]/.test(right);
+		text = left + (isSpaced ? ' ' : '') + right;
+		if (text.length >= LONGEST) break;
+		index += isStart ? 1 : -1;
+	}
+	const sentences = text.match(SENTENCE) ?? [];
+	if (!isStart) sentences.reverse();
+	let result = '';
+	for (const sentence of sentences) {
+		if (result !== '' && result.length + sentence.length > USUAL) break;
+		result = isStart ? result + sentence : sentence + result;
+	}
+	result = result.trim();
+	if (result.length <= LONGEST) return result;
+	// 文末の無いまま続くときだけ、読点か空白で切る
+	if (isStart) {
+		const head = result.slice(0, LONGEST);
+		const at = Math.max(head.lastIndexOf('、'), head.lastIndexOf(' '));
+		return `${head.slice(0, at > USUAL ? at + 1 : LONGEST).trim()}…`;
+	}
+	const tail = result.slice(-LONGEST);
+	const at = tail.search(/[、 ]/);
+	return `…${tail.slice(at >= 0 && at < USUAL ? at + 1 : 0).trim()}`;
+}
+
 /** 範囲の長さ(秒)。 @param {Sound[]} segments @param {{first: number, last: number}} range */
 export function lengthOf(segments, { first, last }) {
 	return segments[last].position + segments[last].seconds - segments[first].position;

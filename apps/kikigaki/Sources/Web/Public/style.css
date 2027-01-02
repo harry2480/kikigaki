@@ -2386,15 +2386,14 @@ button.add {
 	font-variant-numeric: tabular-nums;
 }
 
-/* 長い文は1行で切る。聞けば分かるので、全体は出さない */
 .division-edge q {
 	flex: 1 1 100%;
 	min-width: 0;
-	overflow: hidden;
+	margin-bottom: 8px;
 	color: var(--color-muted);
 	font-size: 14px;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	line-height: 1.7;
+	overflow-wrap: anywhere;
 }
 
 /* 語句の置き換え */
